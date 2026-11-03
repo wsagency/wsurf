@@ -324,10 +324,12 @@ the release job ran the same suite a second time.
 
 ## License of your contribution
 
-WSurf is Apache 2.0. Section 5 of the license puts each contribution under the
-same terms, unless you say otherwise in the pull request. There is no separate
-agreement to sign.
+By opening a pull request, you agree to license your contributions under
+the [MIT License](LICENSE). Only submit work you can license on those terms.
+Code from Linen retains its [Apache 2.0 license](LICENSES/Apache-2.0.txt)
+and attribution as described in [NOTICE](NOTICE).
 
-Your contribution also carries a patent license to everybody who uses WSurf.
-That license covers only patents you own that your own contribution needs. Do
-not submit code that you cannot license this way.
+Preserve existing copyright notices and SPDX headers. For new WSurf files
+that support comments, use `SPDX-FileCopyrightText: 2026 WSurf Agency` and
+`SPDX-License-Identifier: MIT`. For files containing both Linen code and
+WSurf changes, use `SPDX-License-Identifier: Apache-2.0 AND MIT`.
