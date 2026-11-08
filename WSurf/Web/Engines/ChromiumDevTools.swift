@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import CCef
+import CefKit
 import Foundation
 import WebKit
 
