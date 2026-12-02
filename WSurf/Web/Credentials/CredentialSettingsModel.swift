@@ -110,8 +110,8 @@ final class CredentialSettingsModel {
     var deletedVault: DeletedVault?
     /// Why adding a synced vault to this Mac did not work, when the card explains it. Internal for `CredentialSettingsModel+Sync`.
     var syncAddFailure: SyncAddFailure?
-    /// The entries that wait for a choice, opened for the review sheet; set while the sheet is up. Internal for `CredentialSettingsModel+Sync`.
     var syncReview: CredentialSyncReview?
+    var pendingBackup: PendingBackup?
     /// Vaults whose "Removed from iCloud" card the person dismissed on this page. Internal for `CredentialSettingsModel+Sync`.
     var dismissedSyncNotices: Set<UUID> = []
     /// A synced write landed while an editor or an import review was open: the page reads again once they close.
@@ -294,9 +294,7 @@ final class CredentialSettingsModel {
     /// has read the session again, and that gap is not a lock.
     func close() {
         vaultSelectionGeneration &+= 1
-        syncReview = nil
-        session = nil
-        cancelHealthRead()
+        dropLoadedVault()
         startOpening()
     }
 
@@ -321,9 +319,15 @@ final class CredentialSettingsModel {
     }
 
     func lock() {
-        session = nil
-        cancelHealthRead()
+        dropLoadedVault()
         manager?.lock(reason: .manual)
+    }
+
+    func dropLoadedVault() {
+        session = nil
+        pendingBackup = nil
+        syncReview = nil
+        cancelHealthRead()
     }
 
     // MARK: Loading and editing
@@ -337,7 +341,7 @@ final class CredentialSettingsModel {
         }
         // Another window can migrate the store on unlock, so its old format must be discovered again before showing this page.
         if !isUnlocked || (store != nil && openState?.isProvisional != true) {
-            session = nil
+            dropLoadedVault()
             await discoverVault()
         }
         guard let manager, let epoch = manager.authorizationEpoch else { return }
@@ -355,7 +359,7 @@ final class CredentialSettingsModel {
             scheduleHealthIfNeeded()
         } catch {
             guard !Task.isCancelled, authorizationEpoch == epoch else { return }
-            session = nil
+            dropLoadedVault()
             self.error = noteClosed(error) ? nil : Self.message(for: error)
         }
     }
@@ -462,7 +466,7 @@ final class CredentialSettingsModel {
 
     /// A store that refused to open replaces the page, wherever the refusal surfaced; nothing it held stays on screen.
     @discardableResult
-    private func noteClosed(_ error: any Error) -> Bool {
+    func noteClosed(_ error: any Error) -> Bool {
         guard case CredentialStoreError.failClosed(let closed) = error else { return false }
         enterFailClosed(closed)
         return true
@@ -479,15 +483,13 @@ final class CredentialSettingsModel {
 
     private func bind(_ next: CredentialManager?) {
         if manager !== next {
-            syncReview = nil
             vaultSelectionGeneration &+= 1
         }
         if let manager, manager.vaultID != next?.vaultID {
             leave(manager)
         }
         manager = next
-        session = nil
-        cancelHealthRead()
+        dropLoadedVault()
         needsMigrationConfirmation = false
         watchAuthorization()
     }
@@ -845,7 +847,7 @@ final class CredentialSettingsModel {
     private func watchAuthorization() {
         guard let manager else { return }
         if let session, session.epoch != manager.authorizationEpoch {
-            self.session = nil
+            dropLoadedVault()
             importResult = nil
         }
         // A manager the page has since left is neither watched nor allowed to drop the new binding's session.
@@ -854,10 +856,8 @@ final class CredentialSettingsModel {
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 guard self?.manager === manager else { return }
-                self?.session = nil
-                self?.syncReview = nil
+                self?.dropLoadedVault()
                 self?.importResult = nil
-                self?.cancelHealthRead()
             }
             Task { @MainActor [weak self] in
                 guard self?.manager === manager else { return }

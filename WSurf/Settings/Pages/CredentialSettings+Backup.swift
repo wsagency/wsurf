@@ -82,8 +82,8 @@ extension CredentialSettings {
         switch await model.openBackup(request.container, password: password, epoch: request.epoch) {
         case let .backup(backup):
             // The model checked the epoch after the key derivation; this page's own state may have moved on since.
-            guard model.authorizationEpoch == request.epoch else { return true }
-            pendingBackup = PendingBackup(backup: backup, epoch: request.epoch)
+            guard model.authorizationEpoch == request.epoch, backupImport?.id == request.id else { return true }
+            model.pendingBackup = PendingBackup(backup: backup, epoch: request.epoch)
             return true
         case .needsPassword, .wrongPassword:
             return false
@@ -93,17 +93,9 @@ extension CredentialSettings {
     }
 
     func stagePendingBackup() {
-        guard let pending = pendingBackup else { return }
-        pendingBackup = nil
-        guard model.authorizationEpoch == pending.epoch else { return }
-        run { await model.beginBackupImport(pending.backup, epoch: pending.epoch) }
+        guard let pending = model.pendingBackup else { return }
+        run { await model.stagePendingBackup(pending) }
     }
-}
-
-/// A decrypted backup between its password sheet and its review.
-struct PendingBackup {
-    let backup: VaultBackup
-    let epoch: UInt64
 }
 
 /// Chooses the entries of a full backup, and for an encrypted one its password. Every entry starts selected: a backup is meant to

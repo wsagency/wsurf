@@ -8,7 +8,7 @@ import Testing
 import WSurfCore
 
 @testable import WSurf
-import WSurfVault
+@testable import WSurfVault
 
 /// A Passwords window with a stand-in for its content, over a profile catalog of its own: showing the real content would build the
 /// credentials page, which opens a vault.
@@ -94,12 +94,13 @@ struct PasswordsWindowTests {
     }
 
     private func content(
-        model: CredentialSettingsModel, selection: CredentialSelection, route: PasswordsWindow.Route
+        model: CredentialSettingsModel, selection: CredentialSelection, route: PasswordsWindow.Route,
+        list: CredentialListState = CredentialListState()
     ) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack {
-                    CredentialSettings(model: model, selection: selection, showsHeader: false, passwordsRoute: route)
+                    CredentialSettings(model: model, list: list, selection: selection, showsHeader: false, passwordsRoute: route)
                 }
                 .environment(\.settingsScrollProxy, proxy)
             }
@@ -134,14 +135,12 @@ struct PasswordsWindowTests {
         }
     }
 
-    @Test func aRouteWithinTheOpenVaultPreservesUndoAndRedo() async throws {
-        try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
-            let vault = vaults[0]
+    @Test func aRouteWaitsForBackupStagingAndItsImportReview() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { profile, _, vaults in
+            let original = vaults[0], destination = vaults[1]
             let target = VaultFixtures.account(username: "target")
-            let undone = VaultFixtures.account(username: "undo")
-            let redone = VaultFixtures.account(username: "redo")
-            try await VaultManagerFixture.save([target, undone, redone], in: vault)
-            let model = CredentialSettingsModel(profile: profile)
+            try await VaultManagerFixture.save([target], in: destination)
+            let model = CredentialSettingsModel(profile: profile, exchange: CredentialExchangeCoordinator())
             let selection = CredentialSelection(), route = PasswordsWindow.Route()
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
                                   styleMask: [.titled], backing: .buffered, defer: false)
@@ -149,15 +148,96 @@ struct PasswordsWindowTests {
             defer { window.close() }
             window.contentView = NSHostingView(rootView: content(model: model, selection: selection, route: route))
             window.orderBack(nil)
+            try #require(await waitUntil { model.isLoaded && model.selectedVaultID == original.vaultID })
+
+            let source = try VaultBackupCodec.backup(
+                of: [VaultFixtures.account(username: "from backup")], files: [:], vaultName: "Backup fixture", exportedAt: .now
+            )
+            let password = "fixture backup password"
+            let encrypted = try await VaultBackupCodec.seal(VaultBackupCodec.encode(source.backup), password: password)
+            let epoch = try #require(model.authorizationEpoch)
+            guard case .backup(let decrypted) = await model.openBackup(encrypted, password: password, epoch: epoch) else {
+                Issue.record("The fixture could not open the encrypted backup")
+                return
+            }
+            let pending = PendingBackup(backup: decrypted, epoch: epoch)
+            model.pendingBackup = pending
+
+            let hold = try await OperationLock.acquire(in: profile.supportDirectory, mode: .exclusive)
+            defer { hold.release() }
+            route.request = .init(target: .init(profileID: profile.id, vaultID: destination.vaultID, credentialID: target.id))
+            let staging = Task { await model.stagePendingBackup(pending) }
+            try #require(await waitUntil(timeout: .seconds(2)) { model.isBusy })
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(model.selectedVaultID == original.vaultID && model.pendingBackup?.id == pending.id)
+            #expect(model.importReview == nil && route.request != nil)
+
+            hold.release()
+            await staging.value
+            try #require(model.importReview != nil)
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(model.pendingBackup == nil && model.selectedVaultID == original.vaultID && route.request != nil)
+            model.cancelImport()
+            #expect(await waitUntil { model.selectedVaultID == destination.vaultID && selection.cursor == target.id && route.request == nil })
+        }
+    }
+
+    @Test func aFailClosedRouteRefreshDropsTheLoadedVaultAndItsReveals() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
+            let vault = vaults[0]
+            let account = VaultFixtures.account(username: "cached")
+            try await VaultManagerFixture.save([account], in: vault)
+            let model = CredentialSettingsModel(profile: profile, verifyUser: { _ in })
+            await model.load()
+            try await model.revealPassword(accountID: account.id)
+            try #require(model.isLoaded && model.revealedPassword?.accountID == account.id)
+
+            let defaults = ProfileSettingsStore.defaults(for: profile)
+            let witness = try #require(defaults.string(forKey: StoreAnchors.witnessKey))
+            defaults.set(UUID().uuidString, forKey: StoreAnchors.witnessKey)
+            defer { defaults.set(witness, forKey: StoreAnchors.witnessKey) }
+            let store = try CredentialManager.store(for: profile)
+            guard case .failClosed(let closed) = await store.openState() else {
+                Issue.record("The fixture's foreign witness did not close the store")
+                return
+            }
+
+            #expect(await !model.refreshForPasswordRoute { true })
+            #expect(model.failClosed == closed && model.manager == nil)
+            #expect(!model.isLoaded && model.summaries.isEmpty && model.revealedPassword == nil)
+        }
+    }
+
+    @Test func aRouteWithinTheOpenVaultPreservesUndoAndRedo() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
+            let vault = vaults[0]
+            let target = VaultFixtures.account(username: "target")
+            let undone = VaultFixtures.account(username: "undo")
+            let redone = VaultFixtures.account(username: "redo")
+            try await VaultManagerFixture.save([target, undone, redone], in: vault)
+            let model = CredentialSettingsModel(profile: profile, verifyUser: { _ in })
+            let selection = CredentialSelection(), route = PasswordsWindow.Route(), list = CredentialListState()
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: content(model: model, selection: selection, route: route, list: list))
+            window.orderBack(nil)
             try #require(await waitUntil { model.isLoaded })
             try await model.moveToTrash(ids: [undone.id])
             try await model.moveToTrash(ids: [redone.id])
             await model.undo()
             try #require(model.canUndo && model.canRedo)
+            try await model.revealPassword(accountID: redone.id)
+            try #require(model.revealedPassword?.accountID == redone.id)
+            list.query = "target"
+            try #require(await waitUntil { selection.order == [target.id] })
 
             route.request = .init(target: .init(profileID: profile.id, vaultID: vault.vaultID, credentialID: target.id))
             try #require(await waitUntil { selection.cursor == target.id })
             #expect(model.canUndo && model.canRedo)
+            #expect(list.query.isEmpty && selection.order.contains(redone.id))
+            #expect(model.revealedPassword == nil)
             await model.redo()
             #expect(!model.summaries.contains { $0.id == redone.id })
             await model.undo()
@@ -246,6 +326,9 @@ struct PasswordsWindowTests {
             case .editor, .lockedDestination, .unlockDestination, .newInCurrentVault:
                 try await model.beginEditing(accountID: first.id)
                 model.draft?.displayName = "Unsaved name"
+                if pending == .newInCurrentVault {
+                    try #require(await waitUntil { window.attachedSheet != nil })
+                }
             case .syncReview:
                 let conflict = VaultSyncConflict(id: first.id, kind: .bothChanged, parts: [], local: first, incoming: wanted)
                 model.syncReview = .init(vaultID: vaults[0].vaultID, epoch: try #require(model.authorizationEpoch), conflicts: [conflict])
@@ -293,8 +376,10 @@ struct PasswordsWindowTests {
                     try #require(await waitUntil { model.selectedVaultID == destination.vaultID && !model.isUnlocked })
                     try await VaultManagerFixture.unlock(destination)
                 }
-                let focused = await waitUntil { model.selectedVaultID == destination.vaultID && selection.cursor == target.id }
-                #expect(focused && selection.ownsKeyboard && route.request == nil)
+                #expect(await waitUntil {
+                    window.attachedSheet == nil && model.selectedVaultID == destination.vaultID
+                        && selection.cursor == target.id && selection.ownsKeyboard && route.request == nil
+                })
                 #expect(model.summaries.first { $0.id == selection.cursor }?.username == target.username)
             }
             window.contentView = nil

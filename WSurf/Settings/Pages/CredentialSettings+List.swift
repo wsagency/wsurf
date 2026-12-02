@@ -202,10 +202,10 @@ struct PasswordsRoutePresentation: ViewModifier {
 extension CredentialSettings {
     var passwordRouteBlocked: Bool {
         guard passwordRequest != nil else { return false }
-        return anchor.window?.attachedSheet != nil || model.draft != nil || model.importReview != nil || model.syncReview != nil
+        return model.draft != nil || model.importReview != nil || model.syncReview != nil
             || model.pendingVaultDeletion != nil || model.pendingPurge != nil || model.pendingUnlockRemoval != nil
             || model.legacy.removal != nil || merge.route != nil || showsVaultMerge || (generatorEpoch != nil && generatorEpoch == model.authorizationEpoch)
-            || exportContext != nil || backupExport != nil || backupImport != nil || pendingBackup != nil
+            || exportContext != nil || backupExport != nil || backupImport != nil || model.pendingBackup != nil
             || showsCreateWarning || showsMigrationConfirmation || showsCloudVaultConfirmation
     }
 
@@ -231,7 +231,11 @@ extension CredentialSettings {
         }
         let targetVault = request.target.vaultID
         func isCurrent() -> Bool {
-            !Task.isCancelled && !passwordRouteBlocked && passwordRequest == request
+            !Task.isCancelled && !passwordRouteBlocked && anchor.window?.attachedSheet == nil && passwordRequest == request
+        }
+        // SwiftUI can clear the sheet's state before AppKit detaches it. Wait for the actual window before moving the route.
+        if let window = anchor.window {
+            guard await NativeSheet.waitForSheetToClose(on: window), isCurrent() else { return }
         }
         if model.selectedVaultID == nil {
             await model.load()
@@ -251,6 +255,7 @@ extension CredentialSettings {
             await model.load()
         }
         guard isCurrent(), model.selectedVaultID == targetVault else { return }
+        model.hideSecrets()
         open(.vault(.all))
         list.query = ""
         selection.clear()
@@ -264,7 +269,7 @@ extension CredentialSettings {
 
     /// Called once the list has laid out the target vault's rows.
     func focusPasswordRow(_ request: PasswordsWindow.Route.Request) {
-        guard !passwordRouteBlocked, passwordListTarget == request, passwordRequest == request,
+        guard !passwordRouteBlocked, anchor.window?.attachedSheet == nil, passwordListTarget == request, passwordRequest == request,
               model.selectedVaultID == request.target.vaultID, selection.order.contains(request.target.credentialID) else { return }
         selection.takeKeyboard(cursor: request.target.credentialID)
         scrollProxy?.scrollTo(request.target.credentialID, anchor: .center)
