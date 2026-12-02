@@ -683,7 +683,7 @@ final class BrowserModel {
 
     func dismissPeekTab(_ tab: BrowserTab) {
         peekTabs.removeObject(forKey: tab.id as NSUUID)
-        tab.invalidateSpaceVault()
+        tab.revokeVaultAccess()
         tab.detach()
         unplacedSpaceRows.remove(.tab(tab.id))
     }

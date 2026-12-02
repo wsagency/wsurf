@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import CryptoKit
+import Darwin
 import Foundation
 import GRDB
 
@@ -146,9 +147,13 @@ public actor ProfileVaultStore {
     public struct MembershipStamp: Equatable, Sendable {
         fileprivate struct File: Equatable, Sendable {
             let inode: UInt64
-            let size: UInt64
-            let modified: Date
-            let permissions: UInt16
+            let size: Int64
+            let mode: UInt16
+            let modifiedSeconds: Int
+            let modifiedNanoseconds: Int
+            // ACL changes update ctime even when mtime and the mode bits stay the same.
+            let changedSeconds: Int
+            let changedNanoseconds: Int
         }
 
         fileprivate let files: [File?]
@@ -162,11 +167,16 @@ public actor ProfileVaultStore {
         let files = [names.store, names.vault, names.migrating, names.swap, names.preV2]
             + [names.store + "-wal"] + PendingStore.sidecars.map { names.migrating + $0 }
         func stamp(for url: URL) -> MembershipStamp.File? {
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-                  let inode = attributes[.systemFileNumber] as? NSNumber, let size = attributes[.size] as? NSNumber,
-                  let modified = attributes[.modificationDate] as? Date,
-                  let permissions = attributes[.posixPermissions] as? NSNumber else { return nil }
-            return MembershipStamp.File(inode: inode.uint64Value, size: size.uint64Value, modified: modified, permissions: permissions.uint16Value)
+            url.withUnsafeFileSystemRepresentation { path in
+                guard let path else { return nil }
+                var info = stat()
+                guard fstatat(AT_FDCWD, path, &info, 0) == 0 else { return nil }
+                return MembershipStamp.File(
+                    inode: info.st_ino, size: info.st_size, mode: info.st_mode,
+                    modifiedSeconds: info.st_mtimespec.tv_sec, modifiedNanoseconds: info.st_mtimespec.tv_nsec,
+                    changedSeconds: info.st_ctimespec.tv_sec, changedNanoseconds: info.st_ctimespec.tv_nsec
+                )
+            }
         }
         return MembershipStamp(
             files: files.map { stamp(for: directory.appending(path: $0)) },

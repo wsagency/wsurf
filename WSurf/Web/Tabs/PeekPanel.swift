@@ -30,6 +30,7 @@ final class PeekPanel {
     }
 
     func show(_ tab: BrowserTab, from owner: UUID?, at origin: CGPoint) {
+        guard !tab.isClosed, !tab.isVaultAccessRevoked else { return }
         self.tab = tab
         ownerID = owner
         self.origin = origin
@@ -64,8 +65,7 @@ final class PeekPanel {
     @discardableResult
     func dismiss(using browser: BrowserModel, clock: any Clock<Duration> = ContinuousClock()) -> Bool {
         guard let held = take() else { return false }
-        held.liveView?.vaultScopeProvider = { .unavailable }
-        held.invalidateSpaceVault()
+        held.revokeVaultAccess()
         let task = Task { [weak self, browser] in
             do {
                 try await clock.sleep(for: .milliseconds(260))

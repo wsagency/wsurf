@@ -237,6 +237,7 @@ final class BrowserTab: Identifiable {
     @ObservationIgnored weak var vaultBrowser: BrowserModel?
     // The last scope of the live page is used to retire credentials when its routing changes.
     @ObservationIgnored var lastVaultScope: BrowserVaultScope?
+    @ObservationIgnored private(set) var isVaultAccessRevoked = false
     /// Set on the row a window keeps for one of its pages while that page is in a micro window: the id of the page's tab
     /// there. Such a row refers to that tab and is not a tab itself: it never loads, is never in front, and opening it
     /// brings the page back (`AppCoordinator.openMicroPlaceholder`). Nil on every real tab.
@@ -609,6 +610,14 @@ final class BrowserTab: Identifiable {
     var mayUnloadAfterTermination: (() -> Bool)?
 
     private(set) var isClosed = false
+
+    /// A departing Peek stays alive for its animation, including any page an in-flight engine switch installs.
+    func revokeVaultAccess() {
+        guard !isVaultAccessRevoked else { return }
+        isVaultAccessRevoked = true
+        lastVaultScope = .unavailable
+        invalidateSpaceVault()
+    }
 
     func detach() {
         guard !isClosed else { return }

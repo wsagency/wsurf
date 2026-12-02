@@ -71,7 +71,7 @@ extension BrowserModel {
     func vaultScope(for tab: BrowserTab? = nil) -> BrowserVaultScope {
         guard !context.profile.isPrivate, pendingSpaceStore == nil else { return .unavailable }
         if let tab {
-            guard tab.context === context else { return .unavailable }
+            guard tab.context === context, !tab.isVaultAccessRevoked else { return .unavailable }
             if let spaceID = tab.spaceID {
                 return vaultScope(in: spaceID)
             }
