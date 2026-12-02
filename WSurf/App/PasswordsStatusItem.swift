@@ -100,6 +100,7 @@ final class PasswordsStatusItem: NSObject, NSPopoverDelegate {
     private let frontTab: @MainActor () -> PasswordsMenuList.FrontTab?
     private let lockEverything: () -> Void
     private let openSettingsPage: @MainActor (Profile) -> Void
+    private let showPasswords: @MainActor (PasswordsWindow.Target?) -> Void
 
     private var isInstalled = false
     private(set) var handle: (any PasswordsStatusItemHandle)?
@@ -118,7 +119,8 @@ final class PasswordsStatusItem: NSObject, NSPopoverDelegate {
         makeModel: @escaping @MainActor (Profile) -> CredentialSettingsModel = PasswordsStatusItem.makeSystemModel,
         frontTab: @escaping @MainActor () -> PasswordsMenuList.FrontTab? = PasswordsStatusItem.systemFrontTab,
         lockEverything: @escaping () -> Void = { CredentialManager.lockAll(reason: .manual) },
-        openSettings: @escaping @MainActor (Profile) -> Void = PasswordsStatusItem.openSystemSettings
+        openSettings: @escaping @MainActor (Profile) -> Void = PasswordsStatusItem.openSystemSettings,
+        showPasswords: @escaping @MainActor (PasswordsWindow.Target?) -> Void = { PasswordsWindow.shared.show(target: $0) }
     ) {
         self.statusBar = statusBar
         self.profiles = profiles
@@ -126,6 +128,7 @@ final class PasswordsStatusItem: NSObject, NSPopoverDelegate {
         self.frontTab = frontTab
         self.lockEverything = lockEverything
         openSettingsPage = openSettings
+        self.showPasswords = showPasswords
         super.init()
     }
 
@@ -300,6 +303,9 @@ final class PasswordsStatusItem: NSObject, NSPopoverDelegate {
     }
 
     func perform(_ action: PasswordsMenuAction, on summary: CredentialSummary) {
+        guard let model, model.menuPhase == .content, let vaultID = model.selectedVaultID,
+              let current = model.summaries.first(where: { $0.id == summary.id }), current == summary,
+              PasswordsMenuAction.offered(for: current).contains(action) else { return }
         switch action {
         case .copyUsername:
             copy(.username, of: summary.id)
@@ -307,16 +313,22 @@ final class PasswordsStatusItem: NSObject, NSPopoverDelegate {
             copy(.password, of: summary.id)
         case .copyCode:
             copy(.code, of: summary.id)
+        case .copyWebsite:
+            copy(.website(0), of: summary.id)
         case .openWebsite:
-            if model?.openWebsite(summary.website) == true {
+            if model.openWebsite(current.website) {
                 closePopover()
             }
+        case .openInPasswords:
+            let target = PasswordsWindow.Target(profileID: model.profile.id, vaultID: vaultID, credentialID: summary.id)
+            closePopover()
+            showPasswords(target)
         }
     }
 
     /// Opens the Passwords window, where an unlock runs ("Unlock…" is this too). The popover itself never unlocks.
     func openPasswords() {
-        PasswordsWindow.shared.show()
+        showPasswords(nil)
         closePopover()
     }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import AppKit
+import Observation
 import SwiftUI
 
 /// The Passwords window: the page of Settings › Autofill (`CredentialSettings`) in a window of its own, so the vault can be opened
@@ -20,8 +21,25 @@ final class PasswordsWindow: NSObject, NSWindowDelegate {
     static let defaultContentSize = NSSize(width: 760, height: 640)
     static let minimumContentSize = NSSize(width: 560, height: 480)
 
+    struct Target: Equatable {
+        let profileID: UUID
+        let vaultID: UUID
+        let credentialID: UUID
+    }
+
+    @MainActor @Observable
+    final class Route {
+        var request: Request?
+
+        struct Request: Equatable {
+            let id = UUID()
+            let target: Target
+        }
+    }
+
+    let route = Route()
     private let profiles: () -> ProfileStore
-    private let makeContent: (Profile) -> NSViewController
+    private let makeContent: ((Profile) -> NSViewController)?
     private let autosaveName: String?
     private(set) var window: NSWindow?
     /// The profile the content is bound to. A profile switch locks the profile being left, so `show()` rebinds when it changed.
@@ -31,12 +49,7 @@ final class PasswordsWindow: NSObject, NSWindowDelegate {
     init(
         profiles: @escaping () -> ProfileStore = { BrowserApplication.shared.passwordsProfileStore() },
         autosaveName: String? = PasswordsWindow.frameAutosaveName,
-        makeContent: @escaping (Profile) -> NSViewController = { profile in
-            let controller = NSHostingController(rootView: PasswordsWindowContent(profile: profile))
-            // The window's size is the person's (and the autosaved frame's), not what the page asks for.
-            controller.sizingOptions = []
-            return controller
-        }
+        makeContent: ((Profile) -> NSViewController)? = nil
     ) {
         self.profiles = profiles
         self.autosaveName = autosaveName
@@ -62,7 +75,10 @@ final class PasswordsWindow: NSObject, NSWindowDelegate {
     }
 
     /// Opens the window, or brings it to the front. Opens no browser window and never goes through `MainMenu.coordinator`.
-    func show() {
+    func show(target: Target? = nil) {
+        if let target {
+            route.request = target.profileID == profile.id ? Route.Request(target: target) : nil
+        }
         let window = window ?? makeWindow()
         bindProfile(in: window)
         NSApp.activate()
@@ -80,13 +96,20 @@ final class PasswordsWindow: NSObject, NSWindowDelegate {
         guard window.contentViewController == nil || boundProfileID != shown.id else { return }
         let frame = window.frame
         boundProfileID = shown.id
-        window.contentViewController = makeContent(shown)
+        if let makeContent {
+            window.contentViewController = makeContent(shown)
+        } else {
+            let controller = NSHostingController(rootView: PasswordsWindowContent(profile: shown, route: route))
+            controller.sizingOptions = []
+            window.contentViewController = controller
+        }
         window.setFrame(frame, display: false)
     }
 
     func windowWillClose(_ notification: Notification) {
         window?.contentViewController = nil
         boundProfileID = nil
+        route.request = nil
     }
 
     private func makeWindow() -> NSWindow {

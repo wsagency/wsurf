@@ -184,7 +184,7 @@ struct CredentialPickerTests {
 
         let field = menu(editable)
         view.willOpenMenu(field, with: event)
-        #expect(field.items.first?.identifier == CredentialPicker.menuItemIdentifier && field.items[1].isSeparatorItem)
+        #expect(field.items.first?.identifier == CredentialPicker.menuItemIdentifier && field.items[2].isSeparatorItem)
         let item = try #require(field.items.first)
         _ = (item.target as? NSObject)?.perform(item.action)
         #expect(picked.count == 1)
@@ -265,7 +265,7 @@ struct CredentialPickerTests {
             let field = menu(editable)
             view.willOpenMenu(field, with: event)
             let item = try #require(field.items.first)
-            #expect(item.identifier == CredentialPicker.menuItemIdentifier && field.items[1].isSeparatorItem)
+            #expect(item.identifier == CredentialPicker.menuItemIdentifier && field.items[2].isSeparatorItem)
             #expect(item.title == refusal.menuTitle && item.title.hasPrefix(String(localized: "Pick Credential…")))
             #expect(!item.isEnabled && item.action == nil && item.target == nil, "disabled, with nothing to run: \(refusal)")
         }

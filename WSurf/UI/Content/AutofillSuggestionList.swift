@@ -38,6 +38,13 @@ struct AutofillSuggestionList: View {
     let choose: (UUID) -> Void
     let beginSearch: () -> Void
     let manage: () -> Void
+    var searchAll: (() -> Void)?
+    var initialCount: Int?
+    var generate: (() -> Void)?
+
+    private var suggestedCount: Int {
+        initialCount ?? suggestions.count
+    }
 
     private var symbol: String {
         switch kind {
@@ -53,17 +60,17 @@ struct AutofillSuggestionList: View {
     var body: some View {
         let state = selection.state
         VStack(alignment: .leading, spacing: 0) {
-            if searchable {
+            if searchable, searchAll == nil {
                 AutofillSuggestionSearchRow(
                     query: state.query, isSearching: state.isSearching, count: suggestions.count, begin: beginSearch
                 )
                 Divider()
             }
-            if state.matches.isEmpty {
+            if state.matches.isEmpty, !state.query.isEmpty {
                 Text("No matches")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            } else if !state.matches.isEmpty || searchAll != nil {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: AutofillSuggestionLayout.rowSpacing) {
@@ -84,11 +91,25 @@ struct AutofillSuggestionList: View {
                     }
                 }
             }
+            if let searchAll {
+                Divider()
+                AutofillSuggestionSearchRow(
+                    query: state.query, isSearching: state.isSearching,
+                    count: suggestedCount, searchesAll: state.searchesAllLogins || !state.isSearching, begin: searchAll
+                )
+            }
             Divider()
-            Button("Autofill Settings…", action: manage)
-                .buttonStyle(.plain).focusable(false).font(.system(size: 12))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12).frame(height: AutofillSuggestionLayout.footerHeight)
+            HStack(spacing: 8) {
+                Button("Autofill Settings…", action: manage).focusable(false)
+                Spacer(minLength: 0)
+                if let generate {
+                    Button("Generate Password…", action: generate).focusable(false)
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12))
+            .padding(.horizontal, 12)
+            .frame(height: AutofillSuggestionLayout.footerHeight)
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.12)) }
@@ -108,6 +129,7 @@ private struct AutofillSuggestionSearchRow: View {
     let query: String
     let isSearching: Bool
     let count: Int
+    var searchesAll = false
     let begin: () -> Void
 
     var body: some View {
@@ -115,13 +137,21 @@ private struct AutofillSuggestionSearchRow: View {
             row
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isSearchField)
-                .accessibilityLabel("Search credentials")
+                .accessibilityLabel(prompt)
                 .accessibilityValue(query)
         } else {
             Button(action: begin) { row }
                 .buttonStyle(.plain).focusable(false)
-                .accessibilityLabel("Search credentials")
+                .accessibilityLabel(prompt)
                 .accessibilityHint("Select, then type to filter the list. What you type is not sent to the page.")
+        }
+    }
+
+    private var prompt: LocalizedStringKey {
+        if searchesAll {
+            "Search all passwords…"
+        } else {
+            "Search \(count) credentials"
         }
     }
 
@@ -133,11 +163,9 @@ private struct AutofillSuggestionSearchRow: View {
                     Text(verbatim: query).font(.system(size: 13)).lineLimit(1).truncationMode(.head)
                 }
                 Rectangle().fill(Theme.systemAccent).frame(width: 1.5, height: 15).accessibilityHidden(true)
-                if query.isEmpty {
-                    Text("Search \(count) credentials").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
-                }
-            } else {
-                Text("Search \(count) credentials").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if !isSearching || query.isEmpty {
+                Text(prompt).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

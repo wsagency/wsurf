@@ -14,7 +14,7 @@ nonisolated struct CredentialDates: Equatable, Sendable {
         case imported
     }
 
-    /// Where a caption is shown: a list row has room for the date only, the editor adds the time.
+    /// A list row shows the latest date. The editor and merge comparison show both dates with times.
     enum Style: Sendable {
         case list
         case editor
@@ -45,6 +45,9 @@ nonisolated struct CredentialDates: Equatable, Sendable {
     func caption(style: Style) -> String {
         func formatted(_ date: Date) -> String {
             date.formatted(date: .abbreviated, time: style == .editor ? .shortened : .omitted)
+        }
+        if style == .list, let updated {
+            return String(localized: "Updated \(formatted(updated))")
         }
         var parts: [String] = []
         if let added {

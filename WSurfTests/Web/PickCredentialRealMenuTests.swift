@@ -100,6 +100,7 @@ struct PickCredentialRealMenuTests {
     ]
 
     nonisolated static let pick = String(localized: "Pick Credential…")
+    nonisolated static let generate = String(localized: "Generate Password…")
     /// No reason, then each reason the tab can give for a withheld item.
     nonisolated static let refusals: [CredentialPicker.Refusal?] = {
         var all: [CredentialPicker.Refusal?] = [nil]
@@ -117,9 +118,9 @@ struct PickCredentialRealMenuTests {
         var identifiers: [String] = []
         var chosen = false
 
-        /// Pick Credential… is the first item, then a rule.
+        /// Pick Credential… is first, followed by Generate Password… and a rule.
         var offersPick: Bool {
-            titles.first == PickCredentialRealMenuTests.pick && titles.dropFirst().first == "—"
+            titles.prefix(3) == [PickCredentialRealMenuTests.pick, PickCredentialRealMenuTests.generate, "—"]
         }
 
         /// WebKit's own signal that the right-click landed in something editable (`TabContextMenu.isEditable`).
@@ -361,7 +362,7 @@ struct PickCredentialRealMenuTests {
             try rig.offer(false, refusal: refusal)
             let field = try await rig.rightClick(.pw)
             try #require(field.appeared)
-            #expect(field.titles.first == refusal.menuTitle && field.titles.dropFirst().first == "—", "the reason: \(field.titles)")
+            #expect(field.titles.prefix(3) == [refusal.menuTitle, Self.generate, "—"], "the reason: \(field.titles)")
             let plain = try await rig.rightClick(.plain)
             try #require(plain.appeared)
             #expect(!plain.titles.contains(refusal.menuTitle) && !plain.titles.contains(Self.pick), "nothing on text: \(plain.titles)")
@@ -376,7 +377,7 @@ struct PickCredentialRealMenuTests {
         try await withRig(engine) { rig in
             let menu = try await rig.rightClick(.text)
             try #require(menu.appeared)
-            #expect(!menu.titles.contains(Self.pick) && !menu.titles.contains { $0.hasPrefix(Self.pick) }, "\(menu.titles)")
+            #expect(!menu.titles.contains(Self.generate) && !menu.titles.contains { $0.hasPrefix(Self.pick) }, "\(menu.titles)")
             if engine == .webKit {
                 #expect(menu.hasPaste, "the field is editable; only the policy withheld the item")
             }

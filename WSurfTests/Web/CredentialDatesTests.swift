@@ -60,10 +60,23 @@ struct CredentialDatesTests {
         account.modifiedAt = later
         let dates = CredentialDates(account)
         #expect(dates.updated == later)
-        let created = String(localized: "Created \(list(first))")
         let updated = String(localized: "Updated \(list(later))")
-        #expect(dates.caption(style: .list) == "\(created) · \(updated)")
+        #expect(dates.caption(style: .list) == updated)
         #expect(dates.caption(style: .editor).contains(later.formatted(date: .abbreviated, time: .shortened)))
+    }
+
+    @Test func mergeComparisonKeepsDatesAndTimesForEachDuplicate() throws {
+        let initial = VaultFixtures.account(username: "ada", password: "example").stampingCreation(at: first)
+        var duplicate = VaultFixtures.account(username: "ada", password: "example").stampingCreation(at: first)
+        duplicate.modifiedAt = later
+        let accounts = [initial, duplicate]
+        let picks = try #require(CredentialMerge.defaultPicks(for: accounts))
+        let items = try CredentialMerge.preview(accounts, picks: picks).items
+        let firstTime = first.formatted(date: .abbreviated, time: .shortened)
+        let laterTime = later.formatted(date: .abbreviated, time: .shortened)
+        #expect(items.map(\.id) == accounts.map(\.id))
+        #expect(items[0].dates.caption(style: .editor) == String(localized: "Created \(firstTime)"))
+        #expect(items[1].dates.caption(style: .editor).contains(String(localized: "Updated \(laterTime)")))
     }
 
     @Test func datesNeverMakeTwoOtherwiseEqualSummariesDifferent() {

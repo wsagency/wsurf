@@ -39,11 +39,11 @@ enum CredentialPickerSheet {
 
     /// The person's answer; nil for Cancel, Escape, a window that went away or `dismiss`.
     static func present(
-        rows: [CredentialPicker.Row], host: String, canUnlock: Bool, offersCode: Bool = false, profileID: UUID, page: BrowserPage? = nil,
-        in window: NSWindow
+        rows: [CredentialPicker.Row], host: String, canUnlock: Bool, offersCode: Bool = false, offersGenerator: Bool = false,
+        profileID: UUID, page: BrowserPage? = nil, in window: NSWindow
     ) async -> CredentialPicker.Answer? {
         await show(size: NSSize(width: 460, height: 440), profileID: profileID, page: page, in: window) { finish in
-            CredentialPickerList(rows: rows, host: host, canUnlock: canUnlock, offersCode: offersCode, finish: finish)
+            CredentialPickerList(rows: rows, host: host, canUnlock: canUnlock, offersCode: offersCode, offersGenerator: offersGenerator, finish: finish)
         }
     }
 
@@ -92,6 +92,7 @@ struct CredentialPickerList: View {
     let host: String
     let canUnlock: Bool
     var offersCode = false
+    var offersGenerator = false
     let finish: @MainActor (CredentialPicker.Answer?) -> Void
     @State private var query = ""
     @State private var selection: UUID?
@@ -128,6 +129,10 @@ struct CredentialPickerList: View {
                         finish(.row(id))
                     }
                 })
+            }
+            if offersGenerator {
+                Button("Generate Password…") { finish(.generatePassword) }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             HStack(spacing: 8) {
                 if canUnlock {

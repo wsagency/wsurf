@@ -59,6 +59,24 @@ struct AutofillSuggestionSearchTests {
         #expect(AutofillSuggestionLayout.height(for: 3000, searchable: true) == AutofillSuggestionLayout.height(for: 6, searchable: true))
     }
 
+    @Test func allPasswordsSearchIsExplicitAndKeepsUnmatchedTextNative() {
+        let suggested = row("Current login")
+        let other = row("Design account", detail: "Work · example.org")
+        let index = Search.Index([suggested], searchable: false, allLogins: [(row: other, key: "design ada example.org")])
+        var state = Search.State(rowCount: 1)
+        #expect(Search.reduce(state, .character("a"), index: index, typeToSearch: false).1 == .dismissAndPass)
+        state.beginSearchingAllLogins(in: index)
+        #expect(state.matches == [0], "the suggested login stays visible until a query is entered")
+        let found = Search.reduce(state, .character("ada example.org"), index: index, typeToSearch: true)
+        #expect(found.1 == .consume && found.0.matches == [1])
+        #expect(Search.reduce(found.0, .enter, index: index, typeToSearch: true).1 == .choose(other.id))
+        let missing = Search.reduce(found.0, .character("x"), index: index, typeToSearch: true)
+        #expect(missing.0.matches.isEmpty && missing.1 == .consume)
+        #expect(Search.reduce(missing.0, .enter, index: index, typeToSearch: true).1 == .consume)
+        #expect(Search.reduce(state, .backspace, index: index, typeToSearch: true).1 == .consume)
+        #expect(Search.reduce(state, .other, index: index, typeToSearch: true).1 == .consume)
+    }
+
     @Test func aQueryMatchesTitleAndDetailIgnoringCaseAndAccents() {
         let list = [
             row("José Álvarez", detail: "École Vault"), row("ada@example.test", detail: "Work vault"),

@@ -237,7 +237,7 @@ struct ChromiumContextMenuTests {
     }
 
     private func offerPicker(
-        editable: Bool, offered: Bool, refusal: CredentialPicker.Refusal?, existingItems: Int = 3
+        editable: Bool, offered: Bool, refusal: CredentialPicker.Refusal?, existingItems: Int = 3, generate: Bool = false
     ) async -> PickerOutcome {
         var model = recordingModel(existingItems: existingItems)
         let context = BrowserProfileContext(profile: .privateBrowsing())
@@ -247,12 +247,13 @@ struct ChromiumContextMenuTests {
         page.canPickCredential = { offered }
         page.credentialRefusal = { refusal }
         page.onPickCredential = { _ in picked += 1 }
+        page.onGeneratePassword = { _ in picked += 10 }
         AutofillDiagnostics.watch(page)
         withUnsafeMutablePointer(to: &model) {
             client.offerCredentialPicker(in: $0, editable: editable, frame: nil)
         }
         let remembered = client.pickCredentialMenu != nil
-        let handled = client.runCredentialPicker()
+        let handled = client.runCredentialPicker(generate: generate)
         let refused = AutofillDiagnostics.offered(to: page)
         withExtendedLifetime(page) {}
         client.close()
@@ -263,20 +264,27 @@ struct ChromiumContextMenuTests {
     @Test func anEditableFieldGetsTheEnabledItemAtTheTopWhileTheTabOffersIt() async {
         let result = await offerPicker(editable: true, offered: true, refusal: nil)
 
-        #expect(result.menu.items.count == 1 && result.menu.items[0].index == 0)
+        #expect(result.menu.items.map(\.index) == [0, 1])
         #expect(result.menu.items[0].command == ChromiumClient.pickCredentialCommand)
         #expect(result.menu.items[0].title == String(localized: "Pick Credential…"))
-        #expect(result.menu.disabled.isEmpty && result.menu.separators == [1])
+        #expect(result.menu.items[1].command == ChromiumClient.generatePasswordCommand)
+        #expect(result.menu.items[1].title == String(localized: "Generate Password…"))
+        #expect(result.menu.disabled.isEmpty && result.menu.separators == [2])
         #expect(result.remembered && result.handled && result.picked == 1)
+    }
+
+    @Test func theGeneratorConsumesTheSameMenuTarget() async {
+        let result = await offerPicker(editable: true, offered: true, refusal: nil, generate: true)
+        #expect(result.remembered && result.handled && result.picked == 10)
     }
 
     @Test(arguments: CredentialPicker.Refusal.allCases)
     func aWithheldItemIsDisabledNamesItsReasonAndRunsNothing(refusal: CredentialPicker.Refusal) async {
         let result = await offerPicker(editable: true, offered: false, refusal: refusal)
 
-        #expect(result.menu.items.map(\.title) == [refusal.menuTitle], "the item names the reason")
-        #expect(result.menu.items.first?.index == 0 && result.menu.disabled == [0], "disabled")
-        #expect(result.menu.separators == [1])
+        #expect(result.menu.items.map(\.title) == [refusal.menuTitle, String(localized: "Generate Password…")], "the item names the reason")
+        #expect(result.menu.items.first?.index == 0 && result.menu.disabled == [0, 1], "disabled")
+        #expect(result.menu.separators == [2])
         #expect(!result.remembered && !result.handled && result.picked == 0, "choosing it, if the engine delivered it, runs nothing")
     }
 
@@ -311,7 +319,7 @@ struct ChromiumContextMenuTests {
     @Test func anOfferedItemIsNeverDisabledEvenWhenAReasonIsAlsoGiven() async {
         let result = await offerPicker(editable: true, offered: true, refusal: .insecurePage)
 
-        #expect(result.menu.items.map(\.title) == [String(localized: "Pick Credential…")] && result.menu.disabled.isEmpty)
+        #expect(result.menu.items.map(\.title) == [String(localized: "Pick Credential…"), String(localized: "Generate Password…")] && result.menu.disabled.isEmpty)
         #expect(result.remembered && result.picked == 1)
     }
 
@@ -348,9 +356,11 @@ struct ChromiumContextMenuTests {
         }
 
         #expect(client.contextMenuPointer != nil)
-        #expect(PickerMenuProbe.menu.items.map(\.title) == (editable ? [String(localized: "Pick Credential…")] : []))
-        #expect(PickerMenuProbe.menu.items.map(\.command) == (editable ? [ChromiumClient.pickCredentialCommand] : []))
-        #expect(PickerMenuProbe.menu.separators == (editable ? [1] : []))
+        let titles = [String(localized: "Pick Credential…"), String(localized: "Generate Password…")]
+        let commands = [ChromiumClient.pickCredentialCommand, ChromiumClient.generatePasswordCommand]
+        #expect(PickerMenuProbe.menu.items.map(\.title) == (editable ? titles : []))
+        #expect(PickerMenuProbe.menu.items.map(\.command) == (editable ? commands : []))
+        #expect(PickerMenuProbe.menu.separators == (editable ? [2] : []))
         #expect(ran == (editable ? 1 : 0) && picked == (editable ? 1 : 0), "the command runs the picker only for an item that was offered")
         withExtendedLifetime(page) {}
         client.close()
