@@ -234,6 +234,22 @@ struct ChromiumProfileDataTests {
         #expect(try storedCookieNames(profile) == ["unrecorded"])
         #expect(try !storedOrigins(profile).contains(origin))
 
+        // Even a cold profile with no recorded origin can hold cookies on disk. A limited clear must leave both engines and history intact.
+        await runtime.releaseContext(contextID: context.contextID)
+        let webKitCookie = try #require(HTTPCookie(properties: [
+            .name: "limited-clear", .value: "kept", .domain: "example.test", .path: "/",
+        ]))
+        await context.dataStore.httpCookieStore.setCookie(webKitCookie)
+        try #require(await context.dataStore.httpCookieStore.allCookies().contains { $0.name == webKitCookie.name })
+        try #require(context.history.record(url: "https://example.test/", title: "Keep this visit") != nil)
+        let refusal = await #expect(throws: ChromiumError.self) {
+            try await BrowsingData.clear([.cookies, .cache, .history], range: .hour, history: context.history, context: context)
+        }
+        #expect(refusal?.errorDescription == String(localized: "Chromium can clear website data only for all time."))
+        #expect(await context.dataStore.httpCookieStore.allCookies().contains { $0.name == webKitCookie.name })
+        #expect(!context.history.visits.isEmpty)
+        #expect(try storedCookieNames(profile) == ["unrecorded"])
+
         // Clear Browsing Data, everything, with no recorded site left.
         try await BrowsingData.clear([.cookies, .cache], range: .everything, history: context.history, context: context)
         try await flushCookies(context)

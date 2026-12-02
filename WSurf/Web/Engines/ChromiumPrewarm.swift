@@ -37,11 +37,12 @@ final class ChromiumPrewarm {
         isStarted: @escaping @MainActor () -> Bool,
         isBusy: @escaping @MainActor () -> Bool = ChromiumPrewarm.isTrackingInput,
         mcpEnabled: @escaping @MainActor () -> Bool = { false },
+        isUnderMemoryPressure: @escaping @MainActor () -> Bool = { false },
         isTerminating: @escaping @MainActor () -> Bool = { false },
         start: @escaping @MainActor () -> Void
     ) {
         self.init(clock: clock, idleInterval: idleInterval, isBusy: isBusy) {
-            guard !isTerminating(), !isStarted(), mcpEnabled() || usesChromium() else { return }
+            guard !isTerminating(), !isUnderMemoryPressure(), !isStarted(), mcpEnabled() || usesChromium() else { return }
             start()
         }
     }
@@ -159,6 +160,8 @@ extension BrowserApplication {
     func armChromiumPrewarm() {
         // A test host must not start Chromium on its own.
         guard !AppDatabase.isRunningTests, !isTerminating, chromiumPrewarm == nil else { return }
+        let standby = ChromiumRuntime.shared.mcpStandby
+        standby.monitorMemoryPressure()
         let prewarm = ChromiumPrewarm(
             usesChromium: { [weak self] in
                 guard let self else { return false }
@@ -167,6 +170,7 @@ extension BrowserApplication {
             },
             isStarted: { ChromiumRuntime.shared.hasStartedChromium },
             mcpEnabled: { [weak self] in self?.mcpServer.isListening == true },
+            isUnderMemoryPressure: { standby.underPressure },
             isTerminating: { [weak self] in self?.isTerminating != false },
             start: { ChromiumRuntime.shared.startEarly() }
         )

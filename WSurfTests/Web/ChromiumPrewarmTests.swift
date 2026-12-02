@@ -65,6 +65,31 @@ struct ChromiumPrewarmTests {
         #expect(rig.starts == (terminating ? 0 : 1))
     }
 
+    @Test func memoryPressurePreventsBothIdleTimersFromStartingChromium() async throws {
+        let clock = TestClock()
+        var starts = 0
+        let standby = MCPChromiumStandby(clock: clock, observeInput: false, isBusy: { false }, startRuntime: {
+            starts += 1
+            return true
+        }, contextReady: { _ in true })
+        let launch = ChromiumPrewarm(
+            clock: clock, idleInterval: idle, usesChromium: { false }, isStarted: { false }, isBusy: { false }, mcpEnabled: { true },
+            isUnderMemoryPressure: { standby.underPressure }, start: { starts += 1 }
+        )
+        standby.listen { nil }
+        launch.arm()
+        defer { standby.stop() }
+        try #require(await waitUntil { clock.pendingCount == 2 })
+        standby.memoryPressureChanged(true)
+        clock.advance(by: idle)
+        try #require(await waitUntil { launch.isFinished })
+        #expect(starts == 0)
+        standby.memoryPressureChanged(false)
+        try #require(await waitUntil { clock.pendingCount == 1 })
+        clock.advance(by: idle)
+        try #require(await waitUntil { starts == 1 })
+    }
+
     /// Lets what an advance of the clock resumed run: a task the clock released has had its turn once the main actor has been given up
     /// a few times. A start that should not happen would have happened by then.
     private func settle() async {

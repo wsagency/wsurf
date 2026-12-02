@@ -185,7 +185,6 @@ final class CredentialManager {
     private static var managers: [UUID: [UUID: CredentialManager]] = [:]
     private static var stores: [UUID: ProfileVaultStore] = [:]
     static var creations: [UUID: [Creation]] = [:]
-    static var retiredProfiles: Set<UUID> = []
     private static var observers: [any NSObjectProtocol] = []
     /// One counter for every manager and creation in the process: an epoch handed to a consumer as a bare number names exactly
     /// one lease, so vault A's epoch can never select vault B's manager. Never reset before the process ends.
@@ -198,7 +197,7 @@ final class CredentialManager {
 
     /// The profile's one store. Private browsing has no vault.
     static func store(for profile: Profile) throws -> ProfileVaultStore {
-        guard !retiredProfiles.contains(profile.id) else { throw CredentialVaultError.unauthorized }
+        guard !ProfileStore.isRetired(profile.id) else { throw CredentialVaultError.unauthorized }
         guard profile.id != Profile.privateID else { throw CredentialVaultError.privateBrowsing }
         if let existing = stores[profile.id] {
             return existing
@@ -267,7 +266,7 @@ final class CredentialManager {
 
     /// Revoke access in the same turn that publishes profile removal.
     static func revokeRetiringProfile(_ profileID: UUID) {
-        guard retiredProfiles.insert(profileID).inserted else { return }
+        guard ProfileStore.markRetired(profileID) else { return }
         for manager in managers.removeValue(forKey: profileID)?.values ?? [:].values {
             manager.isRetired = true
             manager.lock(reason: .profileSwitch)
@@ -304,7 +303,7 @@ final class CredentialManager {
         creations[profile.id, default: []].append(creation)
         defer { creations[profile.id]?.removeAll { $0 === creation } }
         func requireLease() throws {
-            guard !retiredProfiles.contains(profile.id) else { throw CredentialVaultError.unauthorized }
+            guard !ProfileStore.isRetired(profile.id) else { throw CredentialVaultError.unauthorized }
             try lease.checkAuthorization(at: store.now())
         }
 

@@ -110,6 +110,8 @@ D4-7 (`plans/d4-phase2-plan.md`). The service's windowless browsers now put thei
   `ServiceHost` serves them on the authenticated control connection. The app flushes when the last real tab closes.
   Disk release refuses active browsers and retains the contexts if a bounded cookie flush fails, so a later request can
   retry. A fresh service replays erasure markers against the profile catalog before starting CEF.
+  Protocol version 5 adds `context.releaseMemory` for private-session teardown. Before CEF starts, the service waits
+  briefly for the erasure lock, then returns a retryable hello refusal if it is still held.
 
 ## Updating CefSwift
 

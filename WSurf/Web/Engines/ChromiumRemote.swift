@@ -191,7 +191,7 @@ final class ChromiumRemote {
 
     let serviceName: String
     let sink: ChromiumFrameSink
-    private let root: () -> URL
+    let root: () -> URL
     private let linger: Double?
     private let logFile: String?
     private let helloTimeout: TimeInterval
@@ -226,14 +226,7 @@ final class ChromiumRemote {
     private var browsers: [Int64: any ChromiumRemoteBrowserHandle] = [:]
     /// Browser ids start at 1 and are never reused (0 is what a message with no `bid` reads as).
     private var nextBrowserID: Int64 = 1
-    private struct RequestContext {
-        let cachePath: String?
-    }
-
-    private var contexts: [UUID: RequestContext] = [:]
-    private var creatingDiskContexts: [String: Int] = [:]
-    private var drainingDiskContexts: [String: CheckedContinuation<Void, Never>] = [:]
-    private var releasingDiskPaths: Set<String> = []
+    var requestContexts = ContextRegistry()
     private var speculativeHello = false
     #if DEBUG
     var suppressNextHelloForTesting = false
@@ -493,7 +486,8 @@ final class ChromiumRemote {
     /// The tab's error text is WSurf's own, built from this: the service's `error` sentence is never shown as it is.
     private func refused(_ message: CefRemoteMessage) {
         lastRefusalText = message.string(CefRemote.Key.error)
-        fail(Self.failure(forRefusedHello: message, ourVersion: protocolVersion))
+        let retryable = message.int(CefRemote.Key.protocolVersion) == protocolVersion && lastRefusalText == CefRemote.erasureBusyError
+        fail(Self.failure(forRefusedHello: message, ourVersion: protocolVersion), retryable: retryable)
     }
 
     /// Why a hello that was answered "not ok" failed: the versions differ (the refusal carries the service's), or CEF did not
@@ -507,7 +501,7 @@ final class ChromiumRemote {
     }
 
     /// The hello failed for good (until `userReload`): the connections are given up, and the service, which has no host, leaves.
-    private func fail(_ failure: Failure) {
+    private func fail(_ failure: Failure, retryable: Bool = false) {
         generation += 1
         instance += 1
         let lost = takeEverythingDown()
@@ -515,7 +509,7 @@ final class ChromiumRemote {
         relaunching = false
         servicePID = 0
         // A pre-warm timeout has no real caller to report it to. Leave the first real request free to start cold.
-        setState(failure == .noAnswer && speculativeHello ? .stopped : .failed(failure))
+        setState(retryable || (failure == .noAnswer && speculativeHello) ? .stopped : .failed(failure))
         requests.interruptAll()
         for handle in lost {
             handle.remoteServiceEnded()
@@ -680,7 +674,7 @@ final class ChromiumRemote {
             xpc_connection_cancel(control)
             self.control = nil
         }
-        contexts.removeAll()
+        forgetKnownContexts()
         closing.removeAll()
         let lost = Array(browsers.values)
         browsers.removeAll()
@@ -690,7 +684,7 @@ final class ChromiumRemote {
     // MARK: Sending
 
     /// Whether a service is running or on its way (a hello is out): messages sent now are served, in order, once it is up.
-    private var isServiceExpected: Bool {
+    var isServiceExpected: Bool {
         switch state {
         case .starting, .relaunching, .running:
             return control != nil
@@ -786,7 +780,7 @@ final class ChromiumRemote {
         return true
     }
 
-    private func requestOnce(
+    func requestOnce(
         _ message: CefRemoteMessage, timeout: TimeInterval?, speculatively: Bool = false, maySend: () -> Bool = { true }
     ) async -> Attempt {
         guard prepareToSend(speculatively: speculatively), let control else { return (.interrupted, instance) }
@@ -852,81 +846,6 @@ final class ChromiumRemote {
         case .message, .other:
             break
         }
-    }
-
-    /// Creates the profile's request context in the service (a disk profile when `cacheDirectory` is given, which must be a child
-    /// of the root). True when the service has it. The service compares the cache path with the root it was given (the hello's,
-    /// which is canonical), so a path built from a root that has an alias in it (`/var` for `/private/var`) is made canonical here
-    /// first, the way the hello's root is. A path that is not the root or under it is refused here, before anything is made.
-    func ensureContext(
-        id: UUID, cacheDirectory: URL?, speculatively: Bool = false, mayCreate: () -> Bool = { true },
-        sending: (@MainActor (CefRemoteMessage) async -> Attempt)? = nil
-    ) async -> Bool {
-        guard !Task.isCancelled, mayCreate() else { return false }
-        let message = CefRemoteMessage(CefRemote.Op.createContext)
-        message.set(CefRemote.Key.context, id.uuidString)
-        let path: String?
-        if let cacheDirectory {
-            guard let rootURL = try? Self.prepareRoot(root()), let wanted = Self.canonicalPath(of: cacheDirectory),
-                  Self.isInside(wanted, root: rootURL)
-            else { return false }
-            // The folder is not made here: the service checks the path against its root and then makes it.
-            path = wanted.path
-            message.set(CefRemote.Key.cachePath, wanted.path)
-        } else {
-            path = nil
-        }
-        func eligible() -> Bool {
-            !Task.isCancelled && mayCreate() && path.map { !releasingDiskPaths.contains($0) } != false
-        }
-        guard eligible() else { return false }
-        if contexts[id] != nil {
-            return true
-        }
-        if let path {
-            creatingDiskContexts[path, default: 0] += 1
-        }
-        defer {
-            if let path, let count = creatingDiskContexts[path] {
-                creatingDiskContexts[path] = count == 1 ? nil : count - 1
-                if count == 1 {
-                    drainingDiskContexts.removeValue(forKey: path)?.resume()
-                }
-            }
-        }
-        let (answer, answeredBy) = await requestTracked(message, speculatively: speculatively, maySend: eligible, sending: sending)
-        guard case let .value(reply) = answer, reply.bool(CefRemote.Key.success), answeredBy == instance else {
-            return false
-        }
-        contexts[id] = RequestContext(cachePath: path)
-        return !Task.isCancelled && eligible()
-    }
-
-    /// Release by path because a service can own several context IDs for the same profile.
-    func releaseDiskContexts(at directory: URL, sending: (@MainActor (CefRemoteMessage) async -> Attempt)? = nil) async -> Bool {
-        guard let path = Self.canonicalPath(of: directory)?.path, releasingDiskPaths.insert(path).inserted else { return false }
-        defer { releasingDiskPaths.remove(path) }
-        if creatingDiskContexts[path] != nil {
-            await withCheckedContinuation { drainingDiskContexts[path] = $0 }
-        }
-        guard isServiceExpected || FileManager.default.fileExists(atPath: directory.path) else { return true }
-        let message = CefRemoteMessage(CefRemote.Op.releaseDiskContexts)
-        message.set(CefRemote.Key.cachePath, path)
-        // A failed or interrupted reply leaves the erasure pending, with the files still intact.
-        let (answer, answeredBy) = if let sending { await sending(message) } else { await requestOnce(message, timeout: nil) }
-        guard case let .value(reply) = answer, reply.bool(CefRemote.Key.success), answeredBy == instance else { return false }
-        contexts = contexts.filter { $0.value.cachePath != path }
-        return true
-    }
-
-    /// Ask only the service instance that owns the context. A last-tab flush must never launch a replacement service.
-    func flushContextCookies(id: UUID) async -> Bool {
-        guard isRunning, contexts[id] != nil else { return false }
-        let message = CefRemoteMessage(CefRemote.Op.flushContextCookies)
-        message.set(CefRemote.Key.context, id.uuidString)
-        let (answer, answeredBy) = await requestOnce(message, timeout: nil)
-        guard case let .value(reply) = answer, answeredBy == instance else { return false }
-        return reply.bool(CefRemote.Key.success)
     }
 
     // MARK: Browsers

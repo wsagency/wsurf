@@ -259,11 +259,11 @@ final class ChromiumRuntime {
 
     func canOpenContext(_ owner: BrowserProfileContext) -> Bool {
         !hasShutdown && !owner.privateSessionEnded && !erasingProfiles.contains(owner.profile.id)
-            && !CredentialManager.retiredProfiles.contains(owner.profile.id)
+            && !ProfileStore.isRetired(owner.profile.id)
     }
 
     func hasContext(contextID: UUID) -> Bool {
-        contexts[contextID] != nil
+        contexts[contextID] != nil || (ChromiumOOP.latch.mode == .outOfProcess && ChromiumRemote.shared.hasContext(id: contextID))
     }
 
     /// Creates the profile's context if needed; true once CEF can open a browser on it. A disk profile loads asynchronously,
@@ -486,7 +486,7 @@ final class ChromiumRuntime {
         // Chromium writes its cookie store to disk on a timer, so what a page set in its last seconds can be lost once the
         // profile's last page is gone (a crash, a force quit). Quit flushes every context in `shutdown`.
         let id = page.context.contextID
-        if !hasShutdown, page.onStandbyLost == nil,
+        if !hasShutdown, !page.context.profile.isPrivate, page.onStandbyLost == nil,
            !pages.allObjects.contains(where: { $0.context.contextID == id && $0.onStandbyLost == nil }) {
             if let remote {
                 Task { await remote.flushContextCookies(id: id) }
@@ -508,12 +508,16 @@ final class ChromiumRuntime {
         _ = manager.pointee.flush_store?(manager, nil)
     }
 
-    func releaseContext(contextID: UUID) async {
+    func releaseContext(contextID: UUID, memoryOnly: Bool = false) async {
         for page in pages.allObjects where page.context.contextID == contextID {
             await page.close()
         }
         contexts[contextID] = nil
         privateOrigins[contextID] = nil
+        if memoryOnly, ChromiumOOP.latch.mode == .outOfProcess,
+           await ChromiumRemote.shared.releaseMemoryContext(id: contextID) == false {
+            ChromiumOOP.log.error("The service did not acknowledge release of a private browsing context")
+        }
     }
 
     func releaseContexts(profileID: UUID) async throws {

@@ -16,12 +16,14 @@ import XPC
 public enum CefRemote {
     /// Bumped when either side changes a message in a way the other must know about. `hello` carries it; a mismatch fails the
     /// hello (``CefRemoteMessage/checkProtocolVersion()``), so two builds that disagree never half-work.
-    public static let protocolVersion: Int64 = 4
+    public static let protocolVersion: Int64 = 5
     /// The service's bundle identifier is the app's plus this suffix, so a staged build's suffix carries over.
     public static let serviceSuffix = ".chromium"
     /// The `error` of a reply to a hello or to an op that acts on CEF, when the service has begun to leave: nothing is served any more, and
     /// the control connection ends soon. The client asks again once the replacement runs.
     public static let leavingError = "The Chromium service is leaving."
+    /// A hello can be tried again once another process releases the profile-erasure lock.
+    public static let erasureBusyError = "Chromium profile erasure is busy. Try again."
     /// CDP ids at or above this are the service's own commands (the history check); never forwarded to WSurf.
     public static let serviceCommandBase: Int64 = 1_900_000_000
 
@@ -222,6 +224,8 @@ public enum CefRemote {
         public static let createContext = "context.create"
         /// Release every context for one disk cache path, only once its browsers have closed. Has a reply.
         public static let releaseDiskContexts = "context.releaseDisk"
+        /// Release one memory-only context after its browsers close. Has a reply.
+        public static let releaseMemoryContext = "context.releaseMemory"
         /// Acknowledge when the context's cookie store has flushed. Has a reply.
         public static let flushContextCookies = "context.flushCookies"
         public static let createBrowser = "browser.create"

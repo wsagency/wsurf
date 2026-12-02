@@ -14,6 +14,15 @@ import WSurfCore
 @Observable
 final class ProfileStore {
     static let shared = ProfileStore()
+    private static var retiredProfileIDs: Set<UUID> = []
+
+    static func isRetired(_ id: UUID) -> Bool {
+        retiredProfileIDs.contains(id)
+    }
+
+    static func markRetired(_ id: UUID) -> Bool {
+        retiredProfileIDs.insert(id).inserted
+    }
 
     @ObservationIgnored private let catalog: ProfileStore?
     @ObservationIgnored private var pendingErasures: [Profile] = []
@@ -286,7 +295,7 @@ final class ProfileStore {
         }
         profiles = next
         owner.listStatus = .loaded
-        CredentialManager.retiredProfiles.remove(id)
+        Self.retiredProfileIDs.remove(id)
         owner.chromiumStandby.profileReadopted(id)
         return profile
     }
