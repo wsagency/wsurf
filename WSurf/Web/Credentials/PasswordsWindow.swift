@@ -45,6 +45,13 @@ final class PasswordsWindow: NSObject, NSWindowDelegate {
             self.request = nil
         }
 
+        /// A choice in the vault picker takes effect before its asynchronous load starts.
+        func cancelForManualVaultSelection(_ vaultID: UUID, in profileID: UUID) -> Bool {
+            guard let request, request.target.profileID == profileID, request.target.vaultID != vaultID else { return false }
+            finish(request)
+            return true
+        }
+
         struct Request: Equatable {
             let id = UUID()
             let target: Target

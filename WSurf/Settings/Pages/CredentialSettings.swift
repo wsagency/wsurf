@@ -87,6 +87,11 @@ struct CredentialSettings: View {
         pageHeader
             .background(CredentialWindowAnchorView(anchor: anchor))
             .modifier(CredentialVaultMergePresentation(model: model, isPresented: $showsVaultMerge))
+            .modifier(PasswordsRoutePresentation(
+                anchor: anchor, loadKey: .init(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked),
+                vaultSelection: model.vaultSelectionGeneration, vaultChanged: passwordVaultChanged, load: loadAndFocusPassword
+            ))
+            .modifier(CredentialListSession(model: model, list: list, selection: selection, merge: merge))
         scratchWarnings
         Group {
             if !model.isAvailable {
@@ -116,10 +121,6 @@ struct CredentialSettings: View {
                 open(.vault(.all))
             }
         }
-        .modifier(PasswordsRoutePresentation(
-            anchor: anchor, loadKey: .init(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked),
-            vaultSelection: model.vaultSelectionGeneration, vaultChanged: passwordVaultChanged, load: loadAndFocusPassword
-        ))
         .task {
             if model.spaceVaultID == nil {
                 await model.legacy.refresh()

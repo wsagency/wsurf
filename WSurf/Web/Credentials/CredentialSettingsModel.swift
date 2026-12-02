@@ -281,9 +281,13 @@ final class CredentialSettingsModel {
     }
 
     func hideSecrets() {
-        revealGeneration &+= 1
+        invalidatePendingReveals()
         guard live != nil else { return }
         session?.hideSecrets()
+    }
+
+    func invalidatePendingReveals() {
+        revealGeneration &+= 1
     }
 
     func cancelEditing() {
@@ -327,11 +331,17 @@ final class CredentialSettingsModel {
     }
 
     func dropLoadedVault() {
-        revealGeneration &+= 1
+        invalidatePendingReveals()
         session = nil
         pendingBackup = nil
         syncReview = nil
         cancelHealthRead()
+    }
+
+    func dropLoadedVaultIfIntegrityFailed(_ error: any Error) {
+        if case CredentialStoreError.integrityFailure = error {
+            dropLoadedVault()
+        }
     }
 
     // MARK: Loading and editing
@@ -512,8 +522,16 @@ final class CredentialSettingsModel {
     }
 
     func attempt(_ work: () async throws -> Void) async {
+        let selection = vaultSelectionGeneration, epoch = authorizationEpoch
         error = nil
-        do { try await work() } catch { self.error = noteClosed(error) ? nil : Self.message(for: error) }
+        do {
+            try await work()
+        } catch {
+            if vaultSelectionGeneration == selection, authorizationEpoch == epoch {
+                dropLoadedVaultIfIntegrityFailed(error)
+            }
+            self.error = noteClosed(error) ? nil : Self.message(for: error)
+        }
     }
 
     var authorizationEpoch: UInt64? {

@@ -238,15 +238,29 @@ struct PasswordsWindowTests {
         }
     }
 
-    @Test func anIntegrityFailureDuringRouteRefreshDropsTheLoadedVaultAndItsReveals() async throws {
+    enum IntegrityRead: CaseIterable { case routeRefresh, openRow }
+
+    @Test(arguments: IntegrityRead.allCases)
+    func anIntegrityFailureDropsTheLoadedVaultAndItsReveals(read: IntegrityRead) async throws {
         try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
             let vault = vaults[0]
             let account = VaultFixtures.account(username: "cached")
-            try await VaultManagerFixture.save([account], in: vault)
+            let other = VaultFixtures.account(username: "other")
+            try await VaultManagerFixture.save([account, other], in: vault)
             let model = CredentialSettingsModel(profile: profile, verifyUser: { _ in })
-            await model.load()
+            let selection = CredentialSelection(), list = CredentialListState()
+            list.bySite = true
+            let window = hostVault(model, selection: selection, list: list)
+            defer { window.close() }
+            try #require(await waitUntil {
+                model.isLoaded && list.rowsByID.count == 2 && list.siteGroups?.first?.ids.count == 2 && selection.order.count == 2
+            })
+            selection.takeKeyboard(cursor: other.id)
+            try #require(await waitUntil { window.firstResponder is CredentialListKeyCatcher.CatcherView })
+            let catcher = try #require(window.firstResponder as? CredentialListKeyCatcher.CatcherView)
+            let epoch = try #require(model.authorizationEpoch)
             try await model.revealPassword(accountID: account.id)
-            try #require(model.isLoaded && model.revealedPassword?.accountID == account.id)
+            try #require(model.revealedPassword?.accountID == account.id)
 
             let store = try CredentialManager.store(for: profile)
             let pool = try await store.openPool()
@@ -257,10 +271,76 @@ struct PasswordsWindowTests {
 
             let integrityError = CredentialStoreError.integrityFailure(vaultOrdinal: 1)
             try await #require(throws: integrityError) { try await vault.manager.snapshot() }
-            #expect(await !model.refreshForPasswordRoute { true })
-            #expect(!model.isLoaded && model.summaries.isEmpty && model.revealedPassword == nil)
+            switch read {
+            case .routeRefresh:
+                #expect(await !model.refreshForPasswordRoute { true })
+            case .openRow:
+                let enter = try #require(NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+                ))
+                catcher.keyDown(with: enter)
+            }
             let message = try #require(CredentialSettingsModel.message(for: integrityError))
-            #expect(model.error == message)
+            try #require(await waitUntil { model.error == message })
+            #expect(model.authorizationEpoch == epoch && model.selectedVaultID == vault.vaultID)
+            #expect(!model.isLoaded && model.summaries.isEmpty && model.revealedPassword == nil)
+            #expect(model.draft == nil)
+            #expect(await waitUntil { list.counts == nil && selection.order.isEmpty })
+            #expect(list.bySite && list.rowsByID.isEmpty && list.siteGroups == nil && list.counts == nil)
+            #expect(selection.order.isEmpty && selection.cursor == nil && !selection.ownsKeyboard)
+            #expect(selection.builtRowCount == 0)
+            #expect(model.presentation == .locked && !model.isBusy && model.error == message)
+            let narrowings = list.narrowCount
+            list.query = "cached"
+            #expect(list.rows(of: model.summaries).isEmpty && list.narrowCount == narrowings, "the dropped session cannot be searched")
+        }
+    }
+
+    private func hostVault(
+        _ model: CredentialSettingsModel, selection: CredentialSelection, list: CredentialListState = CredentialListState()
+    ) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: content(model: model, selection: selection, route: .init(), list: list)
+            .environment(\.accessibilityEnabled, true))
+        window.orderBack(nil)
+        return window
+    }
+
+    @Test(arguments: [false, true])
+    func aPasswordReadCannotRevealAfterAnOrdinaryCursorMove(keyboard: Bool) async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
+            let first = VaultFixtures.account(username: "first")
+            let other = VaultFixtures.account(username: "other")
+            try await VaultManagerFixture.save([first, other], in: vaults[0])
+            let model = CredentialSettingsModel(profile: profile, verifyUser: { _ in })
+            let selection = CredentialSelection()
+            let audit = VaultReadAudit()
+            CredentialManager.readAuditsForTesting[profile.id] = audit
+            defer { CredentialManager.readAuditsForTesting[profile.id] = nil }
+            let window = hostVault(model, selection: selection)
+            defer { window.close() }
+            // Let the list load and start its merge scan before counting the reveal's snapshot read.
+            try #require(await waitUntil { model.isLoaded && selection.order.count == 2 && audit.reads.count >= 2 })
+            selection.click(first.id)
+
+            let hold = try await OperationLock.acquire(in: profile.supportDirectory, mode: .exclusive)
+            let readsBeforeReveal = audit.reads.count
+            let reveal = Task { try await model.revealPassword(accountID: first.id) }
+            defer { reveal.cancel(); hold.release() }
+            try #require(await waitUntil { audit.reads.count > readsBeforeReveal && audit.reads.last == .snapshot })
+            if keyboard {
+                selection.moveCursor(by: selection.order.first == first.id ? 1 : -1, extending: false)
+            } else {
+                selection.click(other.id)
+            }
+            try #require(selection.cursor == other.id)
+            hold.release()
+            try await reveal.value
+            let didReveal = model.revealedPassword != nil
+            #expect(!didReveal)
         }
     }
 
@@ -374,9 +454,11 @@ struct PasswordsWindowTests {
         controller.show(target: .init(profileID: profile.id, vaultID: locked.vaultID, credentialID: UUID()))
         let firstBinding = try #require(boundModel)
         try #require(await waitUntil { firstBinding.selectedVaultID == locked.vaultID && !firstBinding.isUnlocked })
+        // The picker cancels the queued route before asking the model to load its selection.
+        try #require(controller.route.cancelForManualVaultSelection(first.vaultID, in: profile.id))
         await firstBinding.select(vaultID: first.vaultID)
         try #require(await waitUntil { firstBinding.selectedVaultID == first.vaultID && firstBinding.isLoaded })
-        #expect(await waitUntil(timeout: .seconds(2)) { controller.route.request == nil })
+        #expect(controller.route.request == nil)
 
         profiles.markCurrent(.original())
         controller.show()

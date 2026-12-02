@@ -105,11 +105,12 @@ final class CredentialListState {
         didNarrow?(visibleIDs(of: summaries))
     }
 
-    /// Back to the whole list, for another vault or another unlock. Input History stays open: it belongs to no vault.
+    /// Forgets the previous vault list and search. By Site and Input History are view preferences.
     func reset() {
         queryText = ""
         kind = .all
         matches = nil
+        counts = nil
         shown = []
         // A lock keeps no copy of the vault's summaries here: until the next refresh there is nothing to narrow.
         source = nil
@@ -171,6 +172,32 @@ struct CredentialSettingsLoadKey: Equatable {
     let routeBlocked: Bool
 }
 
+struct CredentialListSession: ViewModifier {
+    let model: CredentialSettingsModel
+    let list: CredentialListState
+    let selection: CredentialSelection
+    let merge: CredentialMergeState
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                selection.didMoveCursor = { [weak model] in model?.invalidatePendingReveals() }
+            }
+            .onChange(of: model.isLoaded) { _, isLoaded in
+                if !isLoaded {
+                    merge.clear()
+                    list.reset()
+                    selection.endSession()
+                }
+            }
+            .onDisappear {
+                selection.didMoveCursor = nil
+                list.reset()
+                selection.endSession()
+            }
+    }
+}
+
 /// A system or nested sheet may finish after the view state that presented it has changed.
 struct PasswordsRoutePresentation: ViewModifier {
     let anchor: CredentialWindowAnchor
@@ -210,8 +237,8 @@ extension CredentialSettings {
     }
 
     func selectVaultManually(_ vaultID: UUID) {
-        if let request = passwordRequest, vaultID != request.target.vaultID {
-            finishPasswordRoute(request)
+        if passwordsRoute?.cancelForManualVaultSelection(vaultID, in: model.profile.id) == true {
+            passwordListTarget = nil
         }
         run { await model.select(vaultID: vaultID) }
     }
@@ -421,6 +448,7 @@ struct CredentialListView<Switcher: View>: View {
             )
         }
         .task(id: key) {
+            guard model.isLoaded, !Task.isCancelled else { return }
             // The list hands the selection the rows it shows each time it narrows them, a keystroke included.
             list.didNarrow = { [selection] ids in selection.show(ids) }
             list.refresh(model.summaries)

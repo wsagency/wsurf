@@ -22,10 +22,10 @@ extension CredentialSettingsModel {
                 return false
             }
             switch error {
-            case CredentialVaultError.unauthorized, CredentialVaultError.expired, CredentialStoreError.integrityFailure:
+            case CredentialVaultError.unauthorized, CredentialVaultError.expired:
                 dropLoadedVault()
             default:
-                break
+                dropLoadedVaultIfIntegrityFailed(error)
             }
             if isCurrent() {
                 self.error = Self.message(for: error)
