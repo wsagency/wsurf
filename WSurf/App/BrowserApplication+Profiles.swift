@@ -9,7 +9,11 @@ extension BrowserApplication {
     /// Regular windows keep their place and adopt the first surviving profile. A micro window belongs to the page it is showing.
     func prepareToRemove(profile: Profile) async {
         guard !profile.isOriginal, !profile.isPrivate else { return }
-        for coordinator in windows where !coordinator.isClosed && coordinator.context.profile.id == profile.id {
+        let affected = windows.filter { !$0.isClosed && $0.context.profile.id == profile.id }
+        for coordinator in affected {
+            mcpServer.disconnect(browser: coordinator.browser)
+        }
+        for coordinator in affected where !coordinator.isClosed && coordinator.context.profile.id == profile.id {
             if !coordinator.isMicro {
                 await coordinator.leaveErasedProfile(profile)
                 continue

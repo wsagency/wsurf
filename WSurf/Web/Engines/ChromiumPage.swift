@@ -173,14 +173,10 @@ final class ChromiumPage: NSView {
         if materializeRemoteOnAttach() {
             return
         }
-        guard window != nil, raw == nil, !awaitsPopup, !closing, !isClosed else { return }
+        guard window != nil, !closing, !isClosed else { return }
+        defer { resumeAttachmentWaiters() }
+        guard raw == nil, !awaitsPopup else { return }
         do {
-            defer {
-                for waiter in attachmentWaiters {
-                    waiter.resume()
-                }
-                attachmentWaiters.removeAll()
-            }
             // A profile still loading from disk gets its browser in `ensureReady`, once it has loaded.
             guard try ChromiumRuntime.shared.startContext(for: context) else { return }
             try materialize()
@@ -406,6 +402,14 @@ final class ChromiumPage: NSView {
     }
 
     var attachmentWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func resumeAttachmentWaiters() {
+        let waiters = attachmentWaiters
+        attachmentWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
 
     private typealias RequestFactories = (
         request: @convention(c) () -> UnsafeMutablePointer<cef_request_t>?,
@@ -873,15 +877,14 @@ final class ChromiumPage: NSView {
         dropRetainedPreview()
         remote = nil
         ChromiumRuntime.shared.unregister(self)
-        for waiter in attachmentWaiters {
-            waiter.resume()
-        }
-        attachmentWaiters.removeAll()
+        resumeAttachmentWaiters()
         for waiter in closeWaiters {
             waiter.resume()
         }
         closeWaiters.removeAll()
-        onStandbyLost?()
+        let standbyLost = onStandbyLost
+        onStandbyLost = nil
+        standbyLost?()
     }
     /// Downloads `url` through the download handler, in this page's own session: its cookies, credentials and profile.
     func startDownload(of url: URL) {

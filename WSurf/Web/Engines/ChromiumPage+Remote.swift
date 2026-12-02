@@ -38,10 +38,7 @@ extension ChromiumPage {
         observeScreenChanges()
         updateRemoteGeometry()
         updateRemoteVisibility()
-        for waiter in attachmentWaiters {
-            waiter.resume()
-        }
-        attachmentWaiters.removeAll()
+        resumeAttachmentWaiters()
         return true
     }
 
@@ -90,7 +87,7 @@ extension ChromiumPage {
     }
 
     /// The page lets go of a browser that could not be made or prepared; the service is told to close it if it has it.
-    private func abandonRemoteBrowser(_ browser: ChromiumRemoteBrowser) {
+    func abandonRemoteBrowser(_ browser: ChromiumRemoteBrowser) {
         guard remote === browser, !closing, !isClosed else { return }
         // The load that waited for this browser reports the failure (its error page, and the end of its loading): it is not cancelled.
         forgetRemoteBrowser(cancelLoad: false)

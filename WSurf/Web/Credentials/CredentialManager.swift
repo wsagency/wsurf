@@ -252,34 +252,35 @@ final class CredentialManager {
         for manager in managers[profileID]?.values.map({ $0 }) ?? [] {
             manager.lock(reason: reason)
         }
-        revokeCreations(profileID)
-        WebAuthnAdapter.cancel(profileID: profileID)
-        AutofillSaveCoordinator.shared.vaultAccessEnded(profileID: profileID)
-        InputHistory.shared.lock(profileID: profileID)
+        revokeProfileWork(profileID)
     }
 
-    private static func revokeCreations(_ profileID: UUID) {
+    private static func revokeProfileWork(_ profileID: UUID) {
         for creation in creations[profileID] ?? [] {
             creation.lease?.revoke()
             creation.native.cancel()
         }
-    }
-
-    /// Profile erasure: unregister, revoke every lease and creation, then drain the store before the caller deletes the directory.
-    static func retire(profileID: UUID) async {
-        retiredProfiles.insert(profileID)
-        let retiring = managers.removeValue(forKey: profileID)?.values.map { $0 } ?? []
-        for manager in retiring {
-            manager.isRetired = true
-            manager.lock(reason: .profileSwitch)
-        }
-        revokeCreations(profileID)
         WebAuthnAdapter.cancel(profileID: profileID)
         AutofillSaveCoordinator.shared.vaultAccessEnded(profileID: profileID)
         InputHistory.shared.lock(profileID: profileID)
-        await stores.removeValue(forKey: profileID)?.close()
     }
 
+    /// Revoke access in the same turn that publishes profile removal.
+    static func revokeRetiringProfile(_ profileID: UUID) {
+        guard retiredProfiles.insert(profileID).inserted else { return }
+        for manager in managers.removeValue(forKey: profileID)?.values ?? [:].values {
+            manager.isRetired = true
+            manager.lock(reason: .profileSwitch)
+        }
+        revokeProfileWork(profileID)
+    }
+
+    static func retire(profileID: UUID, releaseWindows: () async -> Void = {}) async {
+        revokeRetiringProfile(profileID)
+        let store = stores.removeValue(forKey: profileID)
+        await releaseWindows()
+        await store?.close()
+    }
     /// Creates a vault and returns its id. The new vault stays locked: no grant is published for it.
     static func createVault(
         profile: Profile,

@@ -23,7 +23,7 @@ struct MCPChromiumStandbyTests {
         var fail = false
         weak var entry: MCPChromiumStandby.Entry?
         lazy var pool = MCPChromiumStandby(
-            clock: clock, observeInput: false,
+            clock: clock, observeInput: false, isBusy: { false },
             startRuntime: { [unowned self] in
                 starts += 1
                 return true
@@ -248,8 +248,81 @@ struct MCPChromiumStandbyTests {
         #expect(rig.starts == 0)
     }
 
+    @Test func erasureRevokesAccessBeforeWaitingForStandbyAndReadoptionCanWarmAgain() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let catalog = ProfileStore(file: directory.appending(path: "profiles.json"))
+        let profile = catalog.add(name: "Readopt")
+        var context = BrowserProfileContext(profile: profile)
+        let browser = BrowserModel(context: context, database: .temporary())
+        let server = BrowserMCPServer(target: { browser }, available: { _ in true })
+        let clock = TestClock()
+        let gate = ResponseGate()
+        weak var ready: MCPChromiumStandby.Entry?
+        let pool = MCPChromiumStandby(
+            clock: clock, observeInput: false, isBusy: { false }, startRuntime: { true }, contextReady: { _ in true },
+            materialize: { ready = $0 },
+            prepareRenderer: { _ in
+                await withCheckedContinuation { continuation in
+                    gate.submit { continuation.resume() }
+                }
+            }
+        )
+        catalog.chromiumStandbyOverride = pool
+        defer {
+            gate.open()
+            pool.stop()
+        }
+        pool.listen { MCPChromiumStandby.Key(context: context, scope: .profile(context.profile), mode: .inProcess) }
+        try #require(await waitUntil { clock.pendingCount == 1 })
+        clock.advance(by: ChromiumPrewarm.idleInterval)
+        try #require(await waitUntil { gate.requestCount == 1 })
+        #expect(server.makeSessionForConnection() != nil)
+        var released = false
+        var erased = false
+        let removal = Task {
+            await catalog.remove(profile, confirmedVaults: [], releaseWindows: {
+                #expect(CredentialManager.retiredProfiles.contains(profile.id))
+                #expect(server.makeSessionForConnection() == nil)
+                released = true
+            }, settingsSync: nil, sharedSpaces: nil, eraseData: { _ in erased = true })
+        }
+        try #require(await waitUntil(timeout: .seconds(3)) { released })
+        #expect(ready?.page.isClosed == true)
+        #expect(!erased)
+        gate.open()
+        _ = try await removal.value.get()
+        #expect(erased)
+        let adopted = try #require(catalog.adopt(id: profile.id, name: profile.name, symbol: profile.symbol, color: profile.color))
+        context = BrowserProfileContext(profile: adopted)
+        browser.context = context
+        #expect(server.makeSessionForConnection() != nil)
+        try #require(await waitUntil { clock.pendingCount == 1 })
+        clock.advance(by: .seconds(30))
+        try #require(await waitUntil { ready?.ready == true })
+        #expect(ready?.key.context === context)
+    }
+
     @Test(arguments: [false, true])
     func newTabReusesARealBlankRenderer(inMicroWindow: Bool) async throws {
+        try await exerciseNewTab(inMicroWindow: inMicroWindow, mode: .inProcess)
+    }
+
+    @Test func firstSelectedTabLoadsAfterItsClaimedPageAttaches() async throws {
+        try await exerciseNewTab(inMicroWindow: false, mode: .inProcess, firstTab: true)
+    }
+
+    static func confirmRenderer(_ page: ChromiumPage) async throws {
+        do {
+            try await page.confirmStandbyRenderer()
+        } catch {
+            Issue.record("The standby renderer did not prepare: \(error)")
+            throw error
+        }
+    }
+
+    func exerciseNewTab(inMicroWindow: Bool, mode: ChromiumOOP.Mode, firstTab: Bool = false) async throws {
         let fixture = try await HTTPFixtureServer.start(routes: [
             "/": .html("<script>document.title = window.standbyProbe || 'script missing'</script>"),
         ])
@@ -269,21 +342,22 @@ struct MCPChromiumStandbyTests {
         context.webViewPool.configurePage = { page in
             page.installScript("window.standbyProbe = 'adopted';", in: .page, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         }
-        let owner = browser.newTab()
+        let owner = firstTab ? nil : browser.newTab()
         let clock = TestClock()
         let runtime = ChromiumRuntime.shared
-        let mode = ChromiumOOP.resolveMode()
+        try #require(ChromiumOOP.resolveMode() == mode)
         if mode == .inProcess {
             try await runtime.prepareContext(for: context)
         }
         weak var entry: MCPChromiumStandby.Entry?
         let pool = MCPChromiumStandby(
-            clock: clock, observeInput: false, startRuntime: { runtime.startEarly() },
+            clock: clock, observeInput: false, isBusy: { false }, startRuntime: { runtime.startEarly() },
             contextReady: { key in try key.mode == .outOfProcess || runtime.startContext(for: key.context) },
             materialize: {
                 entry = $0
                 try $0.materialize()
-            }
+            },
+            prepareRenderer: { try await Self.confirmRenderer($0) }
         )
         defer {
             pool.stop()
@@ -295,17 +369,18 @@ struct MCPChromiumStandbyTests {
         pool.listen { MCPChromiumStandby.Key(context: context, scope: browser.vaultScope(), mode: mode) }
         try #require(await waitUntil { clock.pendingCount == 1 })
         clock.advance(by: ChromiumPrewarm.idleInterval)
-        try #require(await waitUntil(timeout: .seconds(15)) { entry?.ready == true })
+        try #require(await waitUntil { entry?.ready == true })
         weak let native = entry?.page
         let browserID = try #require(native?.browserID)
         #expect(browserID >= 0)
+        #expect((native?.remote != nil) == (mode == .outOfProcess))
         #expect(native?.owner == nil)
         #expect(native?.window !== window)
         #expect(native?.window?.isVisible != true)
         #expect(SiteCookies.livePage(context) == nil)
         #expect(NSApp.keyWindow === focusedWindow)
         #expect(fixture.lastRequestHead(for: "/") == nil)
-        #expect(browser.tabs.map(\.id) == [owner.id])
+        #expect(browser.tabs.map(\.id) == [owner?.id].compactMap { $0 })
         #expect(browser.history.visits.isEmpty)
 
         let session = MCPBrowserSession(browser: browser, available: { true }, openConsent: { _, _ in true })
@@ -320,16 +395,21 @@ struct MCPChromiumStandbyTests {
         #expect(result.isError != true)
         let opened = try #require(browser.tabs.first { $0 !== owner })
         #expect(opened.liveView?.chromium === native)
+        if firstTab {
+            try #require(await waitUntil { native?.attachmentWaiters.count == 1 })
+            #expect(fixture.lastRequestHead(for: "/") == nil)
+            window.contentView?.addSubview(opened.page)
+        }
         #expect(opened.liveView?.window === window)
         #expect(native?.browserID == browserID)
-        #expect(browser.activeTab === owner)
+        #expect(browser.activeTab === (owner ?? opened))
         try #require(await waitUntil(timeout: .seconds(15)) { opened.liveView?.title == "adopted" })
         #expect(opened.liveView?.url == url)
         #expect(opened.liveView?.canGoBack == false)
         #expect(fixture.lastRequestHead(for: "/") != nil)
         browser.closeAllTabs(saving: false)
         await opened.waitForRetirement()
-        await owner.waitForRetirement()
+        await owner?.waitForRetirement()
         try #require(await waitUntil { native == nil })
     }
 }
