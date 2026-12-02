@@ -10,15 +10,16 @@ extension CloudSharedSpaces {
         applying = true
         defer { applying = false }
         for (id, profile) in profiles where links[id] != nil && !profile.isPrivate {
-            var models = regularWindows(profile)
-            if let opening, opening.context.profile.id == id, opening.windowKind == .standard,
-               !opening.opensPrivately, opening.sessionClosedAt == nil, !models.contains(where: { $0 === opening }) {
-                models.append(opening)
+            var windows = profileWindows(profile)
+            if let opening, opening.context.profile.id == id,
+               !opening.opensPrivately, opening.sessionClosedAt == nil, !windows.contains(where: { $0 === opening }) {
+                windows.append(opening)
             }
+            let models = windows.filter { $0.windowKind == .standard }
             if let model = models.first {
                 recoverGatheredWindows(in: model)
             }
-            restoreKeptVersions(in: profile, models: models)
+            restoreKeptVersions(in: profile, models: models, membershipWindows: windows)
             if isEnabled(.spaces, for: profile), catalog.ready.contains(.spaces), let store = spaces(profile), var link = links[id] {
                 for (local, shared) in link.spaces {
                     guard let item = catalog.item(shared, in: .spaces), item.profileID == link.profile, var space = store.space(id: local) else { continue }
@@ -38,9 +39,7 @@ extension CloudSharedSpaces {
                         store.update(space)
                     }
                 }
-                for model in models where model.knownSpaceIDs != Set(store.spaces.map(\.id)) {
-                    model.adoptSpaces(store.spaces.map(\.id))
-                }
+                refreshSpaceMembership(in: windows, from: store)
                 // Windows that share Space tabs show the owner's rows through the profile, never a copy of their own.
                 var rowModels = models
                 if let owner = spaceTabsOwner(of: profile, among: models) {
@@ -59,8 +58,15 @@ extension CloudSharedSpaces {
         }
     }
 
+    private func refreshSpaceMembership(in windows: [BrowserModel], from store: SpaceStore) {
+        let owned = Set(store.spaces.map(\.id))
+        for window in windows where window.knownSpaceIDs != owned {
+            window.adoptSpaces(from: store)
+        }
+    }
+
     /// A saved conflict can be resolved offline. Only the chosen local versions can be applied before account verification.
-    private func restoreKeptVersions(in profile: Profile, models: [BrowserModel]) {
+    private func restoreKeptVersions(in profile: Profile, models: [BrowserModel], membershipWindows: [BrowserModel]) {
         guard isEnabled(.spaces, for: profile), let link = links[profile.id] else { return }
         let kept = catalog.state.pending.values.compactMap { edit -> SharedSpaceItem? in
             guard edit.profile == profile.id, edit.item.profileID == link.profile, edit.item.category == .spaces,
@@ -78,10 +84,7 @@ extension CloudSharedSpaces {
             try? materializeJoinedSpace(row, in: profile, store: store, keepingVersion: true)
         }
         if !wanted.isEmpty {
-            let owned = store.spaces.map(\.id)
-            for model in models where model.knownSpaceIDs != Set(owned) {
-                model.adoptSpaces(owned)
-            }
+            refreshSpaceMembership(in: membershipWindows, from: store)
         }
         guard !catalog.ready.contains(.spaces) else { return }
         let ids = Set(kept.map(\.id))

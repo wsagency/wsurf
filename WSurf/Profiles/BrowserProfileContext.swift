@@ -140,6 +140,13 @@ final class BrowserProfileContext {
         }
     }
 
+    /// Browsing profiles can reference a different profile's vault, so notify all open browsers.
+    static func vaultMembershipChanged() {
+        for context in persistent.values {
+            context.spaceVaultChanged()
+        }
+    }
+
     func register(_ browser: BrowserModel) {
         guard !privateSessionEnded, browser.context === self else { return }
         browsers.add(browser)

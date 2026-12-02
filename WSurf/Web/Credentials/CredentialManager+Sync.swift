@@ -72,7 +72,9 @@ extension CredentialManager {
             generation: remote.payload.keyGeneration, credentialID: proof.credentialID, prf: proof.prf
         )
         do {
-            return try await store.adoptVault(adoption, authorizedBy: authority.creation(for: wrapper, proof: proof)).vaultID
+            let result = try await store.adoptVault(adoption, authorizedBy: authority.creation(for: wrapper, proof: proof))
+            VaultStateChanges.shared.recordMembership(result.vaultID, profileID: profile.id, exists: true)
+            return result.vaultID
         } catch CredentialVaultError.authenticationFailed {
             throw CredentialManagerError.syncKeyDiffers(keyCheck: CredentialVaultCrypto.keyCheck(prf: proof.prf, credentialID: proof.credentialID))
         }

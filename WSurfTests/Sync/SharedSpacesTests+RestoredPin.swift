@@ -4,24 +4,35 @@
 import Foundation
 import Testing
 import WSurfCore
+import WSurfVault
 
 @testable import WSurf
 
 extension SharedSpacesTests {
     @Test func aSyncedLegacyPinAndPinnedFolderUseTheReceivingWindowsSpace() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked]) { owner, _, vaults in
+            try await checkImportedPinPlacement(owner: owner, vaultID: try #require(vaults.first).vaultID)
+        }
+    }
+
+    private func checkImportedPinPlacement(owner: Profile, vaultID: UUID) async throws {
         let cloud = FakeSyncCloud()
         let studio = Mac(cloud), air = Mac(cloud)
         defer { studio.finish(); air.finish() }
+        let catalog = ProfileStore(file: air.dir.appending(path: "profiles.json"))
+        let localOwner = try #require(catalog.adopt(id: owner.id, name: owner.name, symbol: owner.symbol, color: owner.color))
+        air.browser.vaultProfileCatalog = catalog
+        let reference = SpaceVaultReference(profileID: owner.id, vaultID: vaultID)
+        let choice = SpaceEditor.Choice(name: "Chosen vault", symbol: "key", vault: reference)
+        let selected = try air.store.saveEditorChoice(choice)
         air.browser.adoptSpaces(from: air.store)
+        air.browser.switchSpace(to: selected.id)
         let url = try #require(URL(string: "https://legacy-pin.example.test/"))
         let pin = ProfilePin(id: UUID(), orderKey: "A", kind: .tab, url: url.absoluteString, pinnedURL: url, requiresSpacePlacement: true)
         let folder = ProfilePin(id: UUID(), orderKey: "B", kind: .folder, title: "Kept", isPinned: true, requiresSpacePlacement: true)
         let nested = ProfilePin(id: UUID(), parentID: folder.id, orderKey: "A", kind: .tab, url: url.absoluteString, requiresSpacePlacement: true)
         studio.browser.pinStore.publish([pin, folder, nested])
-        air.browser.pinStore.publish([pin, folder, nested])
-        let legacyChild = try #require(air.browser.page(for: nested.id))
-        #expect(legacyChild.pinnedURL == nil)
-        #expect(air.browser.vaultScope(for: legacyChild) == .profile(air.profile))
+        try #require(air.browser.pinStore.pins.isEmpty)
         _ = try await studio.host.publishProfile(studio.profile)
         try await studio.sync()
         try await air.host.enable(.profiles, for: air.profile)
@@ -29,13 +40,64 @@ extension SharedSpacesTests {
 
         for id in [pin.id, nested.id] {
             let tab = try #require(air.browser.page(for: id))
+            #expect(try air.browser.pinStore.readForPublication().first { $0.id == id }?.requiresSpacePlacement == true)
             #expect(air.browser.isPinned(.tab(tab.id)) && tab.spaceID == nil)
             #expect(air.browser.unplacedSpaceRows.contains(.tab(tab.id)))
-            #expect(air.browser.vaultScope(for: tab) == .profile(air.profile))
+            #expect(air.browser.vaultScope(for: tab) == .selected(owner: localOwner, vaultID: vaultID))
             let opened = air.browser.newTab(activate: false, after: tab)
             #expect(opened.spaceID == air.browser.currentSpaceID)
             #expect(!air.browser.unplacedSpaceRows.contains(.tab(opened.id)))
-            #expect(air.browser.vaultScope(for: opened) == .profile(air.profile))
+            #expect(air.browser.vaultScope(for: opened) == .selected(owner: localOwner, vaultID: vaultID))
+        }
+        let child = try #require(air.browser.page(for: nested.id))
+        let page = child.page
+        let before = page.credentialGeneration
+        air.browser.unpin(try #require(air.browser.folder(id: folder.id)))
+        #expect(child.spaceID == nil)
+        #expect(page.vaultScope == .unavailable)
+        #expect(page.credentialGeneration > before)
+    }
+
+    @Test func aSharedSpaceJoinAndRemovalWithdrawAndRestoreVaultAccessInAMicroWindow() async throws {
+        try await VaultManagerFixture.with(vaults: [.locked]) { owner, _, vaults in
+            let cloud = FakeSyncCloud()
+            let studio = Mac(cloud), air = Mac(cloud)
+            defer { studio.finish(); air.finish() }
+            let catalog = ProfileStore(file: air.dir.appending(path: "profiles.json"))
+            let localOwner = try #require(catalog.adopt(id: owner.id, name: owner.name, symbol: owner.symbol, color: owner.color))
+            let vaultID = try #require(vaults.first).vaultID
+            let choice = SpaceEditor.Choice(name: "Chosen vault", symbol: "key", vault: .init(profileID: owner.id, vaultID: vaultID))
+            let home = try air.store.saveEditorChoice(choice, editing: #require(air.store.spaces.first))
+            air.browser.adoptSpaces(from: air.store)
+            air.browser.vaultProfileCatalog = catalog
+            let tab = air.browser.addPage("https://micro-vault.example.test/")
+            air.browser.unplacedSpaceRows.insert(.tab(tab.id))
+            tab.spaceID = nil
+            let page = tab.page
+            let micro = air.addWindow(kind: .micro)
+            micro.adoptSpaces(from: air.store)
+            micro.vaultProfileCatalog = catalog
+            try #require(micro.adoptTab(tab, from: air.browser))
+            try #require(tab.liveView === page)
+            #expect(page.vaultScope == .selected(owner: localOwner, vaultID: vaultID))
+            let beforeJoin = page.credentialGeneration
+
+            let remote = studio.store.add(name: "Shared")
+            try await studio.host.share(remote, in: studio.profile)
+            try await studio.sync()
+            try await air.host.enable(.spaces, for: air.profile)
+            let joined = try await air.host.join(#require(air.host.availableSpaces(for: air.profile).first), in: air.profile)
+            #expect(micro.knownSpaceIDs == [home.id, joined.id])
+            #expect(page.vaultScope == .unavailable)
+            #expect(page.credentialGeneration > beforeJoin)
+            let beforeRemoval = page.credentialGeneration
+
+            studio.store.remove(remote)
+            try await studio.sync()
+            try await air.sync()
+            #expect(micro.knownSpaceIDs == [home.id])
+            #expect(page.vaultScope == .selected(owner: localOwner, vaultID: vaultID))
+            #expect(page.credentialGeneration > beforeRemoval)
         }
     }
 

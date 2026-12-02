@@ -102,9 +102,11 @@ extension MCPBrowserSession {
     /// Returns `{ hasSavedLogin: Bool, requiresUserApproval: true }` when `view` currently displays a visible login/password
     /// form, or nil otherwise. Never discloses usernames, account counts, or passwords.
     func vaultHint(for tab: BrowserTab, view: BrowserPage, url: URL) async -> Value? {
-        guard await PageDriver.hasLoginForm(in: view) else { return nil }
+        let context = view.vaultContext
+        guard await PageDriver.hasLoginForm(in: view), view.vaultContext == context else { return nil }
         let accounts = allowsVaultFill ? await vaultProvider.savedAccounts(tab, url, nil) : []
-        guard isConnected, available(), !Task.isCancelled, webURL(of: tab) == url else { return nil }
+        guard isConnected, available(), !Task.isCancelled, webURL(of: tab) == url, view.vaultContext == context
+        else { return nil }
         return .object([
             "hasSavedLogin": .bool(allowsVaultFill && !accounts.isEmpty),
             "requiresUserApproval": .bool(true),
@@ -145,11 +147,12 @@ extension MCPBrowserSession {
         }
         let initialOrigin = SitePermissions.origin(for: url)
         let initialCommitEpoch = tab.documentCommitEpoch
+        let vaultContext = view.vaultContext
 
         let accounts = allowsVaultFill ? await vaultProvider.savedAccounts(tab, url, accountHint) : []
         guard mayProceed(tab, capability: .control), tab.isLive(view, generation: generation),
             let liveAfterLookup = webURL(of: tab), SitePermissions.origin(for: liveAfterLookup) == initialOrigin,
-            tab.documentCommitEpoch == initialCommitEpoch
+            tab.documentCommitEpoch == initialCommitEpoch, view.vaultContext == vaultContext
         else {
             return failure("Page access changed before login approval.", code: .accessDenied)
         }
@@ -160,7 +163,7 @@ extension MCPBrowserSession {
             let locked = await vaultProvider.isLocked(tab, url, nil)
             guard allowsVaultFill else { return vaultFillRefusal() }
             guard mayProceed(tab, capability: .control), tab.isLive(view, generation: generation),
-                  tab.documentCommitEpoch == initialCommitEpoch, webURL(of: tab) == liveAfterLookup
+                  tab.documentCommitEpoch == initialCommitEpoch, view.vaultContext == vaultContext, webURL(of: tab) == liveAfterLookup
             else {
                 return failure("Page access changed before login approval.", code: .accessDenied)
             }
@@ -177,7 +180,7 @@ extension MCPBrowserSession {
         }
         guard mayProceed(tab, capability: .control), tab.isLive(view, generation: generation),
             let liveAfterConsent = webURL(of: tab), SitePermissions.origin(for: liveAfterConsent) == initialOrigin,
-            tab.documentCommitEpoch == initialCommitEpoch
+            tab.documentCommitEpoch == initialCommitEpoch, view.vaultContext == vaultContext
         else {
             return failure("Page access or origin changed while waiting for login approval.", code: .accessDenied)
         }
@@ -199,7 +202,7 @@ extension MCPBrowserSession {
             }
             return await fillApprovedLogin(
                 account, submit: choice == .fillAndSignIn(accountID: chosenID), tab: tab, view: view,
-                generation: generation, initialOrigin: initialOrigin, initialCommitEpoch: initialCommitEpoch)
+                generation: generation, initialOrigin: initialOrigin, initialCommitEpoch: initialCommitEpoch, vaultContext: vaultContext)
         }
     }
 
@@ -213,12 +216,12 @@ extension MCPBrowserSession {
 
     private func fillApprovedLogin(
         _ account: MCPVaultProvider.AccountSummary, submit shouldSubmit: Bool, tab: BrowserTab, view: BrowserPage,
-        generation: Int, initialOrigin: String, initialCommitEpoch: UInt64
+        generation: Int, initialOrigin: String, initialCommitEpoch: UInt64, vaultContext: BrowserPage.VaultContext
     ) async -> CallTool.Result {
         guard mayProceed(tab, capability: .control), isReachable(tab),
             tab.isLive(view, generation: generation),
             let liveBeforeFill = webURL(of: tab), SitePermissions.origin(for: liveBeforeFill) == initialOrigin,
-            tab.documentCommitEpoch == initialCommitEpoch
+            tab.documentCommitEpoch == initialCommitEpoch, view.vaultContext == vaultContext
         else {
             return failure("Page access or origin changed before credentials could be filled.", code: .accessDenied)
         }
@@ -230,7 +233,7 @@ extension MCPBrowserSession {
                     let currentURL = self.webURL(of: tab), SitePermissions.origin(for: currentURL) == initialOrigin
                 else { return false }
                 return self.allowsVaultFill && tab.documentCommitEpoch == initialCommitEpoch
-                    && self.mayProceed(tab, capability: .control) && self.isReachable(tab)
+                    && view.vaultContext == vaultContext && self.mayProceed(tab, capability: .control) && self.isReachable(tab)
             })
         let fillResult = await PageAutomationGuard.$current.withValue(guardScope) {
             await vaultProvider.blindFill(tab, view, liveBeforeFill, account, shouldSubmit) { secret in
