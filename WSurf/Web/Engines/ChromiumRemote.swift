@@ -128,6 +128,7 @@ nonisolated enum ChromiumOOP {
 /// What the service pushes to one browser, and what happens to it when the service ends. D4-8's page proxy conforms.
 @MainActor
 protocol ChromiumRemoteBrowserHandle: AnyObject {
+    var isStandby: Bool { get }
     /// An event of this browser, in the order the service produced it (CEF events and CDP traffic share one stream).
     func remoteEvent(_ message: CefRemoteMessage)
     /// The service ended (a crash, a kill, its own exit) with this browser in it: the browser, and with it the page's native
@@ -142,6 +143,10 @@ protocol ChromiumRemoteBrowserHandle: AnyObject {
 }
 
 extension ChromiumRemoteBrowserHandle {
+    var isStandby: Bool {
+        false
+    }
+
     func remoteAllowsNavigation(question: CefRemoteMessage) -> Bool {
         remoteAllowsNavigation(to: question.string(CefRemote.Key.url))
     }
@@ -186,7 +191,7 @@ final class ChromiumRemote {
 
     let serviceName: String
     let sink: ChromiumFrameSink
-    private let root: () -> URL
+    let root: () -> URL
     private let linger: Double?
     private let logFile: String?
     private let helloTimeout: TimeInterval
@@ -221,7 +226,11 @@ final class ChromiumRemote {
     private var browsers: [Int64: any ChromiumRemoteBrowserHandle] = [:]
     /// Browser ids start at 1 and are never reused (0 is what a message with no `bid` reads as).
     private var nextBrowserID: Int64 = 1
-    private var contexts: Set<UUID> = []
+    var requestContexts = ContextRegistry()
+    private var speculativeHello = false
+    #if DEBUG
+    var suppressNextHelloForTesting = false
+    #endif
     /// The request that waits for each browser's `browser.closed`.
     private var closing: [Int64: Int64] = [:]
     /// Bumped each time the service ends: an answer that comes back after it belongs to the instance that died.
@@ -294,7 +303,7 @@ final class ChromiumRemote {
     /// Launches the service if it is not running and says hello to it. Costs the main thread one message. Idempotent. A crash
     /// loop and a refused hello stay as they are until `userReload`.
     @discardableResult
-    func connect() -> ServiceState {
+    func connect(speculatively: Bool = false) -> ServiceState {
         switch state {
         case .crashLooping, .failed:
             return state
@@ -302,6 +311,9 @@ final class ChromiumRemote {
             break
         }
         guard !isDisconnecting else { return state }
+        if !speculatively || (needsHello && !relaunching) {
+            speculativeHello = speculatively
+        }
         #if !DEBUG
         // Only a DEBUG build may inject its own guard and latch (the tests'): a Release caller that passed `isEnabled: { true }`
         // and a fresh latch would otherwise get past both.
@@ -354,6 +366,7 @@ final class ChromiumRemote {
     /// Closes the connections: the service sees its control connection end and leaves. Browsers are told it ended.
     func disconnect() {
         generation += 1
+        instance += 1
         let lost = takeEverythingDown()
         needsHello = true
         relaunching = false
@@ -405,6 +418,12 @@ final class ChromiumRemote {
         let id = requests.begin(timeout: helloTimeout) { [weak self] reply in
             MainActor.assumeIsolated { self?.helloEnded(reply, sentAt: sent, generation: current) }
         }
+        #if DEBUG
+        if suppressNextHelloForTesting {
+            suppressNextHelloForTesting = false
+            return
+        }
+        #endif
         let table = requests
         xpc_connection_send_message_with_reply(control, message.object, DispatchQueue.main) { [weak self] answer in
             // An error object (the connection ended) is left to the control connection's own event, which ends every request
@@ -467,7 +486,8 @@ final class ChromiumRemote {
     /// The tab's error text is WSurf's own, built from this: the service's `error` sentence is never shown as it is.
     private func refused(_ message: CefRemoteMessage) {
         lastRefusalText = message.string(CefRemote.Key.error)
-        fail(Self.failure(forRefusedHello: message, ourVersion: protocolVersion))
+        let retryable = message.int(CefRemote.Key.protocolVersion) == protocolVersion && lastRefusalText == CefRemote.erasureBusyError
+        fail(Self.failure(forRefusedHello: message, ourVersion: protocolVersion), retryable: retryable)
     }
 
     /// Why a hello that was answered "not ok" failed: the versions differ (the refusal carries the service's), or CEF did not
@@ -481,13 +501,15 @@ final class ChromiumRemote {
     }
 
     /// The hello failed for good (until `userReload`): the connections are given up, and the service, which has no host, leaves.
-    private func fail(_ failure: Failure) {
+    private func fail(_ failure: Failure, retryable: Bool = false) {
         generation += 1
+        instance += 1
         let lost = takeEverythingDown()
         needsHello = true
         relaunching = false
         servicePID = 0
-        setState(.failed(failure))
+        // A pre-warm timeout has no real caller to report it to. Leave the first real request free to start cold.
+        setState(retryable || (failure == .noAnswer && speculativeHello) ? .stopped : .failed(failure))
         requests.interruptAll()
         for handle in lost {
             handle.remoteServiceEnded()
@@ -593,9 +615,8 @@ final class ChromiumRemote {
     private func serviceEnded(reason: String) {
         interruptions += 1
         instance += 1
-        // Asked before anything is cleared: a browser in the service, or a request (a hello, a browser being created) that was
-        // waiting on it, makes this a death; with neither it is an idle exit, which is not relaunched and not counted.
-        let wasInUse = !browsers.isEmpty || requests.pendingCount > 0
+        // A ready MCP standby alone has no work to recover. It will be discarded and retried at idle by its owner.
+        let wasInUse = browsers.values.contains { !$0.isStandby } || (!speculativeHello && requests.pendingCount > 0)
         // A service that refused the waiting hello because it was leaving, with no browser of ours in it, ended as it said it
         // would: that is neither a crash (not counted toward the cap) nor a reason to give up (the hello's purpose is still
         // wanted, so the replacement is asked for, unless the cap was already reached).
@@ -634,7 +655,7 @@ final class ChromiumRemote {
             // At once, not at the next message. launchd decides when the replacement starts (not before 10 s after the spawn of
             // the one that died), and the hello waits for it with a timeout that allows for that. After the callbacks, so that the
             // hello is not interrupted with the requests above; a callback that sent already made the hello, and this is a no-op.
-            connect()
+            connect(speculatively: speculativeHello && !wasInUse)
         }
     }
 
@@ -653,7 +674,7 @@ final class ChromiumRemote {
             xpc_connection_cancel(control)
             self.control = nil
         }
-        contexts.removeAll()
+        forgetKnownContexts()
         closing.removeAll()
         let lost = Array(browsers.values)
         browsers.removeAll()
@@ -663,7 +684,7 @@ final class ChromiumRemote {
     // MARK: Sending
 
     /// Whether a service is running or on its way (a hello is out): messages sent now are served, in order, once it is up.
-    private var isServiceExpected: Bool {
+    var isServiceExpected: Bool {
         switch state {
         case .starting, .relaunching, .running:
             return control != nil
@@ -673,16 +694,16 @@ final class ChromiumRemote {
     }
 
     /// Whether a message may go to the service now (launching it if needed); false when nothing is, or will be, running.
-    private func prepareToSend() -> Bool {
-        connect()
+    private func prepareToSend(speculatively: Bool = false) -> Bool {
+        connect(speculatively: speculatively)
         return isServiceExpected
     }
 
     /// Queues one message for the service. False when there is none (a crash loop, a refusal, a process that is not out of
     /// process): the message is dropped. Messages sent before the hello is answered are served after it, in order.
     @discardableResult
-    func send(_ message: CefRemoteMessage) -> Bool {
-        guard prepareToSend(), let control else { return false }
+    func send(_ message: CefRemoteMessage, speculatively: Bool = false) -> Bool {
+        guard prepareToSend(speculatively: speculatively), let control else { return false }
         xpc_connection_send_message(control, message.object)
         return true
     }
@@ -695,8 +716,8 @@ final class ChromiumRemote {
     /// then an idle exit, which counts as no death, unless a browser of ours was in it). Once only: a second refusal is the answer.
     /// Only for a request that names no browser (`ensureContext`, the debug ops): one that does (`browser.create` included) is
     /// not asked again and ends as `.interrupted`.
-    func request(_ message: CefRemoteMessage, timeout: TimeInterval? = nil) async -> CefRemoteReply<CefRemoteMessage> {
-        await requestTracked(message, timeout: timeout).reply
+    func request(_ message: CefRemoteMessage, timeout: TimeInterval? = nil, speculatively: Bool = false) async -> CefRemoteReply<CefRemoteMessage> {
+        await requestTracked(message, timeout: timeout, speculatively: speculatively).reply
     }
 
     /// What one send of a request came to: the reply, and the instance of the service it went to.
@@ -706,9 +727,17 @@ final class ChromiumRemote {
     /// has, like `ensureContext`, must compare with that one: a retry goes to a newer instance than the first attempt). `sending`
     /// replaces the send itself, for a test that scripts the replies.
     func requestTracked(
-        _ message: CefRemoteMessage, timeout: TimeInterval? = nil, sending: (@MainActor (CefRemoteMessage) async -> Attempt)? = nil
+        _ message: CefRemoteMessage, timeout: TimeInterval? = nil, speculatively: Bool = false,
+        maySend: () -> Bool = { true },
+        sending: (@MainActor (CefRemoteMessage) async -> Attempt)? = nil
     ) async -> Attempt {
-        let send: @MainActor (CefRemoteMessage) async -> Attempt = sending ?? { [self] in await requestOnce($0, timeout: timeout) }
+        func send(_ message: CefRemoteMessage) async -> Attempt {
+            guard !Task.isCancelled, maySend() else { return (.interrupted, instance) }
+            if let sending {
+                return await sending(message)
+            }
+            return await requestOnce(message, timeout: timeout, speculatively: speculatively, maySend: maySend)
+        }
         let first = await send(message)
         // A sent message is not changed: the retry goes out as a copy, made only when it is needed.
         guard case let .value(reply) = first.reply, Self.isServiceLeavingReply(reply) else { return first }
@@ -722,10 +751,11 @@ final class ChromiumRemote {
         noteLeavingRefusal()
         // The old instance ends within a few seconds (its own exit backstop), and the replacement is asked for then. Bounded by
         // the hello's timeout, which is what a replacement may take.
-        guard await waitUntil(helloTimeout, { instance != first.instance }) else {
+        guard await waitUntil(helloTimeout, { instance != first.instance || Task.isCancelled || !maySend() }) else {
             refusedAsLeaving = false
             return first
         }
+        guard sending != nil || control != nil else { return (.interrupted, instance) }
         return await send(spare)
     }
 
@@ -750,12 +780,20 @@ final class ChromiumRemote {
         return true
     }
 
-    private func requestOnce(_ message: CefRemoteMessage, timeout: TimeInterval?) async -> Attempt {
-        guard prepareToSend(), let control else { return (.interrupted, instance) }
+    func requestOnce(
+        _ message: CefRemoteMessage, timeout: TimeInterval?, speculatively: Bool = false, maySend: () -> Bool = { true }
+    ) async -> Attempt {
+        guard prepareToSend(speculatively: speculatively), let control else { return (.interrupted, instance) }
         let table = requests
         let sentTo = instance
         let wait = Self.effectiveTimeout(timeout, defaultTimeout: table.defaultTimeout, isRunning: isRunning, helloTimeout: helloTimeout)
-        let answered = await table.request(timeout: wait) { id in
+        // Register and send in this actor turn. A context creation's eligibility check must stay ordered with the send.
+        let answered = await withCheckedContinuation { continuation in
+            guard maySend() else {
+                continuation.resume(returning: CefRemoteReply<CefRemoteMessage>.interrupted)
+                return
+            }
+            let id = table.begin(timeout: wait) { continuation.resume(returning: $0) }
             message.set(CefRemote.Key.identifier, id)
             xpc_connection_send_message_with_reply(control, message.object, DispatchQueue.main) { answer in
                 // An error object is left to the connection's event (`serviceEnded`), as in the hello.
@@ -810,31 +848,6 @@ final class ChromiumRemote {
         }
     }
 
-    /// Creates the profile's request context in the service (a disk profile when `cacheDirectory` is given, which must be a child
-    /// of the root). True when the service has it. The service compares the cache path with the root it was given (the hello's,
-    /// which is canonical), so a path built from a root that has an alias in it (`/var` for `/private/var`) is made canonical here
-    /// first, the way the hello's root is. A path that is not the root or under it is refused here, before anything is made.
-    func ensureContext(id: UUID, cacheDirectory: URL?) async -> Bool {
-        if contexts.contains(id) {
-            return true
-        }
-        let message = CefRemoteMessage(CefRemote.Op.createContext)
-        message.set(CefRemote.Key.context, id.uuidString)
-        if let cacheDirectory {
-            guard let rootURL = try? Self.prepareRoot(root()), let wanted = Self.canonicalPath(of: cacheDirectory),
-                  Self.isInside(wanted, root: rootURL)
-            else { return false }
-            // The folder is not made here: the service checks the path against its root and then makes it.
-            message.set(CefRemote.Key.cachePath, wanted.path)
-        }
-        let (answer, answeredBy) = await requestTracked(message)
-        guard case let .value(reply) = answer, reply.bool(CefRemote.Key.success), answeredBy == instance else {
-            return false
-        }
-        contexts.insert(id)
-        return true
-    }
-
     // MARK: Browsers
 
     /// Registers a browser and gives it its id on the wire. The browser itself is created with `browser.create` (D4-4b, D4-8).
@@ -862,7 +875,7 @@ final class ChromiumRemote {
     /// answer in `closeTimeout`, in which case WSurf lets go of the browser. A service that is leaving answers no `browser.close`,
     /// so none of the three is waited on for ever. Registered at once, not on a later turn.
     func beginClose(_ id: Int64, completion: @escaping @MainActor () -> Void) {
-        guard browsers[id] != nil else {
+        guard let browser = browsers[id] else {
             completion()
             return
         }
@@ -880,7 +893,7 @@ final class ChromiumRemote {
             }
         }
         closing[id] = request
-        send(CefRemoteMessage(CefRemote.Op.close, browser: id))
+        send(CefRemoteMessage(CefRemote.Op.close, browser: id), speculatively: browser.isStandby)
     }
 
     /// WSurf lets go of the browser: the page hears `browser.closed` (once) if the service did not say it.

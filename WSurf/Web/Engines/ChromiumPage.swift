@@ -18,6 +18,8 @@ final class ChromiumPage: NSView {
         context.profile.isPrivate
     }
     weak var owner: BrowserPage?
+    var onStandbyLost: (() -> Void)?
+    var mayCreateStandby: (() -> Bool)?
     var browserID: Int32 = -1
     private(set) var isClosed = false
     private(set) var raw: UnsafeMutablePointer<cef_browser_t>?
@@ -151,11 +153,11 @@ final class ChromiumPage: NSView {
         true
     }
     override var acceptsFirstResponder: Bool {
-        !isClosed
+        !isClosed && onStandbyLost == nil
     }
 
     override func becomeFirstResponder() -> Bool {
-        guard !isClosed else { return false }
+        guard acceptsFirstResponder else { return false }
         // Out of process the content view is the first responder (`BrowserPage` makes it so), never the page.
         if remote?.contentView != nil {
             return false
@@ -166,18 +168,15 @@ final class ChromiumPage: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        guard onStandbyLost == nil else { return }
         // Out of process the service makes the browser, and nothing here waits for it or for a window.
         if materializeRemoteOnAttach() {
             return
         }
-        guard window != nil, raw == nil, !awaitsPopup, !closing, !isClosed else { return }
+        guard window != nil, !closing, !isClosed else { return }
+        defer { resumeAttachmentWaiters() }
+        guard raw == nil, !awaitsPopup else { return }
         do {
-            defer {
-                for waiter in attachmentWaiters {
-                    waiter.resume()
-                }
-                attachmentWaiters.removeAll()
-            }
             // A profile still loading from disk gets its browser in `ensureReady`, once it has loaded.
             guard try ChromiumRuntime.shared.startContext(for: context) else { return }
             try materialize()
@@ -215,6 +214,7 @@ final class ChromiumPage: NSView {
     }
 
     func materialize() throws {
+        guard mayCreateStandby?() != false else { throw CancellationError() }
         if runsRemotely {
             try materializeRemote()
             return
@@ -282,11 +282,7 @@ final class ChromiumPage: NSView {
             _ = attached
             preparation = Task { [weak self] in
                 guard let self else { throw ChromiumError.closed }
-                try await devTools.prepare(marksNewDocuments: popup)
-                if popup {
-                    await devTools.runScriptsInEarlierDocuments()
-                }
-                pageZoom = zoom
+                try await prepareDocument(popup: popup)
             }
         } catch {
             if popup {
@@ -313,6 +309,9 @@ final class ChromiumPage: NSView {
                 try await ChromiumRuntime.shared.prepareContext(for: context)
                 guard !isClosed, !closing else { throw ChromiumError.closed }
                 try materialize()
+            }
+            if raw != nil, preparation == nil {
+                startClaimedPreparation()
             }
         }
         guard let preparation else { throw ChromiumError.closed }
@@ -406,6 +405,14 @@ final class ChromiumPage: NSView {
     }
 
     var attachmentWaiters: [CheckedContinuation<Void, Never>] = []
+
+    func resumeAttachmentWaiters() {
+        let waiters = attachmentWaiters
+        attachmentWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
 
     private typealias RequestFactories = (
         request: @convention(c) () -> UnsafeMutablePointer<cef_request_t>?,
@@ -761,6 +768,10 @@ final class ChromiumPage: NSView {
     }
 
     func didTerminate() {
+        if let onStandbyLost {
+            onStandbyLost()
+            return
+        }
         // The renderer's documents and execution contexts are gone; no DevTools event reports it.
         mainFrameGeneration &+= 1
         devTools.forgetDocuments()
@@ -824,25 +835,27 @@ final class ChromiumPage: NSView {
     }
 
     func close() async {
+        beginClose()
         guard !isClosed else { return }
+        await withCheckedContinuation { closeWaiters.append($0) }
+    }
+
+    func beginClose() {
+        guard !isClosed, !closing else { return }
         client?.documentResponses.reset()
         if raw == nil && remote == nil {
             didClose()
             return
         }
-        await withCheckedContinuation { continuation in
-            closeWaiters.append(continuation)
-            guard !closing else { return }
-            closing = true
-            pendingLoad?.cancel()
-            preparation?.cancel()
-            devTools.close()
-            // The tab's protected-work confirmation has already completed before retirement.
-            requestBrowserClose(timingOut: true)
-            // CEF acknowledges destruction when its child host view is released.
-            // Retaining that child until on_before_close would deadlock retirement.
-            nativeView?.removeFromSuperview()
-        }
+        closing = true
+        pendingLoad?.cancel()
+        preparation?.cancel()
+        devTools.close()
+        // The tab's protected-work confirmation has already completed before retirement.
+        requestBrowserClose(timingOut: true)
+        // CEF acknowledges destruction when its child host view is released.
+        // Retaining that child until on_before_close would deadlock retirement.
+        nativeView?.removeFromSuperview()
     }
 
     func didClose() {
@@ -862,19 +875,20 @@ final class ChromiumPage: NSView {
             CefRuntime.shared.externalBrowserDidClose()
         }
         raw = nil
+        let connection = remote?.connection
         remote?.page = nil
         remote?.detachFrameLayer()
         dropRetainedPreview()
         remote = nil
-        ChromiumRuntime.shared.unregister(self)
-        for waiter in attachmentWaiters {
-            waiter.resume()
-        }
-        attachmentWaiters.removeAll()
+        ChromiumRuntime.shared.unregister(self, remote: connection)
+        resumeAttachmentWaiters()
         for waiter in closeWaiters {
             waiter.resume()
         }
         closeWaiters.removeAll()
+        let standbyLost = onStandbyLost
+        onStandbyLost = nil
+        standbyLost?()
     }
     /// Downloads `url` through the download handler, in this page's own session: its cookies, credentials and profile.
     func startDownload(of url: URL) {

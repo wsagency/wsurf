@@ -60,7 +60,7 @@ extension CredentialManager {
         creations[profile.id, default: []].append(creation)
         defer { creations[profile.id]?.removeAll { $0 === creation } }
         func requireLease() throws {
-            guard !retiredProfiles.contains(profile.id) else { throw CredentialVaultError.unauthorized }
+            guard !ProfileStore.isRetired(profile.id) else { throw CredentialVaultError.unauthorized }
             try authority.lease.checkAuthorization(at: store.now())
         }
         try requireLease()

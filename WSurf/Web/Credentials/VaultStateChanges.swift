@@ -26,7 +26,7 @@ final class VaultStateChanges {
 
     func containsVault(_ vaultID: UUID, in profile: Profile) -> Bool {
         let id = profile.id
-        guard !CredentialManager.retiredProfiles.contains(id) else { return false }
+        guard !ProfileStore.isRetired(id) else { return false }
         if monitors[id] == nil, let store = try? CredentialManager.store(for: profile) {
             monitorMembership(id, in: store)
         }
@@ -57,7 +57,7 @@ final class VaultStateChanges {
     }
 
     func recordMembership(_ vaultID: UUID, profileID: UUID, exists: Bool) {
-        guard !CredentialManager.retiredProfiles.contains(profileID) else { return }
+        guard !ProfileStore.isRetired(profileID) else { return }
         revisions[profileID, default: 0] &+= 1
         var ids = membership[profileID] ?? []
         if exists {

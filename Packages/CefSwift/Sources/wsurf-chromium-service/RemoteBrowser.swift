@@ -16,6 +16,7 @@ import Foundation
 @MainActor
 final class RemoteBrowser {
     let id: Int64
+    let contextID: String
     let box = BrowserBox()
     private(set) var raw: UnsafeMutablePointer<cef_browser_t>?
     private(set) var isClosing = false
@@ -74,6 +75,7 @@ final class RemoteBrowser {
     #endif
 
     init(id: Int64, message: CefRemoteMessage) {
+        contextID = message.string(CefRemote.Key.context)
         self.id = id
         sizeDIP = CGSize(width: max(1, message.double(CefRemote.Key.width)), height: max(1, message.double(CefRemote.Key.height)))
         scale = max(1, message.double(CefRemote.Key.scale))

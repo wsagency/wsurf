@@ -4,6 +4,7 @@
 // Linen portions: Apache-2.0; WSurf modifications: BUSL-1.1. See NOTICE.
 
 import AppKit
+import CefKit
 import Foundation
 import Observation
 import os
@@ -13,12 +14,25 @@ import WSurfCore
 @Observable
 final class ProfileStore {
     static let shared = ProfileStore()
+    private static var retiredProfileIDs: Set<UUID> = []
+
+    static func isRetired(_ id: UUID) -> Bool {
+        retiredProfileIDs.contains(id)
+    }
+
+    static func markRetired(_ id: UUID) -> Bool {
+        retiredProfileIDs.insert(id).inserted
+    }
 
     @ObservationIgnored private let catalog: ProfileStore?
     @ObservationIgnored private let readForVaultRecovery: @Sendable (URL) throws -> Data
     @ObservationIgnored private var recoveringForVaults = false
     @ObservationIgnored private var pendingErasures: [Profile] = []
     @ObservationIgnored private var erasing: Set<UUID> = []
+    @ObservationIgnored var chromiumStandbyOverride: MCPChromiumStandby?
+    private var chromiumStandby: MCPChromiumStandby {
+        chromiumStandbyOverride ?? ChromiumRuntime.shared.mcpStandby
+    }
     @ObservationIgnored private var pendingVaultRemovals: Set<VaultProfileRemoval> = []
     private var storedCloudLedger = ProfileCloudLedger()
     var cloudLedger: ProfileCloudLedger {
@@ -305,7 +319,7 @@ final class ProfileStore {
     @discardableResult
     func adopt(id: UUID, name: String, symbol: String, color: TabFolderColor, publicationSource: ProfilePublicationSource? = nil) -> Profile? {
         let owner = catalog ?? self
-        guard id != Profile.originalID, id != Profile.privateID, verifiedProfiles != nil || owner.canCreateList,
+        guard id != Profile.originalID, id != Profile.privateID, owner.canWriteCatalog, verifiedProfiles != nil || owner.canCreateList,
               !profiles.contains(where: { $0.id == id }), !owner.pendingErasures.contains(where: { $0.id == id }),
               !owner.pendingVaultRemovals.contains(where: { $0.profileID == id }) else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -317,8 +331,18 @@ final class ProfileStore {
             color: color,
             publicationOrigin: .published(publicationSource)
         )
-        profiles.append(profile)
-        save()
+        let next = profiles + [profile]
+        do {
+            try CefProfileErasure.commitAdoption(profileID: id, root: ChromiumRuntime.shared.rootDirectory) {
+                try owner.writeCheckpoint(pendingErasures: owner.pendingErasures, profiles: next)
+            }
+        } catch {
+            return nil
+        }
+        profiles = next
+        owner.listStatus = .loaded
+        Self.retiredProfileIDs.remove(id)
+        owner.chromiumStandby.profileReadopted(id)
         return profile
     }
 
@@ -490,6 +514,8 @@ final class ProfileStore {
             }
         }
         // Stop queued vault writes as soon as the withdrawal and the list have committed.
+        CredentialManager.revokeRetiringProfile(profile.id)
+        owner.chromiumStandby.discard(profileID: profile.id)
         CloudSync.shared?.vaults?.forgetErasedProfile(profile.id)
         if !approved.isEmpty || !ledger.outgoing.isEmpty {
             owner.onVaultRemoval?()
@@ -522,7 +548,10 @@ final class ProfileStore {
         do {
             try await prepare()
             guard let profile = pendingErasures.first(where: { $0.id == id }), index(of: profile) == nil else { return .success(()) }
-            await releaseWindows()
+            let standby = chromiumStandby
+            standby.discard(profileID: id)
+            await CredentialManager.retire(profileID: id, releaseWindows: releaseWindows)
+            await standby.waitForClose()
             // Drain the watches' final writes before deleting their folder.
             await BrowserProfileContext.existing(for: profile.id)?.pageWatches?.close()
             BrowserProfileContext.forget(profile.id)
@@ -632,6 +661,6 @@ final class ProfileStore {
         }
     }
     private static var defaultFile: URL {
-        AppDatabase.supportDirectory.appendingPathComponent("profiles.json")
+        AppDatabase.supportDirectory.appendingPathComponent(CefProfileErasure.catalogName)
     }
 }

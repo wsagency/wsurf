@@ -540,7 +540,8 @@ final class BrowserModel {
         transition: HistoryStore.Transition = .typed,
         engine: BrowserEngine? = nil,
         defaultEngine: BrowserEngine? = nil,
-        byPerson: Bool = false
+        byPerson: Bool = false,
+        chromiumStandby: MCPChromiumStandby? = nil
     ) -> BrowserTab {
         let tab = makeTab(for: url, adopting: adopting, adoptingPage: adoptingPage)
         tab.isProvisionalDownloadPopup = (adopting as? TabWebView)?.opensAsProvisionalDownloadPopup == true
@@ -553,7 +554,8 @@ final class BrowserModel {
         }
         return open(
             tab, url: url, activate: activate, after: opener, transition: transition, byPerson: byPerson,
-            hasAddress: url != nil || adopting != nil || adoptingPage != nil
+            hasAddress: url != nil || adopting != nil || adoptingPage != nil,
+            chromiumStandby: chromiumStandby
         )
     }
 
@@ -564,7 +566,8 @@ final class BrowserModel {
         after opener: BrowserTab?,
         transition: HistoryStore.Transition,
         byPerson: Bool,
-        hasAddress: Bool
+        hasAddress: Bool,
+        chromiumStandby: MCPChromiumStandby? = nil
     ) -> BrowserTab {
         if !tab.isMaterialised {
             tab.engine = tab.preferredEngine(for: url)
@@ -574,6 +577,10 @@ final class BrowserModel {
             tab.staysInItsWindow = true
         }
         insert(tab, after: opener)
+        if transition == .agent, url != nil, tab.engine == .chromium, !tab.isMaterialised,
+           let warm = chromiumStandby?.claim(in: self, for: tab) {
+            tab.adopt(BrowserPage(chromium: warm))
+        }
         // With no active tab the first tab is the one on screen, so a tab inserted there is seen at once.
         tab.isUnseen = !activate && activeTab !== tab
         onTabOpened?(tab)

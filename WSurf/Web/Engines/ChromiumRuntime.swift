@@ -48,12 +48,27 @@ final class ChromiumRuntime {
     var privateOrigins: [UUID: [String: Date]] = [:]
     private let pages = NSHashTable<ChromiumPage>.weakObjects()
     private var hasShutdown = false
+    var erasingProfiles: Set<UUID> = []
+    lazy var mcpStandby = MCPChromiumStandby(
+        startRuntime: { [unowned self] in startEarly() },
+        contextReady: { [unowned self] key in
+            if key.mode == .outOfProcess {
+                return true
+            }
+            return try startContext(for: key.context)
+        }
+    )
 
-    private init() {
+    private convenience init() {
         let directory = AppDatabase.ownsSession
             ? AppDatabase.supportDirectory.appendingPathComponent("Chromium", isDirectory: true)
-            : FileManager.default.temporaryDirectory.appendingPathComponent("wsurf-chromium-\(UUID().uuidString)", isDirectory: true)
-        rootDirectory = directory
+            : FileManager.default.temporaryDirectory.appendingPathComponent("wsurf-run-\(UUID().uuidString)", isDirectory: true)
+                .appendingPathComponent("Chromium", isDirectory: true)
+        self.init(rootDirectory: directory)
+    }
+
+    init(rootDirectory: URL) {
+        self.rootDirectory = rootDirectory.resolvingSymlinksInPath()
     }
 
     var isInitialized: Bool {
@@ -83,22 +98,25 @@ final class ChromiumRuntime {
 
     /// The failure of an early start (`startEarly`), kept for the next start to report (`EarlyStartFailure`).
     private var earlyStart = EarlyStartFailure()
-    private var isStartingEarly = false
 
     /// Starts CEF ahead of the first Chromium tab (`ChromiumPrewarm`). A failure is kept for that tab to show.
-    func startEarly() {
+    @discardableResult
+    func startEarly() -> Bool {
+        guard !hasShutdown, !earlyStart.isPending else { return false }
         if ChromiumOOP.resolveMode() == .outOfProcess {
+            guard !ChromiumRemote.shared.isGivenUp else { return false }
             // The service starts CEF, not this process: the early start launches it, and WSurf's main thread sends one message.
-            ChromiumRemote.shared.connect()
-            return
+            ChromiumRemote.shared.connect(speculatively: true)
+            return true
         }
-        isStartingEarly = true
-        defer { isStartingEarly = false }
+        guard !isInitialized else { return true }
         do {
-            try ensureInitialized()
+            try ensureInitialized(early: true)
+            return true
         } catch {
             // The error text can hold the Chromium folder's path, which holds the user name.
             Self.log.error("early start failed: \(error.localizedDescription, privacy: .private)")
+            return false
         }
     }
 
@@ -119,12 +137,25 @@ final class ChromiumRuntime {
     private(set) var ensureInitializedCalls = 0
     #endif
 
-    func ensureInitialized() throws {
+    func ensureInitialized(early: Bool = false) throws {
+        try ensureInitialized(nativeIsInitialized: isInitialized, early: early) { configuration in
+            try CefRuntime.shared.initialize(configuration: configuration)
+            // Our native clients own their browser lifetimes, not CefKit's browser registry.
+            CEFApplication.setTerminateHandler(nil)
+        }
+    }
+
+    func ensureInitialized(
+        nativeIsInitialized: Bool,
+        early: Bool = false,
+        replayErasures: ((Duration) -> CefProfileErasure.ReplayResult)? = nil,
+        initialize: (CefConfiguration) throws -> Void
+    ) throws {
         #if DEBUG
         ensureInitializedCalls += 1
         #endif
         guard !hasShutdown else { throw ChromiumError.closed }
-        guard !isInitialized else { return }
+        guard !nativeIsInitialized else { return }
         // The first Chromium start of the process decides where Chromium runs (`ChromiumOOP`); a process that took the service
         // never starts CEF here, because CEF holds a process-singleton lock on its root cache path.
         if let refusal = Self.inProcessStartRefusal(mode: ChromiumOOP.resolveMode()) {
@@ -137,7 +168,11 @@ final class ChromiumRuntime {
         }
         defer { free(canonical) }
         rootDirectory = URL(filePath: String(cString: canonical), directoryHint: .isDirectory)
-        removeErasedProfiles()
+        let erasureLockWait = early ? .zero : CefProfileErasure.startupLockWait
+        let replay = replayErasures ?? { self.removeErasedProfiles(waitForLock: $0) }
+        guard replay(erasureLockWait) != .lockContended else {
+            throw ChromiumError.unavailable(String(localized: "Chromium profile erasure is busy. Try again."))
+        }
         var configuration = CefConfiguration()
         configuration.noSandbox = false
         // Test and staged profiles are disposable and must not request the user's keychain.
@@ -164,12 +199,10 @@ final class ChromiumRuntime {
         // The main thread waits here for the framework load, CEF's own start and the check of the two against each other. CefKit
         // does the three in one call, so there is one interval for them.
         try Pipeline.signposter.withIntervalSignpost("cef.initialize") {
-            try earlyStart.attempt(early: isStartingEarly) {
-                try CefRuntime.shared.initialize(configuration: configuration)
+            try earlyStart.attempt(early: early) {
+                try initialize(configuration)
             }
         }
-        // Our native clients own their browser lifetimes, not CefKit's browser registry.
-        CEFApplication.setTerminateHandler(nil)
         // ponytail: CEF stays initialized until quit; a separate engine process is the upgrade if its idle RAM proves material.
     }
 
@@ -225,7 +258,7 @@ final class ChromiumRuntime {
         for owner: BrowserProfileContext,
         _ body: (UnsafeMutablePointer<cef_request_context_t>) throws -> T
     ) throws -> T {
-        guard !owner.privateSessionEnded else { throw ChromiumError.closed }
+        guard canOpenContext(owner) else { throw ChromiumError.closed }
         try ensureInitialized()
         let context: Context
         if let existing = contexts[owner.contextID] {
@@ -240,8 +273,13 @@ final class ChromiumRuntime {
         return try body(context.raw)
     }
 
+    func canOpenContext(_ owner: BrowserProfileContext) -> Bool {
+        !hasShutdown && !owner.privateSessionEnded && !erasingProfiles.contains(owner.profile.id)
+            && !ProfileStore.isRetired(owner.profile.id)
+    }
+
     func hasContext(contextID: UUID) -> Bool {
-        contexts[contextID] != nil
+        contexts[contextID] != nil || (ChromiumOOP.latch.mode == .outOfProcess && ChromiumRemote.shared.hasContext(id: contextID))
     }
 
     /// Creates the profile's context if needed; true once CEF can open a browser on it. A disk profile loads asynchronously,
@@ -459,13 +497,18 @@ final class ChromiumRuntime {
         pages.add(page)
     }
 
-    func unregister(_ page: ChromiumPage) {
+    func unregister(_ page: ChromiumPage, remote: ChromiumRemote?) {
         pages.remove(page)
         // Chromium writes its cookie store to disk on a timer, so what a page set in its last seconds can be lost once the
         // profile's last page is gone (a crash, a force quit). Quit flushes every context in `shutdown`.
         let id = page.context.contextID
-        if !hasShutdown, !pages.allObjects.contains(where: { $0.context.contextID == id }) {
-            flushCookieStore(contextID: id)
+        if !hasShutdown, !page.context.profile.isPrivate, page.onStandbyLost == nil,
+           !pages.allObjects.contains(where: { $0.context.contextID == id && $0.onStandbyLost == nil }) {
+            if let remote {
+                Task { await remote.flushContextCookies(id: id) }
+            } else {
+                flushCookieStore(contextID: id)
+            }
         }
     }
 
@@ -477,19 +520,40 @@ final class ChromiumRuntime {
         guard let entry = contexts[contextID], entry.isStarted,
               let manager = entry.raw.pointee.get_cookie_manager?(entry.raw, nil) else { return }
         defer { ChromiumInterop.release(UnsafeMutableRawPointer(manager)) }
-        cookieFlushCount += 1
-        _ = manager.pointee.flush_store?(manager, nil)
+        _ = requestCookieStoreFlush(manager)
     }
 
-    func releaseContext(contextID: UUID) async {
+    func requestCookieStoreFlush(
+        _ manager: UnsafeMutablePointer<cef_cookie_manager_t>,
+        makeCallback: () -> UnsafeMutablePointer<cef_completion_callback_t>? = { nil }
+    ) -> Bool {
+        guard let flush = manager.pointee.flush_store else { return false }
+        cookieFlushCount += 1
+        return flush(manager, makeCallback()) != 0
+    }
+
+    func releaseContext(contextID: UUID, memoryOnly: Bool = false) async {
         for page in pages.allObjects where page.context.contextID == contextID {
             await page.close()
         }
         contexts[contextID] = nil
         privateOrigins[contextID] = nil
+        if memoryOnly, ChromiumOOP.latch.mode == .outOfProcess,
+           await ChromiumRemote.shared.releaseMemoryContext(id: contextID) == false {
+            ChromiumOOP.log.error("The service did not acknowledge release of a private browsing context")
+        }
     }
 
-    func releaseContexts(profileID: UUID) async {
+    func releaseContexts(profileID: UUID) async throws {
+        if ChromiumOOP.latch.mode == .outOfProcess {
+            for page in pages.allObjects where page.profileID == profileID {
+                await page.close()
+            }
+            guard await ChromiumRemote.shared.releaseDiskContexts(at: cacheDirectory(profileID: profileID)) else {
+                throw ChromiumError.unavailable(String(localized: "Chromium could not release this browsing profile."))
+            }
+            return
+        }
         let matching = contexts.compactMap { id, context in
             context.profileID == profileID ? id : nil
         }
@@ -504,30 +568,38 @@ final class ChromiumRuntime {
 
     /// Runs `body` on one hidden page of `context`, so a batch of DevTools commands opens one browser, not one per command.
     func withHiddenPage<T>(context: BrowserProfileContext, _ body: (ChromiumPage) async throws -> T) async throws -> T {
-        guard !context.privateSessionEnded else { throw ChromiumError.closed }
-        try ensureInitialized()
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
-            styleMask: [.borderless], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
+        guard canOpenContext(context) else { throw ChromiumError.closed }
         let page = ChromiumPage(context: context)
-        window.contentView = page
-        do {
+        let window: NSWindow?
+        if page.runsRemotely {
+            window = nil
+        } else {
             try await prepareContext(for: context)
-            try page.materialize()
+            let host = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
+                styleMask: [.borderless], backing: .buffered, defer: false
+            )
+            host.isReleasedWhenClosed = false
+            host.contentView = page
+            window = host
+        }
+        defer { window?.close() }
+        do {
+            try await page.ensureReady()
             let result = try await body(page)
             await page.close()
-            window.close()
             return result
         } catch {
             await page.close()
-            window.close()
             throw error
         }
     }
 
     func shutdown() async {
+        guard !hasShutdown else { return }
+        hasShutdown = true
+        mcpStandby.stop()
+        await mcpStandby.waitForClose()
         if ChromiumOOP.latch.mode == .outOfProcess {
             // The service owns CEF, its cookie stores and the root: it writes them when the control connection ends, and a
             // temporary root is left to it.
@@ -536,7 +608,6 @@ final class ChromiumRuntime {
             }
             privateOrigins.removeAll()
             ChromiumRemote.shared.disconnect()
-            hasShutdown = true
             return
         }
         guard isInitialized else { return }
@@ -548,10 +619,9 @@ final class ChromiumRuntime {
         contexts.keys.forEach { flushCookieStore(contextID: $0) }
         contexts.removeAll()
         CefRuntime.shared.shutdown()
-        hasShutdown = true
         removeErasedProfiles()
         if !AppDatabase.ownsSession {
-            try? FileManager.default.removeItem(at: rootDirectory)
+            try? FileManager.default.removeItem(at: rootDirectory.deletingLastPathComponent())
         }
     }
 }

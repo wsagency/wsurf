@@ -3,6 +3,7 @@
 
 import AppKit
 import CCef
+import CefKit
 import Foundation
 import GRDB
 import Testing
@@ -95,7 +96,7 @@ struct ChromiumProfileDataTests {
     }
 
     /// The names of the cookies in the profile's cookie database on disk, read from a copy so Chromium's lock is no matter.
-    private func storedCookieNames(_ profile: Profile) throws -> Set<String> {
+    func storedCookieNames(_ profile: Profile) throws -> Set<String> {
         let directory = runtime.cacheDirectory(profileID: profile.id)
         let stores = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.lastPathComponent == "Cookies" } ?? []
@@ -183,14 +184,53 @@ struct ChromiumProfileDataTests {
         let profile = regularProfile()
         let context = BrowserProfileContext(profile: profile)
         try runtime.ensureInitialized()
+        try await runtime.prepareContext(for: context)
+        let key = try #require(MCPChromiumStandby.Key(context: context, scope: .profile(profile), mode: .inProcess))
+        let standby = MCPChromiumStandby.Entry(key: key)
+        standby.page.onStandbyLost = {}
+        try standby.materialize()
+        try await standby.page.confirmStandbyRenderer()
+        standby.ready = true
         let before = runtime.cookieFlushCount
 
         #expect(try await run(Self.write, at: try server.url("/"), in: context) == "written")
 
         #expect(runtime.cookieFlushCount == before + 1, "the last page of the profile closed: one flush")
+        #expect(!standby.page.isClosed)
         #expect(await waitUntil { (try? storedCookieNames(profile).contains("persistToken")) == true }, "the cookie reached the disk")
 
+        await standby.page.close()
+        standby.detach()
         await runtime.releaseContext(contextID: context.contextID)
+        try await runtime.erase(profile: profile)
+    }
+
+    @Test(.boundedWebViews)
+    func aCancelledClearPersistsCookieDeletionWhileTheOtherBrowserStaysOpen() async throws {
+        let profile = regularProfile()
+        let context = BrowserProfileContext(profile: profile)
+        try await runtime.withHiddenPage(context: context) { live in
+            let seeded = try await live.command("Network.setCookie", params: [
+                "name": "cancelled-clear", "value": "remove", "url": "https://example.test/",
+                "expires": Date().addingTimeInterval(3600).timeIntervalSince1970,
+            ])
+            try #require(seeded["success"] as? Bool == true)
+            try await flushCookies(context)
+            try #require(try storedCookieNames(profile).contains("cancelled-clear"))
+            let before = runtime.cookieFlushCount
+
+            let clear = Task {
+                try await runtime.clearData(context: context, plan: .allTime([.cookies, .cache])) { _, method, _ in
+                    #expect(method == "Network.clearBrowserCache")
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    try Task.checkCancellation()
+                }
+            }
+            await #expect(throws: CancellationError.self) { try await clear.value }
+            #expect(!live.isClosed)
+            #expect(runtime.cookieFlushCount == before + 1)
+            #expect(try !storedCookieNames(profile).contains("cancelled-clear"))
+        }
         try await runtime.erase(profile: profile)
     }
 
@@ -223,6 +263,22 @@ struct ChromiumProfileDataTests {
         #expect(try storedCookieNames(profile) == ["unrecorded"])
         #expect(try !storedOrigins(profile).contains(origin))
 
+        // Even a cold profile with no recorded origin can hold cookies on disk. A limited clear must leave both engines and history intact.
+        await runtime.releaseContext(contextID: context.contextID)
+        let webKitCookie = try #require(HTTPCookie(properties: [
+            .name: "limited-clear", .value: "kept", .domain: "example.test", .path: "/",
+        ]))
+        await context.dataStore.httpCookieStore.setCookie(webKitCookie)
+        try #require(await context.dataStore.httpCookieStore.allCookies().contains { $0.name == webKitCookie.name })
+        try #require(context.history.record(url: "https://example.test/", title: "Keep this visit") != nil)
+        let refusal = await #expect(throws: ChromiumError.self) {
+            try await BrowsingData.clear([.cookies, .cache, .history], range: .hour, history: context.history, context: context)
+        }
+        #expect(refusal?.errorDescription == String(localized: "Chromium can clear website data only for all time."))
+        #expect(await context.dataStore.httpCookieStore.allCookies().contains { $0.name == webKitCookie.name })
+        #expect(!context.history.visits.isEmpty)
+        #expect(try storedCookieNames(profile) == ["unrecorded"])
+
         // Clear Browsing Data, everything, with no recorded site left.
         try await BrowsingData.clear([.cookies, .cache], range: .everything, history: context.history, context: context)
         try await flushCookies(context)
@@ -232,6 +288,33 @@ struct ChromiumProfileDataTests {
         let next = BrowserProfileContext(profile: profile)
         #expect(try await run(Self.read, at: url, in: next) == "||")
         await runtime.releaseContext(contextID: next.contextID)
+        try await runtime.erase(profile: profile)
+    }
+
+    @Test(.boundedWebViews)
+    func aStandbyContextCreatedDuringALimitedClearDoesNotChangeThePreflightDecision() async throws {
+        let profile = regularProfile()
+        let context = BrowserProfileContext(profile: profile)
+        try #require(!runtime.hasContext(contextID: context.contextID))
+        let cookie = try #require(HTTPCookie(properties: [
+            .name: "limited-clear", .value: "remove", .domain: "example.test", .path: "/",
+        ]))
+        await context.dataStore.httpCookieStore.setCookie(cookie)
+        try #require(await context.dataStore.httpCookieStore.allCookies().contains { $0.name == cookie.name })
+        try #require(context.history.record(url: "https://example.test/", title: "Remove this visit") != nil)
+
+        try await BrowsingData.clear([.cookies, .history], range: .hour, history: context.history, context: context) { store, types, since in
+            // Standby preparation may create the first Chromium context while WebKit is clearing its store.
+            do {
+                try await runtime.prepareContext(for: context)
+            } catch {
+                Issue.record("Could not prepare the simulated standby context: \(error)")
+            }
+            await store.removeData(ofTypes: types, modifiedSince: since)
+        }
+        #expect(runtime.hasContext(contextID: context.contextID))
+        #expect(context.history.visits.isEmpty)
+        #expect(await context.dataStore.httpCookieStore.allCookies().isEmpty)
         try await runtime.erase(profile: profile)
     }
 
@@ -314,6 +397,10 @@ struct ChromiumProfileDataTests {
         // The catalog is written a moment after a navigation.
         runtime.flushOriginCatalogs()
         try #require(directories.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+
+        let file = runtime.rootDirectory.deletingLastPathComponent().appending(path: CefProfileErasure.catalogName)
+        _ = ProfileStore(file: file).add(name: "Surviving profile")
+        defer { try? FileManager.default.removeItem(at: file) }
 
         try await runtime.erase(profile: profile)
         // WSurf's catalog goes at once. The Chromium profile can already be back here (CI run 41740294136): the write-back
