@@ -57,7 +57,8 @@ struct SpaceProfileTests {
 
     // MARK: - Separate sign-ins
 
-    @Test func switchingToAnEmptySpaceClosesAPeekOverAnActivePin() throws {
+    @Test(arguments: [false, true])
+    func switchingToAnEmptySpaceClosesAPeekOverAnActivePin(dismissalStarted: Bool) throws {
         let fixture = Fixture()
         defer { fixture.close() }
         let coordinator = fixture.coordinator
@@ -74,11 +75,48 @@ struct SpaceProfileTests {
         let generation = page.credentialGeneration
         try #require(coordinator.shownPeek === peek)
 
+        if dismissalStarted {
+            #expect(coordinator.peek.dismiss(using: browser, clock: TestClock()))
+            #expect(!peek.isClosed && page.credentialGeneration > generation)
+            #expect(page.vaultScope == .unavailable)
+        }
         browser.switchSpace(to: other.id)
 
         #expect(browser.activeTab === pin)
         #expect(coordinator.peek.tab == nil && coordinator.shownPeek == nil)
-        #expect(peek.isClosed && page.credentialGeneration > generation)
+        #expect(page.credentialGeneration > generation)
+        #expect(peek.isClosed != dismissalStarted)
+    }
+
+    @Test(arguments: ["", "-retry"])
+    func aCutoverMarkerWithdrawsLiveSpaceVaultAccess(suffix: String) async throws {
+        try await VaultManagerFixture.with(vaults: [.locked]) { profile, _, vaults in
+            let fixture = Fixture()
+            defer { fixture.close(keeping: [profile.id]) }
+            let owner = try #require(fixture.catalog.adopt(id: profile.id, name: profile.name, symbol: profile.symbol, color: profile.color))
+            let vaultID = try #require(vaults.first?.vaultID)
+            let swap = profile.supportDirectory.appending(path: "Credentials.vault.swap")
+            let cutover = profile.supportDirectory.appending(path: "Credentials.vault.cutover-v1" + suffix)
+            try Data("fixture".utf8).write(to: swap)
+            VaultStateChanges.shared.forgetMembership(profile.id)
+            let browser = BrowserModel(context: .shared(for: fixture.work), database: .temporary())
+            defer { browser.closeAllTabs(saving: false) }
+            browser.vaultProfileCatalog = fixture.catalog
+            let store = SpaceStore(profile: fixture.work, file: fixture.file.deletingLastPathComponent().appending(path: "cutover-spaces.json"))
+            let home = try #require(store.spaces.first)
+            _ = try store.saveEditorChoice(.init(name: "Selected", symbol: "key", vault: .init(profileID: owner.id, vaultID: vaultID)), editing: home)
+            browser.adoptSpaces(from: store)
+            let page = browser.newTab().page
+            let selected = BrowserVaultScope.selected(owner: owner, vaultID: vaultID)
+            try #require(await waitUntil { page.vaultScope == selected })
+            let generation = page.credentialGeneration
+
+            try FileManager.default.moveItem(at: swap, to: cutover)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > generation)
+            try FileManager.default.removeItem(at: cutover)
+            #expect(await waitUntil { page.vaultScope == selected })
+        }
     }
 
     @Test func aColdSpaceVaultScopeTracksVaultsWrittenByAnotherStore() async throws {

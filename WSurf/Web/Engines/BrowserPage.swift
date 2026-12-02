@@ -642,8 +642,7 @@ final class BrowserPage: NSView {
         in frame: BrowserFrame?,
         contentWorld: WKContentWorld,
         prepareArguments: @escaping @MainActor @Sendable () throws -> [String: Any],
-        dispatchCheck: @escaping @MainActor @Sendable () throws -> Void = {},
-        dispatchState: (@MainActor @Sendable (Bool) -> Void)? = nil
+        dispatchCheck: @escaping @MainActor @Sendable () throws -> Void = {}
     ) async throws -> Any {
         guard !closed else { throw ChromiumError.closed }
         if let webKit {
@@ -665,7 +664,6 @@ final class BrowserPage: NSView {
                     result = $0
                     continuation.resume()
                 })
-                dispatchState?(true)
             }
             return try result.get()
         }
@@ -673,7 +671,7 @@ final class BrowserPage: NSView {
         try await chromium.ensureReady()
         return try await chromium.devTools.callAsync(
             body, in: frame, world: contentWorld,
-            prepareArguments: prepareArguments, dispatchCheck: dispatchCheck, dispatchState: dispatchState
+            prepareArguments: prepareArguments, dispatchCheck: dispatchCheck
         )
     }
 

@@ -129,21 +129,3 @@ extension ChromiumDevTools {
         return (target, snapshot)
     }
 }
-extension ChromiumDevTools {
-    /// Builds arguments and checks authorization in the same turn that sends the command. Reports whether the engine accepted it.
-    func callAsync(
-        _ body: String,
-        in frame: BrowserFrame?,
-        world: WKContentWorld,
-        prepareArguments: @escaping @MainActor @Sendable () throws -> [String: Any],
-        dispatchCheck: (@MainActor @Sendable () throws -> Void)? = nil,
-        dispatchState: (@MainActor @Sendable (Bool) -> Void)? = nil
-    ) async throws -> Any {
-        let session = session(for: frame)
-        return try await session.evaluate(
-            in: frame, world: world, userGesture: false, dispatchCheck: dispatchCheck, dispatchState: dispatchState
-        ) {
-            try session.asyncExpression(body, arguments: prepareArguments())
-        }
-    }
-}

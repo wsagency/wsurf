@@ -324,6 +324,7 @@ struct StartPageDownloadRow: View {
 struct HistoryRow: View {
     let entry: HistoryStore.Entry
     let action: () -> Void
+    var openerID: UUID?
     var onRemove: (() -> Void)?
     var onOpenInNewTab: ((_ activate: Bool) -> Void)?
     var onOpenInNewWindow: ((_ isPrivate: Bool) -> Void)?
@@ -465,6 +466,7 @@ struct HistoryRow: View {
 extension HistoryRow: Equatable {
     nonisolated static func == (lhs: HistoryRow, rhs: HistoryRow) -> Bool {
         lhs.entry == rhs.entry
+            && lhs.openerID == rhs.openerID
             && lhs.indent == rhs.indent
             && lhs.disclosure?.count == rhs.disclosure?.count
             && lhs.disclosure?.isExpanded == rhs.disclosure?.isExpanded

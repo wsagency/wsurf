@@ -38,6 +38,47 @@ extension MCPv2CoreTests {
         }
     }
 
+    @Test func aChromiumDocumentGuardRefusalWhileLoadingDoesNotReportSignIn() async throws {
+        try await withRig(ownerPath: "/login", ownerEngine: .chromium) { rig in
+            let page = rig.owner.page
+            let url = try #require(page.url)
+            let devTools = try #require(page.chromium?.devTools)
+            _ = try await page.evaluateJavaScript("location.origin", in: nil, contentWorld: PageAutomationGuard.world)
+            let main = devTools.framesByID.values.first(where: \.isMainFrame)
+            let frame = try #require(main)
+            let staleHost = "previous-document.example.test"
+            var checks = 0
+            var sentFillWithStaleOrigin = false
+            devTools.commandObserver = { _, params in
+                if let expression = params["expression"] as? String,
+                   expression.contains(staleHost), expression.contains("shouldSubmit") {
+                    sentFillWithStaleOrigin = true
+                }
+            }
+            defer {
+                devTools.commandObserver = nil
+                page.isLoading = false
+            }
+            let guardScope = PageAutomationGuard(documentURL: url.absoluteString, snapshot: nil, validate: {
+                checks += 1
+                if checks > 1 {
+                    // Keep the frame live in native code but aim the fill at a different origin in the renderer.
+                    devTools.framesByID[frame.id]?.serializedOrigin = "https://\(staleHost)"
+                    page.isLoading = true
+                }
+                return true
+            })
+            let result = await PageAutomationGuard.$current.withValue(guardScope) {
+                await PageDriver.fillVaultLogin(
+                    username: "fixture", password: Self.vaultPassword, submit: true, expectedOrigin: SitePermissions.origin(for: url), in: page
+                )
+            }
+            #expect(sentFillWithStaleOrigin)
+            #expect(!result.ok && !result.submitted && result.fieldsFilled.isEmpty)
+            #expect(try await page.evaluateJavaScript("document.getElementById('pw').value") as? String == "")
+        }
+    }
+
     @Test func aLegacyPinsBlindFillRefusesAfterSwitchingAwayAndBack() async throws {
         try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { owner, _, vaults in
             try await withRig(ownerPath: "/login") { rig in

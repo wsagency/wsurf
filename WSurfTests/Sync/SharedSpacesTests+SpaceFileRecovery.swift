@@ -79,6 +79,8 @@ extension SharedSpacesTests {
         old.engine.offline = true
         old.browser.renameTab(page, to: "Offline edit")
         old.browser.renameFolder(folder, to: "Offline folder")
+        // Keep the shared row deferred on restore so loading its fixture URL cannot replace the queued title.
+        old.browser.activate(note)
         old.browser.saveBlocking()
         let queued = old.host.catalog.state.pending
         let rowIDs = Set([pageID, folderID])

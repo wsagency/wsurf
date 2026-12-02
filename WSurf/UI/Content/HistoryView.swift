@@ -112,6 +112,7 @@ struct HistoryView: View {
         return HistoryRow(
             entry: row.entry,
             action: { open(row.entry.url) },
+            openerID: tab.id,
             onRemove: { remove(row) },
             onOpenInNewTab: { openInNewTab(row.entry.url, activate: $0) },
             onOpenInNewWindow: { isPrivate in

@@ -148,20 +148,30 @@ public actor ProfileVaultStore {
             let inode: UInt64
             let size: UInt64
             let modified: Date
+            let permissions: UInt16
         }
 
         fileprivate let files: [File?]
+        fileprivate let cutovers: [String]?
+        fileprivate let witness: StoreAnchors.Witness
     }
 
-    /// Detects a replacement, committed WAL write or checkpoint without opening SQLite.
+    /// Detects anchor transitions and committed writes without opening SQLite.
     public func membershipStamp() -> MembershipStamp {
         let names = StoreAnchors.Names.self
-        return MembershipStamp(files: [names.store, names.store + "-wal", names.vault, names.migrating].map { name in
-            guard let attributes = try? FileManager.default.attributesOfItem(atPath: directory.appending(path: name).path),
+        let files = [names.store, names.vault, names.migrating, names.swap, names.preV2]
+            + [names.store + "-wal"] + PendingStore.sidecars.map { names.migrating + $0 }
+        func stamp(for url: URL) -> MembershipStamp.File? {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
                   let inode = attributes[.systemFileNumber] as? NSNumber, let size = attributes[.size] as? NSNumber,
-                  let modified = attributes[.modificationDate] as? Date else { return nil }
-            return MembershipStamp.File(inode: inode.uint64Value, size: size.uint64Value, modified: modified)
-        })
+                  let modified = attributes[.modificationDate] as? Date,
+                  let permissions = attributes[.posixPermissions] as? NSNumber else { return nil }
+            return MembershipStamp.File(inode: inode.uint64Value, size: size.uint64Value, modified: modified, permissions: permissions.uint16Value)
+        }
+        return MembershipStamp(
+            files: files.map { stamp(for: directory.appending(path: $0)) },
+            cutovers: StoreAnchors.cutoverNames(in: directory), witness: StoreAnchors.readWitness(defaults)
+        )
     }
 
     /// A new pool for one operation, which the caller closes before releasing the operation lock: WAL (GRDB's default for a pool),
