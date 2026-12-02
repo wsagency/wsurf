@@ -112,10 +112,7 @@ struct SpaceProfileTests {
 
     @Test(arguments: ["", "-retry"])
     func aCutoverMarkerWithdrawsLiveSpaceVaultAccess(suffix: String) async throws {
-        try await withColdSelectedVaultPage(preparing: { profile in
-            let swap = profile.supportDirectory.appending(path: "Credentials.vault.swap")
-            try Data("fixture".utf8).write(to: swap)
-        }) { profile, reader, page, selected in
+        try await withColdSelectedVaultPage { profile, reader, page, selected in
             let cutover = profile.supportDirectory.appending(path: "Credentials.vault.cutover-v1" + suffix)
             let stamp = await reader.membershipStamp()
             let generation = page.credentialGeneration
@@ -151,6 +148,41 @@ struct SpaceProfileTests {
         }
     }
 
+    @Test func aDanglingVaultSymlinkAndTargetACLFollowStoreAccessDecisions() async throws {
+        try await withColdSelectedVaultPage { profile, reader, page, selected in
+            let vault = profile.supportDirectory.appending(path: "Credentials.vault")
+            let target = profile.supportDirectory.appending(path: "Credentials.vault.linked-target")
+            let stubBytes = try Data(contentsOf: vault)
+            defer { try? changeACL(["-N"], of: target) }
+
+            try FileManager.default.removeItem(at: vault)
+            VaultStateChanges.shared.forgetMembership(profile.id)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == selected })
+            let absentStamp = await reader.membershipStamp()
+            let absentGeneration = page.credentialGeneration
+
+            try FileManager.default.createSymbolicLink(atPath: vault.path, withDestinationPath: target.lastPathComponent)
+            await #expect(throws: CredentialStoreError.self) { try await reader.listing() }
+            #expect(await reader.membershipStamp() != absentStamp)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > absentGeneration)
+
+            try stubBytes.write(to: target)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == selected })
+            let linkedStamp = await reader.membershipStamp()
+            let linkedGeneration = page.credentialGeneration
+
+            try changeACL(["+a", "everyone deny read"], of: target)
+            await #expect(throws: CredentialStoreError.self) { try await reader.listing() }
+            #expect(await reader.membershipStamp() != linkedStamp)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > linkedGeneration)
+
+            try changeACL(["-N"], of: target)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == selected })
+        }
+    }
+
     private func changeACL(_ arguments: [String], of file: URL) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/chmod")
@@ -161,7 +193,6 @@ struct SpaceProfileTests {
     }
 
     private func withColdSelectedVaultPage(
-        preparing: (Profile) throws -> Void = { _ in },
         _ verify: (Profile, ProfileVaultStore, BrowserPage, BrowserVaultScope) async throws -> Void
     ) async throws {
         try await VaultManagerFixture.with(vaults: [.locked]) { profile, _, vaults in
@@ -170,7 +201,6 @@ struct SpaceProfileTests {
             let owner = try #require(fixture.catalog.adopt(id: profile.id, name: profile.name, symbol: profile.symbol, color: profile.color))
             let vaultID = try #require(vaults.first?.vaultID)
             let reader = try CredentialManager.store(for: profile)
-            try preparing(profile)
             VaultStateChanges.shared.forgetMembership(profile.id)
             let browser = BrowserModel(context: .shared(for: fixture.work), database: .temporary())
             defer { browser.closeAllTabs(saving: false) }
