@@ -177,7 +177,7 @@ struct PasswordsMenuListTests {
         code.totp = TOTPGenerator(secret: Data("12345678901234567890".utf8), algorithm: .sha1, period: 30, digits: 6, issuer: "Example", userName: "ada")
         let codeOnly = CredentialSummary(code)
         #expect(PasswordsMenuAction.offered(for: codeOnly) == [.copyCode, .openWebsite, .copyWebsite, .openInPasswords])
-        #expect(PasswordsMenuAction.primary(for: codeOnly) == nil)
+        #expect(PasswordsMenuAction.primary(for: codeOnly) == .openInPasswords)
 
         // A concealed username can still be copied; it is never drawn.
         var hidden = VaultFixtures.account(username: "secret-name")

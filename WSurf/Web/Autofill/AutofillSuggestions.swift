@@ -44,9 +44,10 @@ final class AutofillSuggestions {
         /// A field whose autocomplete includes `webauthn`: it may offer "Use a Passkey…".
         let isWebAuthnField: Bool
         /// One unlocked vault the request read, with the lease and revision it read it under.
-        struct Grant {
+        struct Grant: Equatable {
             let epoch: UInt64
             let revision: UInt64
+            var generation: UInt64?
         }
         var grants: [UUID: Grant] = [:]
         /// What the panel returns (a fresh id per row) -> the owning vault and its account. Two vaults may hold the same account id.
@@ -64,6 +65,7 @@ final class AutofillSuggestions {
         /// Search rows are explicitly chosen. Cross-origin rows use the manual website association offer.
         var allLogins: [SearchableLogin] = []
         var crossOriginRows: Set<UUID> = []
+        var confirmedCrossOriginRow: UUID?
         var generationOnly = false
         /// The rows behind "Check other logins": titles and websites only. No secret is read until one of them is chosen.
         var siblings: [AutofillSuggestion] = []
@@ -105,8 +107,9 @@ final class AutofillSuggestions {
     private var choose: ((UUID) -> Void)?
     private var eventMonitor: Any?
     /// Key codes whose key-down became search text. Their key-up is ours too: a page that saw only the key-up would learn the letter.
-    private var heldKeys: [UInt16: UUID] = [:]
-    private var keyUpMonitor: Any?
+    private var heldKeys = AutofillSearchKeyHolds()
+    private var keyMonitor: Any?
+    private var deactivation: NSObjectProtocol?
     private var observers: [NSObjectProtocol] = []
     private var navigation: NSKeyValueObservation?
     private var loading: NSKeyValueObservation?
@@ -135,6 +138,12 @@ final class AutofillSuggestions {
         }
         // Leaving the browsing profile can keep its Space's external vault open.
         requests = requests.filter { $0.value.context.profile.id != profileID || $0.value.vaultScope.owner?.id == profileID }
+    }
+
+    func vaultChanged(_ manager: CredentialManager) {
+        guard let page, let request = requests[ObjectIdentifier(page)],
+              request.vaultScope.contains(manager), request.grants[manager.vaultID]?.generation != nil else { return }
+        dismiss(in: page)
     }
 
     /// The panel must stop showing credentials at revocation, even for an individual vault lock.
@@ -174,12 +183,15 @@ final class AutofillSuggestions {
             return
         }
         if let shown = self.page {
-            requests[ObjectIdentifier(shown)]?.isSettled = true
+            let request = requests[ObjectIdentifier(shown)]
+            request?.isSettled = true
+            request?.allLogins.removeAll()
         }
         presentationID = UUID()
         if let panel {
             panel.parent?.removeChildWindow(panel)
             panel.orderOut(nil)
+            panel.contentView = nil
         }
         panel = nil; self.page = nil; searchIndex = nil; choose = nil; selection.state = .init(rowCount: 0)
         navigation = nil; loading = nil
@@ -192,6 +204,7 @@ final class AutofillSuggestions {
             NotificationCenter.default.removeObserver(observer)
         }
         observers.removeAll()
+        stopKeyMonitorIfIdle()
     }
 
     func receive(_ message: BrowserScriptMessage, kind: AutofillSaveKind,
@@ -204,8 +217,8 @@ final class AutofillSuggestions {
         let key = ObjectIdentifier(page)
         if action == "dismiss" || action == "hide" {
             guard requests[key]?.token == token, requests[key]?.context === context else { return }
-            if action == "dismiss" { requests[key] = nil }
             dismiss(in: page)
+            if action == "dismiss" { requests[key] = nil }
             return
         }
         guard action == "select", !isFilling,
@@ -302,20 +315,9 @@ final class AutofillSuggestions {
         return AutofillSuggestion(id: UUID(), title: String(localized: "Use a Passkey…"), detail: "", origin: origin)
     }
 
-    /// The vault and lease that supplied the row, while the page still has the same scope.
 }
 
 extension AutofillSuggestions {
-    private func manager(for request: Request, vault vaultID: UUID) -> CredentialManager? {
-        guard request.matchesPage, let epoch = request.grants[vaultID]?.epoch else { return nil }
-        return CredentialPicker.manager(in: request.vaultScope, vaultID: vaultID, epoch: epoch)
-    }
-
-    /// Every vault the request read is still the unlock it was read under.
-    private func managersAreCurrent(for request: Request) -> Bool {
-        !request.grants.isEmpty && request.grants.keys.allSatisfy { manager(for: request, vault: $0) != nil }
-    }
-
     /// Card and address rows map to a vault, credential and item. Only a pick reads values (`vaultItemFill`).
     /// When every vault in the page's scope is locked, the field offers to unlock and repeat the lookup.
     func vaultItemSuggestions(for request: Request, origin: String, presentation: UUID) async -> [AutofillSuggestion] {
@@ -496,7 +498,7 @@ extension AutofillSuggestions {
 
     /// Whether a panel is on screen now. A field without room for one shows nothing.
     @discardableResult
-    private func show(_ records: [AutofillSuggestion], request: Request, in page: BrowserPage) -> Bool {
+    func show(_ records: [AutofillSuggestion], request: Request, in page: BrowserPage) -> Bool {
         guard let window = page.window, let origin = SavedPassword.origin(for: request.frameURL) else { return false }
         let allLogins = request.allLogins
         let canGenerate = canGenerate(for: request, in: page)
@@ -541,18 +543,19 @@ extension AutofillSuggestions {
             .frame(width: frame.width, height: frame.height, alignment: .topLeading).clipShape(.rect(cornerRadius: 10)))
         content.sizingOptions = []; content.safeAreaRegions = []; content.frame = NSRect(origin: .zero, size: frame.size); content.autoresizingMask = [.width, .height]
         panel.contentView = content; panel.contentMinSize = frame.size; panel.contentMaxSize = frame.size; panel.setFrame(frame, display: false)
+        self.page = page
         self.panel = panel; searchIndex = index
         choose = { [weak self, weak page] id in
             guard let self, let page, self.presentationID == presentation,
                   let position = self.selection.state.matches.first(where: { index.ids[$0] == id }) else { return }
-            if position >= records.count {
-                let login = allLogins[position - records.count]
+            let login = position >= records.count ? allLogins[position - records.count] : nil
+            if let login {
                 request.rows[id] = (login.vaultID, login.accountID)
                 if login.crossOrigin {
                     request.crossOriginRows.insert(id)
                 }
             }
-            self.fill(id, request: request, in: page)
+            self.fill(id, request: request, in: page, searchLogin: login)
         }
         window.addChildWindow(panel, ordered: .above); panel.orderFront(nil)
         AutofillDiagnostics.note(.dropdownShown, kind: request.kind, count: records.count)
@@ -590,13 +593,14 @@ extension AutofillSuggestions {
         }
         navigation = page.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.dismiss() } }
         loading = page.observe(\.isLoading) { [weak self] page, _ in MainActor.assumeIsolated { if page.isLoading { self?.dismiss() } } }
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] event in
+        startKeyMonitor()
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] event in
             let consumed = MainActor.assumeIsolated { self?.handle(event) == nil }
             return consumed ? nil : event
         }
     }
 
-    private func handle(_ event: NSEvent) -> NSEvent? {
+    private func handle(_ event: NSEvent, pageHasFocus: Bool? = nil) -> NSEvent? {
         if event.window === panel {
             return event
         }
@@ -604,8 +608,8 @@ extension AutofillSuggestions {
            event.window === page.window, request.rect.contains(page.convert(event.locationInWindow, from: nil)) {
             return event
         }
-        guard event.type == .keyDown, let page, let index = searchIndex, Self.isFocused(page) else { dismiss(); return event }
-        let explicitSearch = selection.state.searchesAllLogins
+        guard event.type == .keyDown, let page, let index = searchIndex, pageHasFocus ?? Self.isFocused(page) else { dismiss(); return event }
+        let explicitSearch = selection.state.isExplicitSearch
         let key = AutofillSuggestionSearch.KeyInput(event, acceptsComposedText: explicitSearch)
         let modifiers: NSEvent.ModifierFlags = explicitSearch ? [.command, .control] : [.command, .control, .option]
         if !event.modifierFlags.isDisjoint(with: modifiers) {
@@ -650,27 +654,45 @@ extension AutofillSuggestions {
     }
 
     private func hold(_ keyCode: UInt16) {
-        heldKeys[keyCode] = presentationID
-        guard keyUpMonitor == nil else { return }
-        keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyUp, .keyDown]) { [weak self] event in
-            let consumed = MainActor.assumeIsolated {
-                guard let self else { return false }
-                if event.type == .keyUp {
-                    return self.release(event.keyCode)
-                }
-                return event.isARepeat && self.heldKeys[event.keyCode].map { $0 != self.presentationID } == true
+        heldKeys.hold(keyCode, presentation: presentationID)
+    }
+
+    private func startKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        deactivation = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: NSApp, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.heldKeys.reset()
+                self?.dismiss()
             }
+        }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyUp, .keyDown]) { [weak self] event in
+            let consumed = MainActor.assumeIsolated { self?.consumesKey(event) ?? false }
             return consumed ? nil : event
         }
     }
 
-    private func release(_ keyCode: UInt16) -> Bool {
-        let held = heldKeys.removeValue(forKey: keyCode) != nil
-        if heldKeys.isEmpty, let keyUpMonitor {
-            NSEvent.removeMonitor(keyUpMonitor)
-            self.keyUpMonitor = nil
+    /// The local monitor's dispatch. Tests can supply focus for an offscreen browser window.
+    func consumesKey(_ event: NSEvent, pageHasFocus: Bool? = nil) -> Bool {
+        if event.type == .keyUp {
+            let consumed = heldKeys.release(event.keyCode)
+            stopKeyMonitorIfIdle()
+            return consumed
         }
-        return held
+        if heldKeys.consumeDown(event.keyCode, repeat: event.isARepeat, presentation: presentationID) {
+            return true
+        }
+        stopKeyMonitorIfIdle()
+        return panel != nil && handle(event, pageHasFocus: pageHasFocus) == nil
+    }
+
+    private func stopKeyMonitorIfIdle() {
+        guard panel == nil, heldKeys.isEmpty, let keyMonitor else { return }
+        NSEvent.removeMonitor(keyMonitor)
+        self.keyMonitor = nil
+        if let deactivation {
+            NotificationCenter.default.removeObserver(deactivation)
+            self.deactivation = nil
+        }
     }
 
     /// An input method composes text from several key presses, so a raw key is not yet a character of the query. Only a plain keyboard
@@ -811,7 +833,7 @@ extension AutofillSuggestions {
         }
     }
 
-    private func fill(_ id: UUID, request: Request, in page: BrowserPage) {
+    private func fill(_ id: UUID, request: Request, in page: BrowserPage, searchLogin: SearchableLogin? = nil) {
         switch request.actions[id] {
         case .siblings:
             showSiblings(request, in: page)
@@ -835,6 +857,7 @@ extension AutofillSuggestions {
             guard let self, let page else { return }
             do {
                 try await self.validate(request, in: page)
+                guard try await self.confirmCrossOrigin(searchLogin?.notice, rowID: id, request: request, in: page) else { return }
                 // A login, or a card or address of the credentials vault, is not read here: it is read after the final checks below.
                 var fields: [String: Any] = [:]
                 if request.kind != .password, request.itemRows[id] == nil {
@@ -909,22 +932,6 @@ extension AutofillSuggestions {
         }
     }
 
-    /// A card or contact still in the old Keychain lists (until their move into the vault is confirmed), read before `fill`'s final
-    /// checks. The card list asks for Touch ID itself.
-    private func keychainFields(_ id: UUID, request: Request) async throws -> [String: Any] {
-        guard request.matchesPage, !request.vaultScope.isRestricted else { throw ContactAutofillError.changedPage }
-        switch request.kind {
-        case .password:
-            return [:]
-        case .card:
-            guard let card = try await AutofillVaults.cards(for: request.context.profile.id).cards().first(where: { $0.id == id }), !card.isExpired() else { throw PaymentCardError.noField }
-            return ["number": card.number, "cardholder": card.cardholder, "securityCode": card.securityCode ?? "", "month": card.month ?? 0, "year": card.year ?? 0]
-        case .contact:
-            guard let contact = try await AutofillVaults.contacts(for: request.context.profile.id).records().first(where: { $0.id == id }) else { throw ContactAutofillError.noField }
-            return contact.fields
-        }
-    }
-
     /// The encrypted-store branch of a fill: the vault answer, one credential's secret for the field, is read here, last, and is
     /// valid for one unlock, revision and write generation. The returned closure delivers whatever is computed from it only if all of
     /// that, and the request's native authority, still hold at the engine's dispatch boundary. The password and the fresh TOTP are
@@ -937,6 +944,7 @@ extension AutofillSuggestions {
             throw ContactAutofillError.changedPage
         }
         if request.crossOriginRows.contains(id) {
+            guard request.confirmedCrossOriginRow == id else { throw ContactAutofillError.changedPage }
             try requireAuthority(request, in: page)
         }
         let (manager, login, generation) = try await managerAccount(id, request: request, origin: origin)

@@ -92,13 +92,19 @@ struct PasswordsWindowTests {
         #expect(rig.controller.route.request == nil)
     }
 
-    @Test func targetingASecondVaultMovesTheListCursorToTheRequestedRow() async throws {
+    enum PendingSheet: CaseIterable {
+        case none, editor, importReview
+    }
+
+    @Test(arguments: PendingSheet.allCases)
+    func targetingASecondVaultWaitsForTheOpenSheetThenFocusesTheRequestedRow(pending: PendingSheet) async throws {
         try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { profile, _, vaults in
             let first = VaultFixtures.account(username: "first")
             let wanted = VaultFixtures.account(id: first.id, username: "wanted")
             try await VaultManagerFixture.save([first], in: vaults[0])
             try await VaultManagerFixture.save([VaultFixtures.account(username: "other"), wanted], in: vaults[1])
-            let model = CredentialSettingsModel(profile: profile)
+            let exchange = CredentialExchangeCoordinator()
+            let model = CredentialSettingsModel(profile: profile, exchange: exchange, verifyUser: { _ in })
             let selection = CredentialSelection(), route = PasswordsWindow.Route()
             let window = NSWindow(
                 contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
@@ -116,7 +122,29 @@ struct PasswordsWindowTests {
             })
             window.orderBack(nil)
             try #require(await waitUntil { model.isLoaded && model.selectedVaultID == vaults[0].vaultID })
+            switch pending {
+            case .none:
+                break
+            case .editor:
+                try await model.beginEditing(accountID: first.id)
+                model.draft?.displayName = "Unsaved name"
+            case .importReview:
+                let csv = Data("url,username,password\nhttps://import.example,import,example-only\n".utf8)
+                try await exchange.beginCSVImport(csv, into: vaults[0].manager, owner: model.owner) { _ in }
+                try #require(model.importReview != nil)
+            }
             route.request = .init(target: .init(profileID: profile.id, vaultID: vaults[1].vaultID, credentialID: wanted.id))
+            if pending != .none {
+                try await Task.sleep(for: .milliseconds(150))
+                #expect(model.selectedVaultID == vaults[0].vaultID)
+                if pending == .editor {
+                    #expect(model.draft?.displayName == "Unsaved name")
+                    model.cancelEditing()
+                } else {
+                    #expect(model.importReview != nil)
+                    model.cancelImport()
+                }
+            }
             let focused = await waitUntil { model.selectedVaultID == vaults[1].vaultID && selection.cursor == wanted.id }
             #expect(focused && selection.ownsKeyboard)
             #expect(model.summaries.first { $0.id == selection.cursor }?.username == "wanted")

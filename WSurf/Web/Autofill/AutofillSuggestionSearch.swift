@@ -17,10 +17,17 @@ nonisolated enum AutofillSuggestionSearch {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
+    /// Pluralization follows the app's display language, which can differ from the system's formatting locale.
+    private static let displayLocale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? Locale.current.identifier)
+
     /// What a screen reader hears when the number of matching rows changes. It carries the count only, never the query.
-    static func announcement(matching count: Int) -> String {
-        guard count > 0 else { return String(localized: "No matches") }
-        return String(AttributedString(localized: "^[\(count) matching credential](inflect: true)").characters)
+    static func announcement(matching count: Int, bundle: Bundle = .main, locale: Locale = displayLocale) -> String {
+        guard count > 0 else { return String(localized: "No matches", bundle: bundle, locale: locale) }
+        return String(localized: "\(count) matching credentials", bundle: bundle, locale: locale)
+    }
+
+    static func prompt(count: Int, bundle: Bundle = .main, locale: Locale = displayLocale) -> String {
+        String(localized: "Search \(count) credentials", bundle: bundle, locale: locale)
     }
 
     /// The folded text of every row, built once per dropdown. Positions are indexes into the dropdown's row list.
@@ -56,6 +63,7 @@ nonisolated enum AutofillSuggestionSearch {
     struct State: Equatable {
         fileprivate(set) var query = ""
         fileprivate(set) var isSearching = false
+        private(set) var isExplicitSearch = false
         private(set) var searchesAllLogins = false
         /// The row the arrow keys reached. Always one of `matches`.
         fileprivate(set) var keyboard: Int?
@@ -68,6 +76,7 @@ nonisolated enum AutofillSuggestionSearch {
 
         /// The click on the search row: from now on typed characters are the query. A typed password never gets here by itself.
         mutating func beginSearching() {
+            isExplicitSearch = true
             isSearching = true
         }
 
@@ -111,7 +120,7 @@ nonisolated enum AutofillSuggestionSearch {
     /// a search starts with the click on the search row, so characters typed for a password are never taken as a query. While
     /// searching, characters and Backspace edit the query and never reach the page; Escape clears the query, then closes; the
     /// arrows and Return use only the rows that match. Implicit username search can hand an unmatched query back to the field.
-    /// The explicit all-logins search never hands its query back.
+    /// A search started by clicking a search control never hands its query back.
     static func reduce(_ state: State, _ key: KeyInput, index: Index, typeToSearch: Bool) -> (State, Effect) {
         var state = state
         switch key {
@@ -123,14 +132,14 @@ nonisolated enum AutofillSuggestionSearch {
             state.keyboard = state.matches[next]
             return (state, .consume)
         case .enter:
-            guard let position = state.keyboard else { return (state, state.searchesAllLogins ? .consume : .dismissAndPass) }
+            guard let position = state.keyboard else { return (state, state.isExplicitSearch ? .consume : .dismissAndPass) }
             return (state, .choose(index.ids[position]))
         case .escape:
             guard state.isSearching, !state.query.isEmpty else { return (state, .dismiss) }
             state.setQuery("", in: index)
             return (state, .consume)
         case .backspace:
-            guard state.isSearching, !state.query.isEmpty else { return (state, state.searchesAllLogins ? .consume : .dismissAndPass) }
+            guard state.isSearching, !state.query.isEmpty else { return (state, state.isExplicitSearch ? .consume : .dismissAndPass) }
             state.setQuery(String(state.query.dropLast()), in: index)
             return (state, .consume)
         case .character(let text):
@@ -140,12 +149,12 @@ nonisolated enum AutofillSuggestionSearch {
                 state.setQuery(String((state.query + text).prefix(queryLimit)), in: index)
             }
             // In a username field the typing was meant for the field once it names no saved account.
-            if typeToSearch, !state.searchesAllLogins, state.matches.isEmpty {
+            if typeToSearch, !state.isExplicitSearch, state.matches.isEmpty {
                 return (state, .dismissAndInsert(state.query))
             }
             return (state, .consume)
         case .other:
-            return (state, state.searchesAllLogins ? .consume : .dismissAndPass)
+            return (state, state.isExplicitSearch ? .consume : .dismissAndPass)
         }
     }
 }
@@ -170,6 +179,34 @@ nonisolated extension AutofillSuggestionSearch.KeyInput {
             } ?? false
             self = isText ? .character(event.characters ?? "") : .other
         }
+    }
+}
+
+/// Tracks a physical key from its consumed down through release, even if the dropdown closes in between.
+nonisolated struct AutofillSearchKeyHolds {
+    private var owners: [UInt16: UUID] = [:]
+    var isEmpty: Bool {
+        owners.isEmpty
+    }
+
+    mutating func hold(_ key: UInt16, presentation: UUID) {
+        owners[key] = presentation
+    }
+
+    mutating func release(_ key: UInt16) -> Bool {
+        owners.removeValue(forKey: key) != nil
+    }
+
+    mutating func consumeDown(_ key: UInt16, repeat isRepeat: Bool, presentation: UUID) -> Bool {
+        guard isRepeat else {
+            _ = release(key)
+            return false
+        }
+        return owners[key].map { $0 != presentation } ?? false
+    }
+
+    mutating func reset() {
+        owners.removeAll()
     }
 }
 

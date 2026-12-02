@@ -40,11 +40,6 @@ struct CredentialSettings: View {
     @State var passwordListTarget: PasswordsWindow.Route.Request?
     @Environment(\.settingsScrollProxy) var scrollProxy
 
-    private struct LoadKey: Equatable {
-        let epoch: UInt64?
-        let request: UUID?
-    }
-
     var passwordRequest: PasswordsWindow.Route.Request? {
         guard let request = passwordsRoute?.request, request.target.profileID == model.profile.id else { return nil }
         return request
@@ -117,7 +112,7 @@ struct CredentialSettings: View {
                 open(.vault(.all))
             }
         }
-        .task(id: LoadKey(epoch: model.authorizationEpoch, request: passwordRequest?.id)) {
+        .task(id: CredentialSettingsLoadKey(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked)) {
             await loadAndFocusPassword()
         }
         .task {

@@ -53,10 +53,10 @@ struct AutofillSecretsTests {
         }
 
         /// A request for `kind`'s field, the page's current one, as a `select` from the page makes it.
-        func request(_ kind: AutofillSaveKind, field: CredentialAutofillField = .password) -> AutofillSuggestions.Request {
+        func request(_ kind: AutofillSaveKind, field: CredentialAutofillField = .password, receivingFrame: BrowserFrame? = nil) -> AutofillSuggestions.Request {
             let request = AutofillSuggestions.Request(
-                page: page, context: page.context, frame: main, token: UUID().uuidString, kind: kind,
-                frameURL: URL(string: AutofillSecretsTests.shop + "/login")!, topURL: URL(string: AutofillSecretsTests.shop + "/login")!,
+                page: page, context: page.context, frame: receivingFrame ?? main, token: UUID().uuidString, kind: kind,
+                frameURL: receivingFrame?.request.url ?? URL(string: AutofillSecretsTests.shop + "/login")!, topURL: URL(string: AutofillSecretsTests.shop + "/login")!,
                 world: PasswordAutofill.world, bridge: "__wsurfPasswords", documentID: UUID().uuidString, formID: "1", fieldID: "2",
                 field: field, enteredUsername: nil, typeToSearch: false, isWebAuthnField: false
             )
@@ -225,6 +225,84 @@ struct AutofillSecretsTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func aCrossOriginChoiceReadsNothingBeforeConfirmationAndRefusesAChangedFrame(replaceFrame: Bool) async throws {
+        try await withVault { rig, vault, accounts, audit in
+            let outside = VaultFixtures.account(username: "outside@example.org", origin: "https://example.org")
+            try await VaultManagerFixture.save(accounts + [outside], in: vault)
+            let frame = BrowserFrame(
+                id: "embedded", documentID: "embedded-loader", url: URL(string: "https://embedded.test/login")!, isMainFrame: false,
+                securityOrigin: BrowserSecurityOrigin(protocol: "https", host: "embedded.test", port: 0)
+            )
+            let request = rig.request(.password, receivingFrame: frame)
+            let id = try await list(outside, for: request, in: vault)
+            request.crossOriginRows.insert(id)
+            let suggestions = AutofillSuggestions.shared
+            let notice = AutofillSuggestions.CrossOriginNotice(account: "Outside account", detail: "outside@example.org", savedOrigins: outside.origins)
+            await #expect(throws: ContactAutofillError.changedPage) {
+                try await suggestions.managerFill(id, request: request, in: rig.page)
+            }
+            do {
+                let approved = try await suggestions.confirmCrossOrigin(
+                    notice, rowID: id, request: request, in: rig.page,
+                    present: { shown, recipient, _ in
+                        #expect(shown.account == "Outside account" && shown.savedOrigins == outside.origins)
+                        #expect(recipient == "embedded.test", "the receiving frame is distinct from the top-level shop.example")
+                        #expect(!audit.reads.contains(.login(.password)))
+                        if replaceFrame {
+                            rig.page.invalidateCredentialContexts()
+                        }
+                        return replaceFrame
+                    }, validateTarget: {}
+                )
+                #expect(!replaceFrame && !approved, "cancellation cannot authorize this row")
+            } catch {
+                #expect(replaceFrame && error as? ContactAutofillError == .changedPage)
+            }
+            #expect(request.confirmedCrossOriginRow == nil)
+            #expect(!audit.reads.contains(.login(.password)))
+        }
+    }
+
+    @Test func exactThenSiblingLoginsLeadTheCombinedVaultSearch() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { profile, _, vaults in
+            let different = VaultFixtures.account(username: "same", origin: "https://elsewhere.org")
+            let sibling = VaultFixtures.account(username: "same", origin: "https://www.shop.example")
+            let exact = VaultFixtures.account(username: "same", origin: Self.shop)
+            try await VaultManagerFixture.save([different, sibling], in: vaults[0])
+            try await VaultManagerFixture.save([exact], in: vaults[1])
+            let rig = Rig(context: BrowserProfileContext(profile: profile))
+            let request = rig.request(.password)
+            let suggestions = AutofillSuggestions.shared
+            _ = await suggestions.lookUp(request, origin: Self.shop, presentation: suggestions.presentationID, in: rig.page)
+            let order = request.allLogins.map(\.accountID)
+            #expect(order == [exact.id, sibling.id, different.id])
+            await rig.close()
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func anOpenSearchDropsAConcealedOrDeletedUsername(delete: Bool) async throws {
+        try await withVault { rig, vault, accounts, _ in
+            let outside = VaultFixtures.account(username: "outside@example.org")
+            let initial = accounts + [outside]
+            try await VaultManagerFixture.save(initial, in: vault)
+            let request = rig.request(.password)
+            let suggestions = AutofillSuggestions.shared
+            _ = await suggestions.lookUp(request, origin: Self.shop, presentation: suggestions.presentationID, in: rig.page)
+            request.rect = NSRect(x: 40, y: 200, width: 120, height: 24)
+            rig.window.orderBack(nil)
+            try #require(suggestions.show([], request: request, in: rig.page))
+            defer { suggestions.dismiss(in: rig.page) }
+            #expect(request.allLogins.contains { $0.accountID == outside.id })
+            var concealed = outside
+            concealed.basicAuthenticationMetadata = .init(username: .init(fieldType: .concealedString), password: .init(fieldType: .concealedString))
+            try await VaultManagerFixture.save(delete ? accounts : accounts + [concealed], in: vault)
+            #expect(request.isSettled && request.allLogins.isEmpty)
+            #expect(throws: ContactAutofillError.changedPage) { try suggestions.requireAuthority(request, in: rig.page) }
+        }
+    }
+
     @Test func aCrossOriginSearchPickNeedsItsLivePageAndGrantAtDelivery() async throws {
         try await withVault { rig, vault, accounts, _ in
             let outside = VaultFixtures.account(username: "search@example.org", origin: "https://example.org")
@@ -232,6 +310,11 @@ struct AutofillSecretsTests {
             let request = rig.request(.password)
             let rowID = try await list(outside, for: request, in: vault)
             request.crossOriginRows.insert(rowID)
+            let notice = AutofillSuggestions.CrossOriginNotice(account: "Search", detail: "", savedOrigins: outside.origins)
+            let approved = try await AutofillSuggestions.shared.confirmCrossOrigin(
+                notice, rowID: rowID, request: request, in: rig.page, present: { _, _, _ in true }, validateTarget: {}
+            )
+            #expect(approved)
             let filled = try await AutofillSuggestions.shared.managerFill(rowID, request: request, in: rig.page)
             #expect(try filled.prepare()["fields"] is [String: Any])
             rig.page.hasOnlySecureContent = false
@@ -345,6 +428,11 @@ struct AutofillSecretsTests {
             let rowID = try await list(outside, for: request, in: vault)
             let suggestions = AutofillSuggestions.shared
             request.crossOriginRows.insert(rowID)
+            let notice = AutofillSuggestions.CrossOriginNotice(account: "Search", detail: "", savedOrigins: outside.origins)
+            let approved = try await AutofillSuggestions.shared.confirmCrossOrigin(
+                notice, rowID: rowID, request: request, in: rig.page, present: { _, _, _ in true }, validateTarget: {}
+            )
+            #expect(approved)
             let filled = try await suggestions.managerFill(rowID, request: request, in: rig.page)
             _ = try filled.prepare()
             suggestions.offerWebsiteAfterFill(rowID, request: request, in: rig.page)
@@ -726,7 +814,7 @@ struct AutofillSecretsTests {
         let epoch = try #require(vault.manager.authorizationEpoch)
         let candidates = try await vault.manager.autofillCandidates()
         #expect(candidates.candidates.contains { $0.id == account.id })
-        request.grants[vault.vaultID] = .init(epoch: epoch, revision: candidates.revision)
+        request.grants[vault.vaultID] = .init(epoch: epoch, revision: candidates.revision, generation: vault.manager.stableGeneration)
         let rowID = UUID()
         request.rows[rowID] = (vault.vaultID, account.id)
         return rowID
