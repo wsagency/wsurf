@@ -208,6 +208,88 @@ struct MCPChromiumOOPStandbyTests {
         try await runtime.erase(profile: context.profile)
     }
 
+    @Test func endingAPrivateSessionReleasesItsContextWithoutStoppingTheService() async throws {
+        let context = newContext()
+        try await withStandby(context) { _, standby in
+            let before = try #require(await stats())
+            let privateContext = BrowserProfileContext(profile: .privateBrowsing())
+            let page = ChromiumPage(context: privateContext)
+            try await page.ensureReady()
+            let seeded = try await page.command("Network.setCookie", params: [
+                "name": "private-context", "value": "session", "url": "https://example.test/",
+            ])
+            try #require(seeded["success"] as? Bool == true)
+            #expect(await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts) + 1)
+            #expect(await remote.releaseMemoryContext(id: privateContext.contextID) == false, "a live browser still owns the context")
+            await privateContext.endPrivateSession()
+            #expect(page.isClosed)
+            #expect(await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts))
+            #expect(await stats()?.int(CefRemote.Key.pid) == before.int(CefRemote.Key.pid))
+            #expect(!standby.isClosed)
+        }
+        #expect(await remote.releaseMemoryContext(id: context.contextID) == false, "the service refuses a disk-backed context ID")
+        try await runtime.erase(profile: context.profile)
+    }
+
+    @Test(arguments: ["Network.clearBrowserCookies", "Network.clearBrowserCache"])
+    func chromiumClearContinuesAfterAnIndependentFailure(failingMethod: String) async throws {
+        try enableService()
+        let context = newContext()
+        let site = try #require(URL(string: "https://example.test/"))
+        runtime.recordOrigin(site, under: nil, context: context)
+        // Keep a regular browser in this context so only an explicit flush can change the counter during the clear.
+        try await runtime.withHiddenPage(context: context) { _ in
+            let before = try #require(await stats()).int(CefRemote.Key.flushes)
+            var commands: [String] = []
+            let failure = await #expect(throws: ChromiumError.self) {
+                try await runtime.clearData(context: context, kinds: [.cookies, .cache], since: .distantPast) { page, method, params in
+                    commands.append(method)
+                    guard method != failingMethod else { throw ChromiumError.protocolFailure("Injected clear failure") }
+                    _ = try await page.command(method, params: params)
+                }
+            }
+            let cookiesFailed = failingMethod == "Network.clearBrowserCookies"
+            let message = cookiesFailed
+                ? String(localized: "Chromium cookies could not be cleared.")
+                : String(localized: "Chromium cache could not be cleared.")
+            #expect(failure?.errorDescription == message)
+            #expect(commands == ["Network.clearBrowserCookies", "Network.clearBrowserCache", "Storage.clearDataForOrigin"])
+            #expect(await stats()?.int(CefRemote.Key.flushes) == before + (cookiesFailed ? 0 : 1))
+        }
+        try await runtime.erase(profile: context.profile)
+    }
+
+    @Test func serviceStartupCanRetryAfterErasureLockContention() async throws {
+        try enableService()
+        let previousPID = remote.servicePID
+        remote.disconnect()
+        if previousPID > 0 {
+            try #require(await waitUntil { kill(previousPID, 0) != 0 })
+        }
+        let root = try ChromiumRemote.prepareRoot(runtime.rootDirectory)
+        let file = root.deletingLastPathComponent().appending(path: CefProfileErasure.catalogName)
+        _ = ProfileStore(file: file).add(name: "Survivor")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let markers = CefProfileErasure.markerDirectory(root: root)
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        let id = UUID().uuidString
+        let disk = root.appending(path: id)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        try Data().write(to: markers.appending(path: id))
+        let descriptor = open(markers.appending(path: ".lock").path, O_CREAT | O_RDWR, 0o600)
+        try #require(descriptor >= 0)
+        defer { close(descriptor) }
+        try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+        #expect(remote.connect() == .starting)
+        try #require(await waitUntil { remote.lastRefusalText == CefRemote.erasureBusyError })
+        #expect(remote.state == .stopped)
+        #expect(FileManager.default.fileExists(atPath: disk.path))
+        try #require(flock(descriptor, LOCK_UN) == 0)
+        remote.connect()
+        try #require(await waitUntil { remote.isRunning })
+        #expect(!FileManager.default.fileExists(atPath: disk.path))
+    }
+
     @Test func aFailedPostClaimPreparationCanRecreateTheServiceBrowser() async throws {
         let context = newContext()
         let fixture = try await HTTPFixtureServer.start(routes: ["/": .html("<title>Cold retry</title>")])

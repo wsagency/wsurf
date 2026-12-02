@@ -69,7 +69,7 @@ final class MCPChromiumStandby {
     private var isTerminating: (() -> Bool)?
     private var listenerGeneration = UUID()
     private var pressure: MemoryPressureMonitor?
-    private var underPressure = false
+    private(set) var underPressure = false
     private var retiredProfiles: Set<UUID> = []
     private var idle: ChromiumPrewarm?
     private var entry: Entry?

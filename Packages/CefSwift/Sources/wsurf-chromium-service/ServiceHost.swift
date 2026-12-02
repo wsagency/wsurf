@@ -156,6 +156,9 @@ final class ServiceHost {
         case CefRemote.Op.releaseDiskContexts:
             guard isHost(peer, for: message) else { return }
             releaseDiskContexts(message, from: peer)
+        case CefRemote.Op.releaseMemoryContext:
+            guard isHost(peer, for: message) else { return }
+            releaseMemoryContext(message, from: peer)
         case CefRemote.Op.flushContextCookies:
             guard isHost(peer, for: message) else { return }
             flushContextCookies(message, from: peer)
@@ -378,6 +381,15 @@ final class ServiceHost {
             let success = await flushCookies(contextID: id)
             reply(to: message, on: peer) { $0.set(CefRemote.Key.success, success) }
         }
+    }
+
+    private func releaseMemoryContext(_ message: CefRemoteMessage, from peer: xpc_connection_t) {
+        let id = message.string(CefRemote.Key.context)
+        let allowed = !id.isEmpty && contexts[id]?.cachePath == nil && !browsers.values.contains { $0.contextID == id }
+        if allowed, let context = contexts.removeValue(forKey: id) {
+            Native.release(UnsafeMutableRawPointer(context.raw))
+        }
+        reply(to: message, on: peer) { $0.set(CefRemote.Key.success, allowed) }
     }
 
     private final class CookieFlush {

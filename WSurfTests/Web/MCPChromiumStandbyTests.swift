@@ -3,6 +3,7 @@
 
 import AppKit
 import CefKit
+import Darwin
 import MCP
 import Testing
 import WebKit
@@ -284,7 +285,7 @@ struct MCPChromiumStandbyTests {
         var erased = false
         let removal = Task {
             await catalog.remove(profile, confirmedVaults: [], releaseWindows: {
-                #expect(CredentialManager.retiredProfiles.contains(profile.id))
+                #expect(ProfileStore.isRetired(profile.id))
                 #expect(server.makeSessionForConnection() == nil)
                 released = true
             }, settingsSync: nil, sharedSpaces: nil, eraseData: { _ in erased = true })
@@ -346,6 +347,61 @@ struct MCPChromiumStandbyTests {
         try Data().write(to: obstructed)
         #expect(catalog.adopt(id: id, name: "Adopted", symbol: "person", color: .gray) != nil)
         #expect(!FileManager.default.fileExists(atPath: obstructed.path))
+    }
+
+    @Test func aFailedCatalogWriteKeepsTheErasureMarkerRecoverable() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = try ChromiumRemote.prepareRoot(directory.appending(path: "Chromium"))
+        let catalog = ProfileStore(file: directory.appending(path: CefProfileErasure.catalogName))
+        let live = catalog.add(name: "Survivor")
+        let retired = UUID()
+        let markers = CefProfileErasure.markerDirectory(root: root)
+        let marker = markers.appending(path: retired.uuidString)
+        let retiredDisk = root.appending(path: retired.uuidString)
+        let liveDisk = root.appending(path: live.id.uuidString)
+        for folder in [markers, retiredDisk, liveDisk] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data().write(to: marker)
+        #expect(throws: Unavailable.self) {
+            try CefProfileErasure.commitAdoption(profileID: retired, root: root) {
+                #expect(!FileManager.default.fileExists(atPath: marker.path))
+                throw Unavailable()
+            }
+        }
+        try #require(FileManager.default.fileExists(atPath: retiredDisk.path))
+        // A crash after a successful catalog write leaves a pending-adoption marker for a live profile too.
+        let livePending = markers.appending(path: live.id.uuidString).appendingPathExtension("adopting")
+        try Data().write(to: livePending)
+        #expect(CefProfileErasure.replay(root: root) == .completed)
+        #expect(!FileManager.default.fileExists(atPath: retiredDisk.path))
+        #expect(FileManager.default.fileExists(atPath: liveDisk.path))
+        #expect(!FileManager.default.fileExists(atPath: livePending.path))
+    }
+
+    @Test func erasureReplayWaitsForAContendedLock() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let root = try ChromiumRemote.prepareRoot(directory.appending(path: "Chromium"))
+        _ = ProfileStore(file: directory.appending(path: CefProfileErasure.catalogName)).add(name: "Survivor")
+        let markers = CefProfileErasure.markerDirectory(root: root)
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        let retired = UUID().uuidString
+        let disk = root.appending(path: retired)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        try Data().write(to: markers.appending(path: retired))
+        let descriptor = open(markers.appending(path: ".lock").path, O_CREAT | O_RDWR, 0o600)
+        try #require(descriptor >= 0)
+        defer { close(descriptor) }
+        try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+        #expect(CefProfileErasure.replay(root: root) == .lockContended)
+        let retry = Task.detached { CefProfileErasure.replay(root: root, waitForLock: .seconds(2)) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(FileManager.default.fileExists(atPath: disk.path))
+        try #require(flock(descriptor, LOCK_UN) == 0)
+        #expect(await retry.value == .completed)
+        #expect(!FileManager.default.fileExists(atPath: disk.path))
     }
 
     static func confirmRenderer(_ page: ChromiumPage) async throws {
