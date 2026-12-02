@@ -18,6 +18,7 @@ struct ChromiumServiceNoDebugOpsTests {
     nonisolated static let debugOps = [
         CefRemote.Op.debugAbort, CefRemote.Op.debugStats, CefRemote.Op.debugExitOnHello, CefRemote.Op.debugAskHost,
         CefRemote.Op.debugMemoryPressure, CefRemote.Op.debugStubBrowser, CefRemote.Op.debugHangExit, CefRemote.Op.debugHoldHistory,
+        CefRemote.Op.debugHoldCookieFlush,
     ]
 
     nonisolated private static var executable: URL {

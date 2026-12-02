@@ -310,6 +310,9 @@ final class ChromiumPage: NSView {
                 guard !isClosed, !closing else { throw ChromiumError.closed }
                 try materialize()
             }
+            if raw != nil, preparation == nil {
+                startClaimedPreparation()
+            }
         }
         guard let preparation else { throw ChromiumError.closed }
         try await preparation.value
@@ -872,11 +875,12 @@ final class ChromiumPage: NSView {
             CefRuntime.shared.externalBrowserDidClose()
         }
         raw = nil
+        let connection = remote?.connection
         remote?.page = nil
         remote?.detachFrameLayer()
         dropRetainedPreview()
         remote = nil
-        ChromiumRuntime.shared.unregister(self)
+        ChromiumRuntime.shared.unregister(self, remote: connection)
         resumeAttachmentWaiters()
         for waiter in closeWaiters {
             waiter.resume()

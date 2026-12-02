@@ -301,6 +301,51 @@ struct ChromiumRemoteClientTests {
     }
 
     @Test
+    func profileReleaseDrainsAnInFlightCreateAndPreventsARetry() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "wsurf-d4-release-\(UUID().uuidString)")
+        let disk = root.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let remote = makeRemote(root: root)
+        defer { remote.disconnect() }
+        var sends = 0
+        var releases = 0
+        let held = ResponseGate()
+        defer { held.open() }
+        let retry = Task {
+            await remote.ensureContext(id: UUID(), cacheDirectory: disk, sending: { _ in
+                sends += 1
+                let reply = sends == 1 ? Self.reply(success: false, error: CefRemote.leavingError) : Self.reply(success: true)
+                return (.value(reply), remote.instance)
+            })
+        }
+        try #require(await waitUntil(2) { remote.leavingRetries == 1 })
+        let pending = Task {
+            await remote.ensureContext(id: UUID(), cacheDirectory: disk, sending: { _ in
+                let instance = remote.instance
+                await withCheckedContinuation { continuation in held.submit { continuation.resume() } }
+                return (.value(Self.reply(success: true)), instance)
+            })
+        }
+        try #require(await waitUntil(2) { held.requestCount == 1 })
+        let release = Task {
+            await remote.releaseDiskContexts(at: disk, sending: { message in
+                #expect(message.op == CefRemote.Op.releaseDiskContexts)
+                releases += 1
+                return (.value(Self.reply(success: true)), remote.instance)
+            })
+        }
+        #expect(await retry.value == false)
+        #expect(releases == 0)
+        remote.receive(.interrupted, generation: remote.generation)
+        held.open()
+        #expect(await pending.value == false)
+        #expect(await release.value)
+        #expect(sends == 1)
+        #expect(releases == 1)
+    }
+
+    @Test
     func aRequestRefusedBecauseTheServiceIsLeavingIsAskedAgainOnceItHasEndedAndGetsTheSecondAnswer() async {
         let run = await requestRefusedAsLeaving(secondReply: Self.reply(success: true))
         let (outcome, instance, attempts, remote) = (run.outcome, run.instance, run.attempts, run.remote)

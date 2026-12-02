@@ -3,6 +3,7 @@
 
 import AppKit
 import CCef
+import CefKit
 import Foundation
 import GRDB
 import Testing
@@ -95,7 +96,7 @@ struct ChromiumProfileDataTests {
     }
 
     /// The names of the cookies in the profile's cookie database on disk, read from a copy so Chromium's lock is no matter.
-    private func storedCookieNames(_ profile: Profile) throws -> Set<String> {
+    func storedCookieNames(_ profile: Profile) throws -> Set<String> {
         let directory = runtime.cacheDirectory(profileID: profile.id)
         let stores = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.lastPathComponent == "Cookies" } ?? []
@@ -324,6 +325,10 @@ struct ChromiumProfileDataTests {
         // The catalog is written a moment after a navigation.
         runtime.flushOriginCatalogs()
         try #require(directories.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
+
+        let file = runtime.rootDirectory.deletingLastPathComponent().appending(path: CefProfileErasure.catalogName)
+        _ = ProfileStore(file: file).add(name: "Surviving profile")
+        defer { try? FileManager.default.removeItem(at: file) }
 
         try await runtime.erase(profile: profile)
         // WSurf's catalog goes at once. The Chromium profile can already be back here (CI run 41740294136): the write-back

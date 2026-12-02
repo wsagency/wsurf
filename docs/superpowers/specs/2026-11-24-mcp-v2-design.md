@@ -190,9 +190,10 @@ readiness check; batch `fillFields` (one inspect round, one write round per fiel
 per-tab call lanes with a 4-call FIFO and a global lane for sheets and focus; `--tools=core|playwright|all`;
 `screenshotPage` `includeSnapshot`. The standby is replenished at idle after a cooldown. Pressure suspends warming
 until memory returns to normal. Stopping MCP, retiring the profile or vault owner, quitting, and renderer or service loss
-all discard the standby. Profile removal revokes access before waiting for a browser to close. When Chromium runs in its
-service, the service clears its browsing data and acknowledges disk-context release before WSurf deletes a profile's
-Chromium directory. See MCP.md.
+all discard the standby. Profile removal revokes access before waiting for a browser to close. WSurf drains pending
+requests to create the retiring profile's context before asking the Chromium service to release it. The service bounds
+cookie flushes and acknowledges disk-context release before WSurf deletes the directory. The service checks pending
+erasure markers against the durable profile catalog before opening Chromium's storage and after a clean shutdown. See MCP.md.
 
 ---
 

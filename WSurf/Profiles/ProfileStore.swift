@@ -4,6 +4,7 @@
 // Linen portions: Apache-2.0; WSurf modifications: BUSL-1.1. See NOTICE.
 
 import AppKit
+import CefKit
 import Foundation
 import Observation
 import os
@@ -276,10 +277,15 @@ final class ProfileStore {
             publicationOrigin: .published(publicationSource)
         )
         let next = profiles + [profile]
-        guard (try? owner.writeCheckpoint(pendingErasures: owner.pendingErasures, profiles: next)) != nil else { return nil }
+        do {
+            try CefProfileErasure.commitAdoption(profileID: id, root: ChromiumRuntime.shared.rootDirectory) {
+                try owner.writeCheckpoint(pendingErasures: owner.pendingErasures, profiles: next)
+            }
+        } catch {
+            return nil
+        }
         profiles = next
         owner.listStatus = .loaded
-        ChromiumRuntime.shared.forgetErasureMarker(profileID: id)
         CredentialManager.retiredProfiles.remove(id)
         owner.chromiumStandby.profileReadopted(id)
         return profile
@@ -600,6 +606,6 @@ final class ProfileStore {
         }
     }
     private static var defaultFile: URL {
-        AppDatabase.supportDirectory.appendingPathComponent("profiles.json")
+        AppDatabase.supportDirectory.appendingPathComponent(CefProfileErasure.catalogName)
     }
 }

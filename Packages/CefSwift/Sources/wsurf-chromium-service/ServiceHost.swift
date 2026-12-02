@@ -43,6 +43,10 @@ final class ServiceHost {
 
     private var contexts: [String: RequestContext] = [:]
     private var releasingCachePaths: Set<String> = []
+    private let cookieFlushes = CefRemoteRequests<Bool>(defaultTimeout: 1.5)
+    #if WSURF_SERVICE_DEBUG_OPS
+    private var holdNextCookieFlush = false
+    #endif
     /// The open browsers by id (WSurf assigns the ids), and the DEBUG stubs, which count as open browsers too so that the
     /// lifecycle can be tested without CEF.
     private var browsers: [Int64: RemoteBrowser] = [:]
@@ -350,11 +354,14 @@ final class ServiceHost {
         }
         Task { @MainActor in
             defer { releasingCachePaths.remove(resolved) }
-            for id in matching {
-                guard let context = contexts[id]?.raw, await flushCookies(in: context) else {
-                    reply(to: message, on: peer) { $0.set(CefRemote.Key.success, false) }
-                    return
-                }
+            let flushes = matching.map { id in Task { @MainActor in await flushCookies(contextID: id) } }
+            var flushed = true
+            for flush in flushes {
+                if await flush.value == false { flushed = false }
+            }
+            guard flushed else {
+                reply(to: message, on: peer) { $0.set(CefRemote.Key.success, false) }
+                return
             }
             for id in matching {
                 if let context = contexts.removeValue(forKey: id) {
@@ -368,38 +375,42 @@ final class ServiceHost {
     private func flushContextCookies(_ message: CefRemoteMessage, from peer: xpc_connection_t) {
         let id = message.string(CefRemote.Key.context)
         Task { @MainActor in
-            let success = if let context = contexts[id]?.raw {
-                await flushCookies(in: context)
-            } else {
-                false
-            }
+            let success = await flushCookies(contextID: id)
             reply(to: message, on: peer) { $0.set(CefRemote.Key.success, success) }
         }
     }
 
     private final class CookieFlush {
-        let continuation: CheckedContinuation<Bool, Never>
+        let requests: CefRemoteRequests<Bool>
+        let id: Int64
 
-        init(_ continuation: CheckedContinuation<Bool, Never>) {
-            self.continuation = continuation
+        init(requests: CefRemoteRequests<Bool>, id: Int64) {
+            self.requests = requests
+            self.id = id
         }
     }
 
-    private func flushCookies(in context: UnsafeMutablePointer<cef_request_context_t>) async -> Bool {
-        guard let manager = context.pointee.get_cookie_manager?(context, nil) else {
-            return false
-        }
+    private func flushCookies(contextID: String) async -> Bool {
+        guard let context = contexts[contextID]?.raw,
+              let manager = context.pointee.get_cookie_manager?(context, nil) else { return false }
         defer { Native.release(UnsafeMutableRawPointer(manager)) }
-        guard let flush = manager.pointee.flush_store else {
-            return false
-        }
+        guard let flush = manager.pointee.flush_store else { return false }
+        flushCount += 1
         return await withCheckedContinuation { continuation in
-            let callback = Native.allocate(cef_completion_callback_t.self, owner: CookieFlush(continuation))
+            let id = cookieFlushes.begin { continuation.resume(returning: $0 == .value(true)) }
+            #if WSURF_SERVICE_DEBUG_OPS
+            if holdNextCookieFlush {
+                holdNextCookieFlush = false
+                return
+            }
+            #endif
+            let callback = Native.allocate(cef_completion_callback_t.self, owner: CookieFlush(requests: cookieFlushes, id: id))
             callback.pointee.on_complete = { pointer in
-                Native.owner(CookieFlush.self, pointer.map(UnsafeMutableRawPointer.init))?.continuation.resume(returning: true)
+                guard let owner = Native.owner(CookieFlush.self, pointer.map(UnsafeMutableRawPointer.init)) else { return }
+                owner.requests.reply(owner.id, true)
             }
             if flush(manager, callback) != 1 {
-                continuation.resume(returning: false)
+                cookieFlushes.reply(id, false)
             }
         }
     }
@@ -741,6 +752,9 @@ final class ServiceHost {
                 if CefRuntime.shared.isInitialized {
                     CefRuntime.shared.shutdown()
                 }
+                if let root = host.acceptedHello?.root {
+                    CefProfileErasure.replay(root: URL(filePath: root, directoryHint: .isDirectory))
+                }
                 note("exit")
                 host.endTransaction()
                 exit(0)
@@ -851,6 +865,11 @@ final class ServiceHost {
             let known = browsers[message.browser]
             known?.holdHistoryReads(Int(message.int(CefRemote.Key.count)), delay: message.double(CefRemote.Key.value))
             reply(to: message, on: peer) { $0.set(CefRemote.Key.success, known != nil) }
+        case CefRemote.Op.debugHoldCookieFlush:
+            guard isHost(peer, for: message) else { return true }
+            note(DebugOps.debugHoldCookieFlush)
+            holdNextCookieFlush = true
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, true) }
         case CefRemote.Op.debugMemoryPressure:
             note(DebugOps.debugMemoryPressure)
             // An exit the handler decides on runs later (the linger's onExit hops to the main queue), so the answer still goes.

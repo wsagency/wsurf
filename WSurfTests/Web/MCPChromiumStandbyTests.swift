@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import AppKit
+import CefKit
 import MCP
 import Testing
 import WebKit
@@ -313,6 +314,40 @@ struct MCPChromiumStandbyTests {
         try await exerciseNewTab(inMicroWindow: false, mode: .inProcess, firstTab: true)
     }
 
+    @Test func failedInProcessAdoptionCanPrepareAgainOnTheNextLoad() async throws {
+        try await exerciseNewTab(inMicroWindow: false, mode: .inProcess, firstTab: true, failPreparation: true)
+    }
+
+    @Test func readoptionRequiresMarkerClearanceAndReplayProtectsLiveProfiles() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: CefProfileErasure.catalogName)
+        let catalog = ProfileStore(file: file)
+        let live = catalog.add(name: "Live")
+        let root = try ChromiumRemote.prepareRoot(directory.appending(path: "Chromium"))
+        let markers = CefProfileErasure.markerDirectory(root: root)
+        let disk = root.appending(path: live.id.uuidString)
+        try FileManager.default.createDirectory(at: disk, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        let marker = markers.appending(path: live.id.uuidString)
+        try Data().write(to: marker)
+        CefProfileErasure.replay(root: root)
+        #expect(FileManager.default.fileExists(atPath: disk.path))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+
+        let id = UUID()
+        let ownMarkers = CefProfileErasure.markerDirectory(root: ChromiumRuntime.shared.rootDirectory)
+        let obstructed = ownMarkers.appending(path: id.uuidString)
+        try FileManager.default.createDirectory(at: obstructed, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: obstructed) }
+        #expect(catalog.adopt(id: id, name: "Adopted", symbol: "person", color: .gray) == nil)
+        #expect(ProfileStore(file: file).profiles.allSatisfy { $0.id != id })
+        try FileManager.default.removeItem(at: obstructed)
+        try Data().write(to: obstructed)
+        #expect(catalog.adopt(id: id, name: "Adopted", symbol: "person", color: .gray) != nil)
+        #expect(!FileManager.default.fileExists(atPath: obstructed.path))
+    }
+
     static func confirmRenderer(_ page: ChromiumPage) async throws {
         do {
             try await page.confirmStandbyRenderer()
@@ -322,7 +357,7 @@ struct MCPChromiumStandbyTests {
         }
     }
 
-    func exerciseNewTab(inMicroWindow: Bool, mode: ChromiumOOP.Mode, firstTab: Bool = false) async throws {
+    func exerciseNewTab(inMicroWindow: Bool, mode: ChromiumOOP.Mode, firstTab: Bool = false, failPreparation: Bool = false) async throws {
         let fixture = try await HTTPFixtureServer.start(routes: [
             "/": .html("<script>document.title = window.standbyProbe || 'script missing'</script>"),
         ])
@@ -383,6 +418,15 @@ struct MCPChromiumStandbyTests {
         #expect(browser.tabs.map(\.id) == [owner?.id].compactMap { $0 })
         #expect(browser.history.visits.isEmpty)
 
+        var injected = false
+        if failPreparation {
+            native?.devTools.commandObserver = { method, _ in
+                guard method == "Security.enable", !injected else { return }
+                injected = true
+                throw ChromiumError.protocolFailure("One-time setup failure")
+            }
+        }
+
         let session = MCPBrowserSession(browser: browser, available: { true }, openConsent: { _, _ in true })
         session.chromiumStandby = pool
         if inMicroWindow {
@@ -395,10 +439,20 @@ struct MCPChromiumStandbyTests {
         #expect(result.isError != true)
         let opened = try #require(browser.tabs.first { $0 !== owner })
         #expect(opened.liveView?.chromium === native)
+        if failPreparation {
+            let preparation = try #require(native?.preparation)
+            await #expect(throws: ChromiumError.self) { try await preparation.value }
+            #expect(injected)
+            #expect(native?.preparation == nil)
+        }
         if firstTab {
             try #require(await waitUntil { native?.attachmentWaiters.count == 1 })
             #expect(fixture.lastRequestHead(for: "/") == nil)
             window.contentView?.addSubview(opened.page)
+        }
+        if failPreparation {
+            #expect(fixture.lastRequestHead(for: "/") == nil)
+            opened.load(url)
         }
         #expect(opened.liveView?.window === window)
         #expect(native?.browserID == browserID)

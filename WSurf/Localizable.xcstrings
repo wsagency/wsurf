@@ -11157,6 +11157,9 @@
     "Chromium" : {
       "comment" : "Name of one of the two browser engines a website can open in, as listed in a website’s engine choice (site controls popover and Website Settings) and inserted into sentences. Chromium is the engine’s name and is never translated."
     },
+    "Chromium cache could not be cleared." : {
+      "comment" : "Error shown when Clear Browsing Data could not delete Chromium’s cache. Chromium is the engine’s name and stays untranslated."
+    },
     "Chromium can clear website data only for all time." : {
       "comment" : "Error shown after Clear Browsing Data when cookies or cache were chosen with a time range shorter than all time and the profile has data stored by Chromium, which can only clear that data completely. Chromium is the engine’s name and stays untranslated."
     },
@@ -11175,6 +11178,9 @@
     "Chromium could not open this tab." : {
       "comment" : "Error text when the Chromium engine failed to create the browser for a new tab. Chromium is the engine’s name and stays untranslated."
     },
+    "Chromium could not open this profile to clear browsing data." : {
+      "comment" : "Error shown when Clear Browsing Data could not open a background Chromium page in the profile. Chromium is the engine’s name and stays untranslated."
+    },
     "Chromium could not release this browsing profile." : {
       "comment" : "Error shown when deleting a profile and the Chromium service has not released its access to the profile’s storage. Chromium is the engine’s name and stays untranslated."
     },
@@ -11189,6 +11195,9 @@
     },
     "Chromium requires an attached browser view." : {
       "comment" : "Error text when a Chromium page is asked to start while it is not shown in a window. Chromium is the engine’s name and stays untranslated. A technical message; keep it plain."
+    },
+    "Chromium site storage could not be cleared." : {
+      "comment" : "Error shown when Clear Browsing Data could not delete Chromium’s stored website data. Chromium is the engine’s name and stays untranslated."
     },
     "Clear Input History" : {
       "comment" : "Destructive button of the “Clear Input History?” dialog: deletes all recorded entries on this Mac. Title Case, a verb phrase."

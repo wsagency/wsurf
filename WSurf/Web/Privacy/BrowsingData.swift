@@ -189,11 +189,8 @@ enum BrowsingData {
         tabs: [BrowserTab] = [],
         context: BrowserProfileContext
     ) async throws {
-        try await ChromiumRuntime.shared.clearData(
-            context: context,
-            kinds: kinds,
-            since: range.since
-        )
+        let since = range.since
+        try ChromiumRuntime.shared.preflightClearData(context: context, kinds: kinds, since: since)
 
         // Missed watch notices name the pages the person watched, so any clear takes them, whatever its kinds and range.
         context.pageWatches?.dismissMissed()
@@ -203,7 +200,7 @@ enum BrowsingData {
                 history.clear()
                 context.tabArchive.clear()
             } else {
-                history.removeEntries(since: range.since)
+                history.removeEntries(since: since)
                 context.tabArchive.removeEntries(since: range.since)
             }
             context.conversationLog.clearAll()
@@ -219,13 +216,14 @@ enum BrowsingData {
         }
 
         if kinds.contains(.cache) {
-            context.favicons.clear(modifiedSince: range.since)
+            context.favicons.clear(modifiedSince: since)
         }
 
         let types = kinds.reduce(into: Set<String>()) { $0.formUnion($1.dataTypes) }
         if !types.isEmpty {
-            await context.dataStore.removeData(ofTypes: types, modifiedSince: range.since)
+            await context.dataStore.removeData(ofTypes: types, modifiedSince: since)
         }
+        try await ChromiumRuntime.shared.clearData(context: context, kinds: kinds, since: since)
     }
 
     static func siteCount(context: BrowserProfileContext) async throws -> Int {
