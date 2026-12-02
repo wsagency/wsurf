@@ -12,10 +12,9 @@ final class VaultStateChanges {
     static let shared = VaultStateChanges()
     private var counts: [UUID: UInt64] = [:]
     // This cache holds IDs only. Locking a vault does not remove it from the store's catalog.
-    private var membership: [UUID: [UUID: Bool]] = [:]
-    @ObservationIgnored private var listedProfiles: Set<UUID> = []
-    @ObservationIgnored private var listingProfiles: Set<UUID> = []
-    @ObservationIgnored private var retryListingAt: [UUID: ContinuousClock.Instant] = [:]
+    private var membership: [UUID: Set<UUID>] = [:]
+    @ObservationIgnored private var monitors: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var revisions: [UUID: UInt64] = [:]
 
     func count(for profileID: UUID) -> UInt64 {
         counts[profileID, default: 0]
@@ -28,42 +27,57 @@ final class VaultStateChanges {
     func containsVault(_ vaultID: UUID, in profile: Profile) -> Bool {
         let id = profile.id
         guard !CredentialManager.retiredProfiles.contains(id) else { return false }
-        if let exists = membership[id]?[vaultID] {
-            return exists
+        if monitors[id] == nil, let store = try? CredentialManager.store(for: profile) {
+            monitorMembership(id, in: store)
         }
-        guard !listedProfiles.contains(id), retryListingAt[id].map({ $0 <= .now }) ?? true,
-              listingProfiles.insert(id).inserted else { return false }
-        Task {
-            defer { listingProfiles.remove(id) }
-            do {
-                let store = try CredentialManager.store(for: profile)
-                let listing = try await store.listing()
-                guard !CredentialManager.retiredProfiles.contains(id) else { return }
-                // A create or delete can commit while the listing is suspended. Keep the newer answer.
-                var existing = membership[id] ?? [:]
-                for vault in listing where existing[vault.vaultID] == nil {
-                    existing[vault.vaultID] = true
+        return membership[id]?.contains(vaultID) == true
+    }
+
+    private func monitorMembership(_ id: UUID, in store: ProfileVaultStore) {
+        monitors[id] = Task { [weak self] in
+            var last: ProfileVaultStore.MembershipStamp?
+            while !Task.isCancelled, self != nil {
+                let stamp = await store.membershipStamp()
+                if last != stamp {
+                    let revision = self?.revisions[id]
+                    let listing = try? await store.listing()
+                    let after = await store.membershipStamp()
+                    guard !Task.isCancelled, let self else { return }
+                    // A local mutation or an external commit can race the listing. Retry a snapshot that crossed either one.
+                    if revision == self.revisions[id], stamp == after {
+                        self.publish(Set(listing?.map(\.vaultID) ?? []), for: id)
+                        last = listing == nil ? nil : stamp
+                    }
                 }
-                listedProfiles.insert(id)
-                membership[id] = existing
-                BrowserProfileContext.vaultMembershipChanged()
-            } catch {
-                retryListingAt[id] = .now.advanced(by: .seconds(3))
+                do {
+                    try await Task.sleep(for: .seconds(1), tolerance: .milliseconds(250))
+                } catch { return }
             }
         }
-        return false
     }
 
     func recordMembership(_ vaultID: UUID, profileID: UUID, exists: Bool) {
         guard !CredentialManager.retiredProfiles.contains(profileID) else { return }
-        membership[profileID, default: [:]][vaultID] = exists
-        BrowserProfileContext.vaultMembershipChanged()
+        revisions[profileID, default: 0] &+= 1
+        var ids = membership[profileID] ?? []
+        if exists {
+            ids.insert(vaultID)
+        } else {
+            ids.remove(vaultID)
+        }
+        publish(ids, for: profileID)
     }
 
     func forgetMembership(_ profileID: UUID) {
+        monitors.removeValue(forKey: profileID)?.cancel()
+        revisions[profileID] = nil
         membership[profileID] = nil
-        listedProfiles.remove(profileID)
-        retryListingAt[profileID] = nil
+        BrowserProfileContext.vaultMembershipChanged()
+    }
+
+    private func publish(_ ids: Set<UUID>, for profileID: UUID) {
+        guard membership[profileID] != ids else { return }
+        membership[profileID] = ids
         BrowserProfileContext.vaultMembershipChanged()
     }
 }

@@ -5,6 +5,7 @@
 
 import AppKit
 import Foundation
+import os
 import Testing
 import WebKit
 import WSurfCore
@@ -55,6 +56,105 @@ struct SpaceProfileTests {
     }
 
     // MARK: - Separate sign-ins
+
+    @Test func switchingToAnEmptySpaceClosesAPeekOverAnActivePin() throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let coordinator = fixture.coordinator
+        let browser = coordinator.browser
+        let store = SpaceStore(profile: browser.context.profile, file: nil)
+        let other = store.add(name: "Other")
+        browser.adoptSpaces(from: store)
+        let pin = browser.addPage("https://peek-pin.example.test/")
+        browser.pin(pin)
+        browser.activate(pin)
+        let peek = browser.makePeekTab(try #require(URL(string: "about:blank")), from: pin)
+        coordinator.peek.show(peek, from: pin.id, at: .zero)
+        let page = peek.page
+        let generation = page.credentialGeneration
+        try #require(coordinator.shownPeek === peek)
+
+        browser.switchSpace(to: other.id)
+
+        #expect(browser.activeTab === pin)
+        #expect(coordinator.peek.tab == nil && coordinator.shownPeek == nil)
+        #expect(peek.isClosed && page.credentialGeneration > generation)
+    }
+
+    @Test func aColdSpaceVaultScopeTracksVaultsWrittenByAnotherStore() async throws {
+        try await VaultManagerFixture.with(vaults: []) { profile, _, _ in
+            let fixture = Fixture()
+            defer { fixture.close(keeping: [profile.id]) }
+            let owner = try #require(fixture.catalog.adopt(id: profile.id, name: profile.name, symbol: profile.symbol, color: profile.color))
+            let reader = try CredentialManager.store(for: profile)
+            nonisolated(unsafe) let defaults = ProfileSettingsStore.defaults(for: profile)
+            let writer = ProfileVaultStore(profileID: profile.id, directory: profile.supportDirectory, defaults: defaults)
+            try #require(reader !== writer)
+            let firstProof = VaultFixtures.proof(1), removedProof = VaultFixtures.proof(2)
+            let access = VaultAccess(profileID: profile.id, epoch: 1, deadline: .now.advanced(by: .seconds(60)))
+            let first = try await writer.createVault(name: "Authorizer", unlock: firstProof, authorizedBy: .firstVault(lease: access))
+            try await writer.unlock(
+                vaultID: first, credentialID: firstProof.credentialID, prf: firstProof.prf, confirmMigration: false,
+                access: access, verifying: nil, scratchWarning: nil
+            )
+            let authority = VaultCreationAuthority.unlockedVault(vaultID: first, access: access)
+            let removed = try await writer.createVault(name: "Remove", unlock: removedProof, authorizedBy: authority)
+            let browser = BrowserModel(context: .shared(for: fixture.work), database: .temporary())
+            defer { browser.closeAllTabs(saving: false) }
+            browser.vaultProfileCatalog = fixture.catalog
+            let store = SpaceStore(profile: fixture.work, file: fixture.file.deletingLastPathComponent().appending(path: "external-vault-spaces.json"))
+            let home = try #require(store.spaces.first)
+            let chosen = try store.saveEditorChoice(.init(name: "Selected", symbol: "key", vault: .init(profileID: owner.id, vaultID: removed)), editing: home)
+            browser.adoptSpaces(from: store)
+            let page = browser.newTab().page
+            try #require(await waitUntil { page.vaultScope == .selected(owner: owner, vaultID: removed) })
+            let before = page.credentialGeneration
+
+            let removalAccess = VaultAccess(profileID: profile.id, epoch: 2, deadline: .now.advanced(by: .seconds(60)))
+            try await writer.unlock(
+                vaultID: removed, credentialID: removedProof.credentialID, prf: removedProof.prf, confirmMigration: false,
+                access: removalAccess, verifying: nil, scratchWarning: nil
+            )
+            try await writer.deleteEmptyVault(vaultID: removed, using: removalAccess)
+            #expect(try await reader.listing().map(\.vaultID) == [first])
+            try #require(await waitUntil { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > before)
+
+            let added = try await writer.createVault(name: "New", unlock: VaultFixtures.proof(3), authorizedBy: authority)
+            let newChoice = SpaceEditor.Choice(name: "New", symbol: "key", vault: .init(profileID: owner.id, vaultID: added))
+            _ = try store.saveEditorChoice(newChoice, editing: chosen)
+            #expect(await waitUntil { page.vaultScope == .selected(owner: owner, vaultID: added) })
+            await writer.close()
+        }
+    }
+
+    @Test func vaultRoutingCoalescesUnreadableProfileCatalogLookups() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "profiles.json")
+        try Data("unreadable".utf8).write(to: file)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let catalog = ProfileStore(file: file, readForVaultRecovery: { file in
+            defer { reads.withLock { $0 += 1 } }
+            return try Data(contentsOf: file)
+        })
+        let selection = ProfileStore.selection(profile: .original(), catalog: catalog)
+        for _ in 0..<100 {
+            #expect(catalog.profilesForVaultRouting == nil && selection.profilesForVaultRouting == nil)
+        }
+        try #require(await waitUntil { reads.withLock { $0 } == 1 })
+
+        let repaired = directory.appending(path: "repaired.json")
+        let owner = ProfileStore(file: repaired).add(name: "Recovered")
+        try Data(contentsOf: repaired).write(to: file, options: .atomic)
+        for _ in 0..<100 {
+            #expect(selection.profilesForVaultRouting == nil)
+        }
+        #expect(reads.withLock { $0 } == 1)
+        try #require(await waitUntil { selection.profilesForVaultRouting?.contains(owner) == true })
+        #expect(reads.withLock { $0 } == 2)
+    }
 
     @Test func anUnplacedTabUsesOnlyACompleteProfilesCommonVaultScope() async throws {
         try await VaultManagerFixture.with(vaults: [.unlocked, .locked]) { owner, _, vaults in

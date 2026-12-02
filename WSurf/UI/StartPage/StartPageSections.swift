@@ -9,6 +9,7 @@ struct StartPageSections: View {
     let sections: [StartPageSectionSnapshot]
     let browser: BrowserModel
     let coordinator: AppCoordinator
+    let tab: BrowserTab?
 
     var body: some View {
         VStack(spacing: 34) {
@@ -16,7 +17,8 @@ struct StartPageSections: View {
                 StartPageSectionView(
                     section: section,
                     browser: browser,
-                    coordinator: coordinator
+                    coordinator: coordinator,
+                    tab: tab
                 )
             }
         }
@@ -27,6 +29,7 @@ private struct StartPageSectionView: View {
     let section: StartPageSectionSnapshot
     let browser: BrowserModel
     let coordinator: AppCoordinator
+    let tab: BrowserTab?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -43,13 +46,15 @@ private struct StartPageSectionView: View {
                     sites: sites,
                     browser: browser,
                     coordinator: coordinator,
+                    tab: tab,
                     settings: coordinator.context.settings
                 )
             case .history(let entries):
                 StartPageHistorySection(
                     entries: entries,
                     browser: browser,
-                    coordinator: coordinator
+                    coordinator: coordinator,
+                    tab: tab
                 )
             case .downloads(let items):
                 StartPageDownloadsSection(
@@ -104,10 +109,11 @@ private struct StartPageTaskSection: View {
     }
 }
 
-private struct StartPageFrequentSitesSection: View {
+struct StartPageFrequentSitesSection: View {
     let sites: [StartPageSite]
     let browser: BrowserModel
     let coordinator: AppCoordinator
+    let tab: BrowserTab?
     let settings: BrowserSettings
     var body: some View {
         StartPageSectionGroup(section: .frequentSites) {
@@ -116,19 +122,23 @@ private struct StartPageFrequentSitesSection: View {
                 spacing: 10
             ) {
                 ForEach(sites) { site in
-                    StartPageSiteTile(
-                        site: site,
-                        action: { open(site.url) },
-                        onRemove: { settings.hideFrequentSite(host: site.domain) },
-                        isPrivate: browser.opensPrivately,
-                        onOpenInNewWindow: { isPrivate in
-                            guard let url = URL(string: site.url) else { return }
-                            coordinator.openLinkInNewWindow(url, isPrivate: isPrivate)
-                        }
-                    )
+                    tile(site)
                 }
             }
         }
+    }
+
+    func tile(_ site: StartPageSite) -> StartPageSiteTile {
+        StartPageSiteTile(
+            site: site,
+            action: { open(site.url) },
+            onRemove: { settings.hideFrequentSite(host: site.domain) },
+            isPrivate: browser.opensPrivately,
+            onOpenInNewWindow: { isPrivate in
+                guard let url = URL(string: site.url) else { return }
+                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate, from: tab)
+            }
+        )
     }
 
     private func open(_ address: String) {
@@ -137,27 +147,18 @@ private struct StartPageFrequentSitesSection: View {
     }
 }
 
-private struct StartPageHistorySection: View {
+struct StartPageHistorySection: View {
     let entries: [HistoryStore.Entry]
     let browser: BrowserModel
     let coordinator: AppCoordinator
+    let tab: BrowserTab?
 
     var body: some View {
         StartPageSectionGroup(section: .history) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(entries) { entry in
-                    HistoryRow(
-                        entry: entry,
-                        action: { open(entry.url) },
-                        onRemove: { browser.history.remove(entry) },
-                        onOpenInNewTab: { openInNewTab(entry.url, activate: $0) },
-                        onOpenInNewWindow: { isPrivate in
-                            guard let url = URL(string: entry.url) else { return }
-                            coordinator.openLinkInNewWindow(url, isPrivate: isPrivate)
-                        },
-                        isPrivate: browser.opensPrivately
-                    )
-                    .onMiddleClick { openInNewTab(entry.url, activate: false) }
+                    row(entry)
+                        .onMiddleClick { openInNewTab(entry.url, activate: false) }
                 }
 
                 StartPageShowAllButton(count: browser.history.count) {
@@ -166,6 +167,20 @@ private struct StartPageHistorySection: View {
                 .padding(.top, 4)
             }
         }
+    }
+
+    func row(_ entry: HistoryStore.Entry) -> HistoryRow {
+        HistoryRow(
+            entry: entry,
+            action: { open(entry.url) },
+            onRemove: { browser.history.remove(entry) },
+            onOpenInNewTab: { openInNewTab(entry.url, activate: $0) },
+            onOpenInNewWindow: { isPrivate in
+                guard let url = URL(string: entry.url) else { return }
+                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate, from: tab)
+            },
+            isPrivate: browser.opensPrivately
+        )
     }
 
     private func open(_ address: String) {

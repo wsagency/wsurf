@@ -7,6 +7,7 @@ import SwiftUI
 
 struct InternalPageSurface: View {
     let page: BrowserTab.InternalPage
+    let tab: BrowserTab
     let browser: BrowserModel
     let coordinator: AppCoordinator
     let settingsWorkspace: SettingsWorkspace
@@ -17,7 +18,7 @@ struct InternalPageSurface: View {
             case .settings:
                 SettingsView(coordinator: coordinator, workspace: settingsWorkspace)
             case .history:
-                HistoryView(browser: browser, coordinator: coordinator)
+                HistoryView(browser: browser, coordinator: coordinator, tab: tab)
             case .downloads:
                 DownloadsView(browser: browser)
             case .releaseNotes:

@@ -10,6 +10,7 @@ import SwiftUI
 struct HistoryView: View {
     let browser: BrowserModel
     let coordinator: AppCoordinator
+    let tab: BrowserTab
     @State private var query = ""
     @State private var hover = HistoryHover()
     @State private var collapsedTrails: Set<String> = []
@@ -31,6 +32,8 @@ struct HistoryView: View {
                         Section {
                             ForEach(lines(of: day)) { line in
                                 row(line)
+                                    .equatable()
+                                    .padding(.top, line.isNested ? 0 : 2)
                             }
                         } header: {
                             dayHeader(day)
@@ -104,7 +107,7 @@ struct HistoryView: View {
         return lines
     }
 
-    private func row(_ line: Line) -> some View {
+    func row(_ line: Line) -> HistoryRow {
         let row = line.row
         return HistoryRow(
             entry: row.entry,
@@ -113,7 +116,7 @@ struct HistoryView: View {
             onOpenInNewTab: { openInNewTab(row.entry.url, activate: $0) },
             onOpenInNewWindow: { isPrivate in
                 guard let url = URL(string: row.entry.url) else { return }
-                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate)
+                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate, from: tab)
             },
             isPrivate: browser.opensPrivately,
             onHoverChanged: { noteHover(of: row.entry.url, $0) },
@@ -129,8 +132,6 @@ struct HistoryView: View {
             showsGuide: line.isNested,
             endsGuide: line.isLastNested
         )
-        .equatable()
-        .padding(.top, line.isNested ? 0 : 2)
     }
 
     private func toggle(_ trail: Trail) {

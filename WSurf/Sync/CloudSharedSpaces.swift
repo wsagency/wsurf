@@ -506,6 +506,8 @@ final class CloudSharedSpaces {
             guard persistLinks() else { throw SharedCatalogError.storage }
         }
         try store.ensureJoinedSpace(id: local, name: item.title, symbol: item.symbol ?? Space.defaultSymbol, color: item.color.flatMap(TabFolderColor.init))
+        // The Spaces file is already durable even if writing the link checkpoint fails.
+        refreshSpaceMembership(in: profileWindows(profile), from: store)
         if linked == nil {
             let pending = link
             link.spaces[local] = item.id

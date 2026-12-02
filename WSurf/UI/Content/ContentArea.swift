@@ -89,6 +89,7 @@ struct ContentArea: View {
                 } else if let tab = browser.activeTab, let internalPage = tab.internalPage {
                     InternalPageSurface(
                         page: internalPage,
+                        tab: tab,
                         browser: browser,
                         coordinator: coordinator,
                         settingsWorkspace: settingsWorkspace
@@ -104,7 +105,7 @@ struct ContentArea: View {
                                 .allowsHitTesting(false)
                         }
                 } else {
-                    StartPage(browser: browser, coordinator: coordinator)
+                    StartPage(browser: browser, coordinator: coordinator, tab: browser.activeTab)
                         .transition(
                             .asymmetric(
                                 insertion: .opacity.animation(Theme.Motion.settle),

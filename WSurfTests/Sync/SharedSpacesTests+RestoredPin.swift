@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import Foundation
+import Observation
 import Testing
 import WSurfCore
 import WSurfVault
@@ -58,7 +59,8 @@ extension SharedSpacesTests {
         #expect(page.credentialGeneration > before)
     }
 
-    @Test func aSharedSpaceJoinAndRemovalWithdrawAndRestoreVaultAccessInAMicroWindow() async throws {
+    @Test(arguments: [false, true])
+    func aSharedSpaceJoinAndRemovalWithdrawAndRestoreVaultAccessInAMicroWindow(checkpointFails: Bool) async throws {
         try await VaultManagerFixture.with(vaults: [.locked]) { owner, _, vaults in
             let cloud = FakeSyncCloud()
             let studio = Mac(cloud), air = Mac(cloud)
@@ -86,11 +88,33 @@ extension SharedSpacesTests {
             try await studio.host.share(remote, in: studio.profile)
             try await studio.sync()
             try await air.host.enable(.spaces, for: air.profile)
-            let joined = try await air.host.join(#require(air.host.availableSpaces(for: air.profile).first), in: air.profile)
+            let available = try #require(air.host.availableSpaces(for: air.profile).first)
+            let joined: Space
+            if checkpointFails {
+                let checkpoint = air.dir.appending(path: "shared.json")
+                let saved = checkpoint.appendingPathExtension("saved")
+                withObservationTracking {
+                    _ = air.store.spaces
+                } onChange: {
+                    // Spaces.json has committed. Block only the subsequent link checkpoint.
+                    try? FileManager.default.moveItem(at: checkpoint, to: saved)
+                    try? FileManager.default.createDirectory(at: checkpoint, withIntermediateDirectories: false)
+                }
+                await #expect(throws: SharedCatalogError.storage) { try await air.host.join(available, in: air.profile) }
+                try FileManager.default.removeItem(at: checkpoint)
+                try FileManager.default.moveItem(at: saved, to: checkpoint)
+                joined = try #require(air.store.spaces.first { $0.id != home.id })
+            } else {
+                joined = try await air.host.join(available, in: air.profile)
+            }
             #expect(micro.knownSpaceIDs == [home.id, joined.id])
             #expect(page.vaultScope == .unavailable)
             #expect(page.credentialGeneration > beforeJoin)
             let beforeRemoval = page.credentialGeneration
+
+            if checkpointFails {
+                #expect(try await air.host.join(available, in: air.profile).id == joined.id)
+            }
 
             studio.store.remove(remote)
             try await studio.sync()

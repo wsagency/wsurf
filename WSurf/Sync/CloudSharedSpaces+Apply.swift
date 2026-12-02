@@ -58,7 +58,7 @@ extension CloudSharedSpaces {
         }
     }
 
-    private func refreshSpaceMembership(in windows: [BrowserModel], from store: SpaceStore) {
+    func refreshSpaceMembership(in windows: [BrowserModel], from store: SpaceStore) {
         let owned = Set(store.spaces.map(\.id))
         for window in windows where window.knownSpaceIDs != owned {
             window.adoptSpaces(from: store)

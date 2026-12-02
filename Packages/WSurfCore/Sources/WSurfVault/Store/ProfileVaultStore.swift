@@ -143,6 +143,27 @@ public actor ProfileVaultStore {
         StoreAnchors.evaluate(directory: directory, profileID: profileID, defaults: defaults)
     }
 
+    public struct MembershipStamp: Equatable, Sendable {
+        fileprivate struct File: Equatable, Sendable {
+            let inode: UInt64
+            let size: UInt64
+            let modified: Date
+        }
+
+        fileprivate let files: [File?]
+    }
+
+    /// Detects a replacement, committed WAL write or checkpoint without opening SQLite.
+    public func membershipStamp() -> MembershipStamp {
+        let names = StoreAnchors.Names.self
+        return MembershipStamp(files: [names.store, names.store + "-wal", names.vault, names.migrating].map { name in
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: directory.appending(path: name).path),
+                  let inode = attributes[.systemFileNumber] as? NSNumber, let size = attributes[.size] as? NSNumber,
+                  let modified = attributes[.modificationDate] as? Date else { return nil }
+            return MembershipStamp.File(inode: inode.uint64Value, size: size.uint64Value, modified: modified)
+        })
+    }
+
     /// A new pool for one operation, which the caller closes before releasing the operation lock: WAL (GRDB's default for a pool),
     /// `foreign_keys=ON` (GRDB's default), `secure_delete=ON`, `synchronous=FULL`, a 5 s busy timeout, and the default locking mode;
     /// the persist-WAL setting is left alone (a closed pool was observed to leave `-wal`/`-shm` behind). Spec §8's exclusive/no-persist
