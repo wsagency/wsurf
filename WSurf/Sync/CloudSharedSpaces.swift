@@ -553,8 +553,12 @@ final class CloudSharedSpaces {
         catalog.discardPending(for: profileID, ids: unused, category: .pins)
     }
 
+    func profileWindows(_ profile: Profile) -> [BrowserModel] {
+        windows().filter { !$0.opensPrivately && $0.context.profile.id == profile.id && $0.sessionClosedAt == nil }
+    }
+
     func regularWindows(_ profile: Profile) -> [BrowserModel] {
-        windows().filter { !$0.opensPrivately && $0.context.profile.id == profile.id && $0.sessionClosedAt == nil && $0.windowKind == .standard }
+        profileWindows(profile).filter { $0.windowKind == .standard }
     }
 
     @discardableResult

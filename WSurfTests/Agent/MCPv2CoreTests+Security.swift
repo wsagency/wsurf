@@ -12,6 +12,91 @@ import WebKit
 extension MCPv2CoreTests {
     // MARK: 7. Security Review Hardening Coverage
 
+    @Test func aLegacyPinsBlindFillRefusesAfterSwitchingAwayAndBack() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { owner, _, vaults in
+            try await withRig(ownerPath: "/login") { rig in
+                let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+                defer { try? FileManager.default.removeItem(at: directory) }
+                let catalog = ProfileStore(file: directory.appending(path: "profiles.json"))
+                _ = try #require(catalog.adopt(id: owner.id, name: owner.name, symbol: owner.symbol, color: owner.color))
+                let browser = rig.browser, tab = rig.owner, page = rig.owner.page
+                browser.vaultProfileCatalog = catalog
+                let store = SpaceStore(profile: browser.context.profile, file: directory.appending(path: "Spaces.json"))
+                @MainActor func addSpace(for vault: FixtureVault) throws -> Space {
+                    try store.saveEditorChoice(.init(name: "Vault", symbol: "key", vault: .init(profileID: owner.id, vaultID: vault.vaultID)))
+                }
+                let first = try addSpace(for: vaults[0]), second = try addSpace(for: vaults[1])
+                browser.adoptSpaces(from: store)
+                let url = try #require(URL(string: "https://guarded-blind-fill.example.test/"))
+                browser.setPin(url, for: tab)
+                browser.unplacedSpaceRows.insert(.tab(tab.id))
+                browser.switchSpace(to: first.id)
+                browser.activate(tab)
+                let previousDocument = page.mainDocumentID
+                page.loadHTMLString(Self.loginHTML, baseURL: url)
+                try #require(await waitUntil {
+                    page.url == url && !page.isLoading && page.mainDocumentID != nil && page.mainDocumentID != previousDocument
+                })
+                try #require(tab.liveView === page && page.vaultScope.contains(vaults[0].manager))
+                try await VaultManagerFixture.save([VaultFixtures.account(origin: "https://guarded-blind-fill.example.test")], in: vaults[0])
+                let found = await VaultBlindLoginBridge.savedSummaries(in: browser, tab: tab, url: url, accountHint: nil)
+                let account = try #require(found.first)
+                let before = page.credentialGeneration
+                var registered = false
+                let result = await VaultBlindLoginBridge.blindFill(
+                    account: account, submit: false, in: browser, tab: tab, view: page, url: url
+                ) { _ in
+                    registered = true
+                    browser.switchSpace(to: second.id)
+                    browser.switchSpace(to: first.id)
+                    return true
+                }
+                #expect(registered)
+                #expect(page.credentialGeneration > before)
+                #expect(result == nil)
+                #expect(try await page.evaluateJavaScript("document.getElementById('pw').value") as? String == "")
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func loginApprovalIsWithdrawnIfCredentialGenerationChanges(duringLookup: Bool) async throws {
+        try await withRig(ownerPath: "/login") { rig in
+            let page = rig.owner.page
+            let summary = MCPVaultProvider.AccountSummary(id: UUID(), label: "Fixture", vaultID: UUID(), revision: 1, epoch: 1)
+            var reachedConsent = false
+            var reachedFill = false
+            let provider = MCPVaultProvider(
+                savedAccounts: { _, _, _ in
+                    if duringLookup {
+                        page.invalidateCredentialContexts()
+                    }
+                    return [summary]
+                },
+                blindFill: { _, _, _, _, _, _ in
+                    reachedFill = true
+                    return nil
+                }
+            )
+            let session = MCPBrowserSession(
+                browser: rig.browser, trust: rig.trust, available: { true },
+                consent: { _, _, _ in .control },
+                loginConsent: { _, _, accounts, _, _ in
+                    reachedConsent = true
+                    page.invalidateCredentialContexts()
+                    return .fill(accountID: accounts.first?.id)
+                },
+                vaultProvider: provider
+            )
+            defer { session.revoke() }
+            _ = try await call(session, "requestAccess")
+            let response = try await call(session, "requestUserLogin", tab: rig.owner, ["mode": "vaultFill"])
+            #expect(response.isError == true)
+            #expect(reachedConsent == !duringLookup)
+            #expect(!reachedFill)
+        }
+    }
+
     @Test func originChangeDuringLoginApprovalSheetAbortsWithoutInjectingCredentials() async throws {
         try await withRig(ownerPath: "/login") { rig in
             let otherOrigin = try await HTTPFixtureServer.start(routes: [

@@ -104,12 +104,17 @@ extension BrowserModel {
     private func vaultScope(forSpace space: Space) -> BrowserVaultScope {
         guard let reference = space.vault else { return .profile(context.profile) }
         let profiles = vaultProfileCatalog ?? .shared
-        guard let owner = profiles.verifiedProfiles?.first(where: { $0.id == reference.profileID && !$0.isPrivate }) else { return .unavailable }
+        guard let owner = profiles.verifiedProfiles?.first(where: { $0.id == reference.profileID && !$0.isPrivate }),
+              VaultStateChanges.shared.containsVault(reference.vaultID, in: owner)
+        else { return .unavailable }
         return .selected(owner: owner, vaultID: reference.vaultID)
     }
 
     func refreshVaultScopes() {
         for tab in tabs where tab.vaultBrowser === self {
+            tab.refreshVaultScope()
+        }
+        for case let tab as BrowserTab in peekTabs.objectEnumerator()?.allObjects ?? [] where tab.vaultBrowser === self {
             tab.refreshVaultScope()
         }
     }

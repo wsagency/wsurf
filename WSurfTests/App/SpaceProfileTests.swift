@@ -56,10 +56,18 @@ struct SpaceProfileTests {
 
     // MARK: - Separate sign-ins
 
-    @Test func anUnplacedTabUsesOnlyACompleteProfilesCommonVaultScope() throws {
+    @Test func anUnplacedTabUsesOnlyACompleteProfilesCommonVaultScope() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked, .locked]) { owner, _, vaults in
+            let selected = try #require(vaults.last)
+            try await checkCommonScope(owner: owner, selected: selected)
+        }
+    }
+
+    private func checkCommonScope(owner: Profile, selected: FixtureVault) async throws {
         let fixture = Fixture()
-        defer { fixture.close() }
+        defer { fixture.close(keeping: [owner.id]) }
         let profile = fixture.work
+        let localOwner = try #require(fixture.catalog.adopt(id: owner.id, name: owner.name, symbol: owner.symbol, color: owner.color))
         let browser = BrowserModel(context: .shared(for: profile), database: .temporary())
         defer { browser.closeAllTabs(saving: false) }
         browser.vaultProfileCatalog = fixture.catalog
@@ -81,18 +89,80 @@ struct SpaceProfileTests {
 
         let page = tab.page
         let beforeEdit = page.credentialGeneration
-        let reference = SpaceVaultReference(profileID: profile.id, vaultID: UUID())
+        let reference = SpaceVaultReference(profileID: owner.id, vaultID: selected.vaultID)
         let choice = SpaceEditor.Choice(name: "Chosen vault", symbol: "key", vault: reference)
         let edited = try store.saveEditorChoice(choice, editing: second)
         #expect(browser.vaultScope(for: tab) == .unavailable)
         #expect(page.credentialGeneration > beforeEdit)
         _ = try store.saveEditorChoice(choice, editing: home)
-        #expect(browser.vaultScope(for: tab) == .selected(owner: profile, vaultID: reference.vaultID))
+        #expect(!selected.manager.isUnlocked)
+        #expect(browser.vaultScope(for: tab) == .selected(owner: localOwner, vaultID: reference.vaultID))
 
         let missing = SpaceVaultReference(profileID: UUID(), vaultID: reference.vaultID)
         let inaccessible = SpaceEditor.Choice(name: "Unavailable vault", symbol: "key", vault: missing)
-        _ = try store.saveEditorChoice(inaccessible, editing: edited)
+        let missingSpace = try store.saveEditorChoice(inaccessible, editing: edited)
         #expect(browser.vaultScope(for: tab) == .unavailable)
+        _ = try store.saveEditorChoice(choice, editing: missingSpace)
+        #expect(browser.vaultScope(for: tab) == .selected(owner: localOwner, vaultID: reference.vaultID))
+
+        try await VaultManagerFixture.unlock(selected)
+        let beforeDeletion = page.credentialGeneration
+        try await selected.manager.deleteEmptyVault(authorizedEpoch: #require(selected.manager.authorizationEpoch))
+        #expect(fixture.catalog.verifiedProfiles?.contains(localOwner) == true)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+        #expect(page.credentialGeneration > beforeDeletion)
+    }
+
+    @Test func linksKeepTheirOpenersPlacementInPeekAndInNewWindows() async throws {
+        try await VaultManagerFixture.with(vaults: [.locked]) { owner, _, vaults in
+            let fixture = Fixture()
+            defer { fixture.close(keeping: [owner.id]) }
+            let home = Space(id: UUID(), name: "Link opener", symbol: "person", color: .blue)
+            let browsing = try fixture.catalog.addProfile(forFirstSpace: home)
+            let browser = BrowserModel(context: .shared(for: browsing), windowID: UUID())
+            let source = AppCoordinator(browser: browser, profiles: .selection(profile: browsing, catalog: fixture.catalog))
+            fixture.app.register(source)
+            source.prepareBrowser(restoring: false, show: false)
+            let localOwner = try #require(fixture.catalog.adopt(id: owner.id, name: owner.name, symbol: owner.symbol, color: owner.color))
+            let vaultID = try #require(vaults.first).vaultID
+            let choice = SpaceEditor.Choice(name: "Chosen vault", symbol: "key", vault: .init(profileID: owner.id, vaultID: vaultID))
+            let store = try #require(source.context.spaces)
+            let selected = try store.saveEditorChoice(choice)
+            source.refreshSpaces()
+            browser.switchSpace(to: selected.id)
+            let unplaced = browser.addPage("https://unplaced-link.example.test/")
+            browser.unplacedSpaceRows.insert(.tab(unplaced.id))
+            unplaced.spaceID = nil
+            let url = try #require(URL(string: "about:blank"))
+            let peek = browser.makePeekTab(url, from: unplaced)
+            defer { browser.dismissPeekTab(peek) }
+            let peekPage = peek.page
+            #expect(peek.spaceID == nil && browser.unplacedSpaceRows.contains(.tab(peek.id)))
+            #expect(peekPage.vaultScope == .unavailable)
+            let before = peekPage.credentialGeneration
+            let edited = try store.saveEditorChoice(choice, editing: home)
+            #expect(peekPage.vaultScope == .selected(owner: localOwner, vaultID: vaultID))
+            #expect(peekPage.credentialGeneration > before)
+            let old = SpaceEditor.Choice(name: home.name, symbol: home.symbol, vault: home.vault)
+            _ = try store.saveEditorChoice(old, editing: edited)
+            #expect(peekPage.vaultScope == .unavailable)
+
+            let pinned = browser.pinned("https://pinned-link.example.test/")
+            browser.unplacedSpaceRows.insert(.tab(pinned.id))
+            let pinnedPeek = browser.makePeekTab(url, from: pinned)
+            defer { browser.dismissPeekTab(pinnedPeek) }
+            #expect(pinnedPeek.spaceID == selected.id && !browser.unplacedSpaceRows.contains(.tab(pinnedPeek.id)))
+            let newWindow = try #require(source.openLinkInNewWindow(url, from: pinned))
+            let opened = try #require(newWindow.browser.activeTab)
+            #expect(opened.spaceID == selected.id && newWindow.browser.currentSpaceID == selected.id)
+            #expect(!newWindow.browser.unplacedSpaceRows.contains(.tab(opened.id)))
+            #expect(opened.page.vaultScope == .selected(owner: localOwner, vaultID: vaultID))
+
+            let looseWindow = try #require(source.openLinkInNewWindow(url, from: unplaced))
+            let loose = try #require(looseWindow.browser.activeTab)
+            #expect(loose.spaceID == nil && looseWindow.browser.unplacedSpaceRows.contains(.tab(loose.id)))
+            #expect(loose.page.vaultScope == .unavailable)
+        }
     }
 
     @Test func anUnplacedTabFailsClosedWhileSpaceMembershipIsUnloaded() throws {

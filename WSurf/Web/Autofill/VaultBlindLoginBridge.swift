@@ -131,12 +131,19 @@ enum VaultBlindLoginBridge {
         registerSecret: @MainActor (String) -> Bool
     ) async -> PageDriver.VaultFillResult? {
         guard !tab.isPrivate, let origin = CredentialAccountSelection.origin(for: url) else { return nil }
-        let scope = browser.vaultScope(for: tab)
-        guard let manager = scope.unlockedManagers.first(where: { $0.vaultID == account.vaultID }),
-            manager.authorizationEpoch == account.epoch,
+        let context = view.vaultContext
+        let priorGuard = PageAutomationGuard.current
+        guard context.scope == browser.vaultScope(for: tab),
+              let manager = context.scope.unlockedManagers.first(where: { $0.vaultID == account.vaultID })
+        else { return nil }
+        let isCurrent: @MainActor @Sendable () -> Bool = {
+            !Task.isCancelled && tab.liveView === view && !view.isClosed && view.vaultContext == context
+                && manager.authorizationEpoch == account.epoch && (priorGuard?.validate() ?? true)
+        }
+        guard isCurrent(),
             let login = try? await manager.autofillLogin(
                 accountID: account.id, field: .password, expectedRevision: account.revision),
-            manager.authorizationEpoch == account.epoch,
+            isCurrent(),
             login.candidate.origins.contains(origin),
             let password = login.password
         else { return nil }
@@ -150,11 +157,15 @@ enum VaultBlindLoginBridge {
                 ok: false, documentID: nil, fieldsFilled: [], submitted: false,
                 error: "Could not register the saved password for output scrubbing. Nothing was filled.")
         }
-        return await PageDriver.fillVaultLogin(
-            username: login.candidate.username,
-            password: password,
-            submit: submit,
-            expectedOrigin: SitePermissions.origin(for: url),
-            in: view)
+        guard isCurrent() else { return nil }
+        let authorization = PageAutomationGuard(
+            documentURL: priorGuard?.documentURL ?? liveURL.absoluteString, snapshot: priorGuard?.snapshot, validate: isCurrent
+        )
+        return await PageAutomationGuard.$current.withValue(authorization) {
+            await PageDriver.fillVaultLogin(
+                username: login.candidate.username, password: password, submit: submit,
+                expectedOrigin: SitePermissions.origin(for: url), in: view
+            )
+        }
     }
 }

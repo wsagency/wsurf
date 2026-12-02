@@ -62,24 +62,6 @@ enum NewVaultChoice {
     case existing(sourceVaultID: UUID, credentialID: Data, prfInput: Data)
 }
 
-/// Counts the unlocks and locks of each profile's vault managers, in memory only. A vault's name is listed only while that vault is
-/// unlocked, so a page that lists a profile's vaults reads the list again whenever its count changes, including for a vault it has
-/// not selected. Observing it fires for any profile; a reader compares only its own profile's count.
-@MainActor
-@Observable
-final class VaultStateChanges {
-    static let shared = VaultStateChanges()
-    private var counts: [UUID: UInt64] = [:]
-
-    func count(for profileID: UUID) -> UInt64 {
-        counts[profileID, default: 0]
-    }
-
-    fileprivate func note(_ profileID: UUID) {
-        counts[profileID, default: 0] &+= 1
-    }
-}
-
 /// Per-vault unlock state: one manager per (profile, vault). Every await re-checks the captured `VaultAccess` *before* a durable
 /// mutation; nothing throws after a committed mutation, so a receipt always reflects what is on disk.
 @MainActor
@@ -268,6 +250,7 @@ final class CredentialManager {
     /// Profile erasure: unregister, revoke every lease and creation, then drain the store before the caller deletes the directory.
     static func retire(profileID: UUID) async {
         retiredProfiles.insert(profileID)
+        VaultStateChanges.shared.forgetMembership(profileID)
         let retiring = managers.removeValue(forKey: profileID)?.values.map { $0 } ?? []
         for manager in retiring {
             manager.isRetired = true
@@ -308,6 +291,7 @@ final class CredentialManager {
         }
 
         try requireLease()
+        let vaultID: UUID
         switch choice {
         case .newPasskey:
             let registration: VaultUnlockRegistration
@@ -327,19 +311,21 @@ final class CredentialManager {
             let authority: VaultCreationAuthority = source.map { .unlockedVault(vaultID: $0.vaultID, access: lease) }
                 ?? .firstVault(lease: lease)
             do {
-                return try await store.createVault(name: name, unlock: proof, authorizedBy: authority)
+                vaultID = try await store.createVault(name: name, unlock: proof, authorizedBy: authority)
             } catch {
                 throw CredentialManagerError.externalPasskeyRemains(credentialID: proof.credentialID, underlying: error)
             }
         case .existing(let sourceVaultID, let credentialID, let prfInput):
             let proof = try await seam.assert([VaultUnlock(credentialID: credentialID, prfInput: prfInput)], anchor)
             try requireLease()
-            return try await store.createVault(
+            vaultID = try await store.createVault(
                 name: name,
                 unlock: proof,
                 authorizedBy: .existingPasskey(vaultID: sourceVaultID, credentialID: proof.credentialID, prf: proof.prf, lease: lease)
             )
         }
+        VaultStateChanges.shared.recordMembership(vaultID, profileID: profile.id, exists: true)
+        return vaultID
     }
 
     /// Observes the events that lock the whole session (sleep, screen lock, termination). Input History calls it too, so a profile
@@ -823,6 +809,7 @@ final class CredentialManager {
         }
         isRetired = true
         unlockCredentials = []
+        VaultStateChanges.shared.recordMembership(vaultID, profileID: profile.id, exists: false)
         lock(reason: .manual)
         AutofillSaveCoordinator.shared.vaultAccessEnded(profileID: profile.id)
         InputHistory.shared.vaultDeleted(vaultID, in: profile)

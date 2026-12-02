@@ -567,14 +567,16 @@ final class BrowserApplication {
     func newWindow(
         opening url: URL,
         openerSignIn: BrowserTab.OpenerSignIn?,
+        linkPlacement: BrowserModel.LinkPlacement? = nil,
         profile: Profile,
         settingsOwner: Profile,
+        profileCatalog: ProfileStore = .shared,
         show: Bool = true
     ) -> AppCoordinator {
         let coordinator = makeCoordinator(
-            profile: profile, settingsOwner: settingsOwner, windowID: UUID(), kind: .standard, joining: nil
+            profile: profile, settingsOwner: settingsOwner, windowID: UUID(), kind: .standard, joining: nil, profileCatalog: profileCatalog
         )
-        coordinator.prepareBrowser(restoring: false, show: show, urls: [url], openerSignIn: openerSignIn)
+        coordinator.prepareBrowser(restoring: false, show: show, urls: [url], openerSignIn: openerSignIn, linkPlacement: linkPlacement)
         finishNewWindow(coordinator, show: show)
         return coordinator
     }
@@ -584,7 +586,8 @@ final class BrowserApplication {
         settingsOwner: Profile?,
         windowID: UUID,
         kind: WindowKind,
-        joining shared: BrowserProfileContext?
+        joining shared: BrowserProfileContext?,
+        profileCatalog: ProfileStore = .shared
     ) -> AppCoordinator {
         let profile = shared?.profile ?? profile ?? activeCoordinator?.profiles.current ?? ProfileStore.shared.current
         let owner = settingsOwner ?? activeCoordinator.map {
@@ -596,7 +599,7 @@ final class BrowserApplication {
         let browser = BrowserModel(context: context, windowID: windowID)
         // Before the coordinator exists: what it builds, and what restores from the saved row, depends on it.
         browser.windowKind = kind
-        let selection = ProfileStore.selection(profile: profile)
+        let selection = ProfileStore.selection(profile: profile, catalog: profileCatalog)
         if profile.isPrivate {
             selection.markCurrent(owner)
             selection.markCurrent(profile)

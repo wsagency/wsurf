@@ -153,11 +153,14 @@ extension AppCoordinator {
         let opensPrivately = isPrivate || profiles.isPrivate
         let app = application ?? BrowserApplication.shared
         let settingsOwner = profiles.isPrivate ? profiles.profileToReturnTo : profiles.current
+        let placement = !opensPrivately && settingsOwner.id == context.profile.id ? browser.linkPlacement(from: opener) : nil
         return app.newWindow(
             opening: url,
             openerSignIn: opensPrivately ? nil : opener?.openerSignInContext,
+            linkPlacement: placement,
             profile: opensPrivately ? .privateBrowsing() : profiles.current,
-            settingsOwner: settingsOwner
+            settingsOwner: settingsOwner,
+            profileCatalog: profiles
         )
     }
 
