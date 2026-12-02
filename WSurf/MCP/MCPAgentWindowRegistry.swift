@@ -151,7 +151,8 @@ final class MCPAgentWindowRegistry {
     }
 
     func isActiveRecord(_ record: Record) -> Bool {
-        records[record.windowId] === record
+        guard let coordinator = record.coordinator else { return false }
+        return records[record.windowId] === record && !CredentialManager.retiredProfiles.contains(coordinator.context.profile.id)
     }
 
     func activeRecords() -> [Record] {
@@ -177,7 +178,8 @@ final class MCPAgentWindowRegistry {
               !coordinator.isClosed,
               coordinator.isAgentMicro,
               coordinator.browser.agentCompanion != nil,
-              !coordinator.profiles.isPrivate
+              !coordinator.profiles.isPrivate,
+              !CredentialManager.retiredProfiles.contains(coordinator.context.profile.id)
         else {
             return nil
         }
@@ -197,7 +199,8 @@ final class MCPAgentWindowRegistry {
                       !coordinator.isClosed,
                       coordinator.isAgentMicro,
                       coordinator.browser.agentCompanion != nil,
-                      !coordinator.profiles.isPrivate
+                      !coordinator.profiles.isPrivate,
+                      !CredentialManager.retiredProfiles.contains(coordinator.context.profile.id)
                 else {
                     return false
                 }

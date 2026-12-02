@@ -591,6 +591,23 @@ struct ChromiumRemoteClientTests {
         #expect(remote.state == .crashLooping, "three real deaths still trip the cap")
     }
 
+    @Test(arguments: [false, true])
+    func aReplacementHelloPreservesWhetherARealCallerIsWaiting(foregroundRequest: Bool) {
+        let remote = makeRemote()
+        defer { remote.disconnect() }
+        remote.connect(speculatively: true)
+        if foregroundRequest {
+            remote.connect()
+        }
+        remote.noteLeavingRefusal()
+        remote.receive(.interrupted, generation: remote.generation)
+        #expect(remote.state == .relaunching)
+        remote.helloEnded(.timedOut, sentAt: 0, generation: remote.generation)
+        #expect(remote.helloCount == 3, "the replacement hello can time out once and retry")
+        remote.helloEnded(.timedOut, sentAt: 0, generation: remote.generation)
+        #expect(remote.state == (foregroundRequest ? .failed(.noAnswer) : .stopped))
+    }
+
     @Test
     func aBrowserThatSendsFromItsEndedCallbackDuringTheThirdDeathDoesNotLaunchAFourthServiceAndTheStateStaysCrashLooping() {
         let clock = FakeNow()

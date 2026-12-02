@@ -29,6 +29,7 @@ OOP_PARTS = {
     'OOP-Transport': ['ChromiumServiceFramesTests', 'ChromiumRemoteClientTests', 'ChromiumServiceBrowserTests',
                       'ChromiumServiceHostTests', 'ChromiumServiceBundleTests', 'ChromiumRemoteProtocolTests'],
     'OOP-Page': ['ChromiumOOPPageTests'],
+    'OOP-Standby': ['MCPChromiumOOPStandbyTests'],
     'OOP-Navigation': ['ChromiumServiceNavigationTests'],
     'OOP-Display': ['ChromiumOOPDisplayTests'],
     'OOP-Recovery': ['ChromiumOOPRecoveryTests', 'ChromiumServiceThrottleTests'],

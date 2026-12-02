@@ -165,7 +165,7 @@ final class ChromiumRemoteBrowser: ChromiumRemoteBrowserHandle {
         if let outgoing {
             return outgoing(message)
         }
-        return connection.send(message)
+        return connection.send(message, speculatively: isStandby)
     }
 
     /// The service has the browser: what waited goes out now.
@@ -213,9 +213,11 @@ final class ChromiumRemoteBrowser: ChromiumRemoteBrowserHandle {
     ) async throws {
         let cache = context.profile.isPrivate ? nil : ChromiumRuntime.shared.cacheDirectory(profileID: context.profile.id)
         let failure = ChromiumError.unavailable(String(localized: "Chromium could not open this tab."))
-        guard await connection.ensureContext(id: context.contextID, cacheDirectory: cache) else { throw failure }
+        let runtime = ChromiumRuntime.shared
+        guard runtime.canOpenContext(context),
+              await connection.ensureContext(id: context.contextID, cacheDirectory: cache, speculatively: isStandby) else { throw failure }
         // A close asked for while the context was being made goes first: the browser is never made (and so cannot be left behind).
-        guard !closeRequested, !isClosed, mayCreate?() != false else { throw ChromiumError.closed }
+        guard !closeRequested, !isClosed, runtime.canOpenContext(context), mayCreate?() != false else { throw ChromiumError.closed }
         let message = CefRemoteMessage(CefRemote.Op.createBrowser, browser: id)
         message.set(CefRemote.Key.context, context.contextID.uuidString)
         message.set(CefRemote.Key.url, "about:blank")
@@ -230,7 +232,8 @@ final class ChromiumRemoteBrowser: ChromiumRemoteBrowserHandle {
             message.set(CefRemote.Key.debugCreate, flag)
         }
         #endif
-        guard case let .value(reply) = await connection.request(message), reply.bool(CefRemote.Key.success) else { throw failure }
+        guard case let .value(reply) = await connection.request(message, speculatively: isStandby),
+              reply.bool(CefRemote.Key.success) else { throw failure }
         markCreated()
     }
 

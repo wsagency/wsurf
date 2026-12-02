@@ -60,6 +60,7 @@ final class MCPChromiumStandby {
 
     private let clock: any Clock<Duration>
     private let observeInput: Bool
+    private let isBusy: @MainActor () -> Bool
     private let startRuntime: () -> Bool
     private let contextReady: (Key) throws -> Bool
     private let materialize: (Entry) throws -> Void
@@ -79,6 +80,7 @@ final class MCPChromiumStandby {
     init(
         clock: any Clock<Duration> = ContinuousClock(),
         observeInput: Bool = true,
+        isBusy: @escaping @MainActor () -> Bool = ChromiumPrewarm.isTrackingInput,
         startRuntime: @escaping () -> Bool,
         contextReady: @escaping (Key) throws -> Bool,
         materialize: @escaping (Entry) throws -> Void = { try $0.materialize() },
@@ -86,6 +88,7 @@ final class MCPChromiumStandby {
     ) {
         self.clock = clock
         self.observeInput = observeInput
+        self.isBusy = isBusy
         self.startRuntime = startRuntime
         self.contextReady = contextReady
         self.materialize = materialize
@@ -137,10 +140,14 @@ final class MCPChromiumStandby {
     }
 
     func discard(profileID: UUID) {
-        guard target != nil || entry != nil else { return }
         retiredProfiles.insert(profileID)
         guard let key = entry?.key, key.context.profile.id == profileID || key.scope.owner?.id == profileID else { return }
         discard()
+    }
+
+    func profileReadopted(_ profileID: UUID) {
+        guard retiredProfiles.remove(profileID) != nil else { return }
+        schedule()
     }
 
     private func eligibleTarget() -> Key? {
@@ -180,7 +187,7 @@ final class MCPChromiumStandby {
 
     private func schedule() {
         guard isTerminating?() == false, !underPressure, idle == nil, entry == nil, closing == nil else { return }
-        let idle = ChromiumPrewarm(clock: clock, idleInterval: idleDelay) { [weak self] in
+        let idle = ChromiumPrewarm(clock: clock, idleInterval: idleDelay, isBusy: isBusy) { [weak self] in
             self?.warmAfterIdle()
         }
         self.idle = idle
@@ -261,7 +268,6 @@ final class MCPChromiumStandby {
         guard let entry else { return }
         self.entry = nil
         entry.page.mayCreateStandby = nil
-        entry.page.onStandbyLost = nil
         let preparing = preparation
         preparing?.cancel()
         preparation = nil
@@ -280,9 +286,17 @@ extension ChromiumPage {
     func prepareDocument(popup: Bool = false) async throws {
         if onStandbyLost != nil {
             // Ask the renderer to execute in its initial blank document. Site scripts are installed only after adoption.
-            let reply = try await command("Runtime.evaluate", params: ["expression": "location.href", "returnByValue": true])
-            guard (reply["result"] as? [String: Any])?["value"] as? String == "about:blank" else { throw ChromiumError.closed }
-            return
+            let deadline = ContinuousClock.now + .seconds(2)
+            while true {
+                do {
+                    let reply = try await command("Runtime.evaluate", params: ["expression": "location.href", "returnByValue": true])
+                    guard (reply["result"] as? [String: Any])?["value"] as? String == "about:blank" else { throw ChromiumError.closed }
+                    return
+                } catch ChromiumError.protocolFailure("Inspected target navigated or closed") where ContinuousClock.now < deadline {
+                    // The initial blank document can replace CEF's first execution context while this read is in flight.
+                    try await Task.sleep(for: ChromiumDevTools.commitWait)
+                }
+            }
         }
         try await devTools.prepare(marksNewDocuments: popup)
         if popup {
@@ -302,9 +316,16 @@ extension ChromiumPage {
         navigationDecision = nil
         remote?.isStandby = false
         guard raw != nil || remote != nil else { return }
-        preparation = Task { [weak self] in
+        preparation = Task { [weak self, weak browser = remote] in
             guard let self else { throw ChromiumError.closed }
-            try await prepareDocument()
+            do {
+                try await prepareDocument()
+            } catch {
+                if let browser {
+                    abandonRemoteBrowser(browser)
+                }
+                throw error
+            }
         }
     }
 }

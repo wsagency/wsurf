@@ -183,13 +183,23 @@ struct ChromiumProfileDataTests {
         let profile = regularProfile()
         let context = BrowserProfileContext(profile: profile)
         try runtime.ensureInitialized()
+        try await runtime.prepareContext(for: context)
+        let key = try #require(MCPChromiumStandby.Key(context: context, scope: .profile(profile), mode: .inProcess))
+        let standby = MCPChromiumStandby.Entry(key: key)
+        standby.page.onStandbyLost = {}
+        try standby.materialize()
+        try await standby.page.confirmStandbyRenderer()
+        standby.ready = true
         let before = runtime.cookieFlushCount
 
         #expect(try await run(Self.write, at: try server.url("/"), in: context) == "written")
 
         #expect(runtime.cookieFlushCount == before + 1, "the last page of the profile closed: one flush")
+        #expect(!standby.page.isClosed)
         #expect(await waitUntil { (try? storedCookieNames(profile).contains("persistToken")) == true }, "the cookie reached the disk")
 
+        await standby.page.close()
+        standby.detach()
         await runtime.releaseContext(contextID: context.contextID)
         try await runtime.erase(profile: profile)
     }

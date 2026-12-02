@@ -48,6 +48,7 @@ final class ChromiumRuntime {
     var privateOrigins: [UUID: [String: Date]] = [:]
     private let pages = NSHashTable<ChromiumPage>.weakObjects()
     private var hasShutdown = false
+    var erasingProfiles: Set<UUID> = []
     lazy var mcpStandby = MCPChromiumStandby(
         startRuntime: { [unowned self] in startEarly() },
         contextReady: { [unowned self] key in
@@ -101,7 +102,7 @@ final class ChromiumRuntime {
         if ChromiumOOP.resolveMode() == .outOfProcess {
             guard !ChromiumRemote.shared.isGivenUp else { return false }
             // The service starts CEF, not this process: the early start launches it, and WSurf's main thread sends one message.
-            ChromiumRemote.shared.connect()
+            ChromiumRemote.shared.connect(speculatively: true)
             return true
         }
         guard !isInitialized else { return true }
@@ -240,7 +241,7 @@ final class ChromiumRuntime {
         for owner: BrowserProfileContext,
         _ body: (UnsafeMutablePointer<cef_request_context_t>) throws -> T
     ) throws -> T {
-        guard !owner.privateSessionEnded else { throw ChromiumError.closed }
+        guard canOpenContext(owner) else { throw ChromiumError.closed }
         try ensureInitialized()
         let context: Context
         if let existing = contexts[owner.contextID] {
@@ -253,6 +254,11 @@ final class ChromiumRuntime {
             contexts[owner.contextID] = context
         }
         return try body(context.raw)
+    }
+
+    func canOpenContext(_ owner: BrowserProfileContext) -> Bool {
+        !hasShutdown && !owner.privateSessionEnded && !erasingProfiles.contains(owner.profile.id)
+            && !CredentialManager.retiredProfiles.contains(owner.profile.id)
     }
 
     func hasContext(contextID: UUID) -> Bool {
@@ -479,7 +485,8 @@ final class ChromiumRuntime {
         // Chromium writes its cookie store to disk on a timer, so what a page set in its last seconds can be lost once the
         // profile's last page is gone (a crash, a force quit). Quit flushes every context in `shutdown`.
         let id = page.context.contextID
-        if !hasShutdown, !pages.allObjects.contains(where: { $0.context.contextID == id }) {
+        if !hasShutdown, page.onStandbyLost == nil,
+           !pages.allObjects.contains(where: { $0.context.contextID == id && $0.onStandbyLost == nil }) {
             flushCookieStore(contextID: id)
         }
     }
@@ -504,7 +511,16 @@ final class ChromiumRuntime {
         privateOrigins[contextID] = nil
     }
 
-    func releaseContexts(profileID: UUID) async {
+    func releaseContexts(profileID: UUID) async throws {
+        if ChromiumOOP.latch.mode == .outOfProcess {
+            for page in pages.allObjects where page.profileID == profileID {
+                await page.close()
+            }
+            guard await ChromiumRemote.shared.releaseDiskContexts(at: cacheDirectory(profileID: profileID)) else {
+                throw ChromiumError.unavailable(String(localized: "Chromium could not release this browsing profile."))
+            }
+            return
+        }
         let matching = contexts.compactMap { id, context in
             context.profileID == profileID ? id : nil
         }
@@ -519,25 +535,29 @@ final class ChromiumRuntime {
 
     /// Runs `body` on one hidden page of `context`, so a batch of DevTools commands opens one browser, not one per command.
     func withHiddenPage<T>(context: BrowserProfileContext, _ body: (ChromiumPage) async throws -> T) async throws -> T {
-        guard !context.privateSessionEnded else { throw ChromiumError.closed }
-        try ensureInitialized()
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
-            styleMask: [.borderless], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
+        guard canOpenContext(context) else { throw ChromiumError.closed }
         let page = ChromiumPage(context: context)
-        window.contentView = page
-        do {
+        let window: NSWindow?
+        if page.runsRemotely {
+            window = nil
+        } else {
             try await prepareContext(for: context)
-            try page.materialize()
+            let host = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 1, height: 1),
+                styleMask: [.borderless], backing: .buffered, defer: false
+            )
+            host.isReleasedWhenClosed = false
+            host.contentView = page
+            window = host
+        }
+        defer { window?.close() }
+        do {
+            try await page.ensureReady()
             let result = try await body(page)
             await page.close()
-            window.close()
             return result
         } catch {
             await page.close()
-            window.close()
             throw error
         }
     }

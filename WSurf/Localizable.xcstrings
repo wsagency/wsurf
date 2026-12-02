@@ -11175,6 +11175,9 @@
     "Chromium could not open this tab." : {
       "comment" : "Error text when the Chromium engine failed to create the browser for a new tab. Chromium is the engine’s name and stays untranslated."
     },
+    "Chromium could not release this browsing profile." : {
+      "comment" : "Error shown when deleting a profile and the Chromium service has not released its access to the profile’s storage. Chromium is the engine’s name and stays untranslated."
+    },
     "Chromium did not return a page archive." : {
       "comment" : "Error text in the alert titled The page couldn’t be saved. when a Chromium tab did not give back the page archive (MHTML file) for Save Page As. Chromium is the engine’s name and stays untranslated."
     },

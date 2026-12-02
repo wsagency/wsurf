@@ -4,6 +4,7 @@
 
 import AppKit
 import CCef
+import CefKit
 import Foundation
 import WSurfVault
 
@@ -253,9 +254,11 @@ extension ChromiumRuntime {
 
     func erase(profile: Profile) async throws {
         guard !profile.isOriginal, !profile.isPrivate else { return }
+        guard erasingProfiles.insert(profile.id).inserted else { throw ChromiumError.closed }
+        defer { erasingProfiles.remove(profile.id) }
         mcpStandby.discard(profileID: profile.id)
         await mcpStandby.waitForClose()
-        await releaseContexts(profileID: profile.id)
+        try await releaseContexts(profileID: profile.id)
         // Nothing waits to be written about this profile once its files go.
         Self.originStore.forget(profile.id)
         // Chromium writes some of a profile's files (TransportSecurity, Network Persistent State) back while it lets the
@@ -263,16 +266,39 @@ extension ChromiumRuntime {
         // left once CEF has stopped: at quit, or at the next launch after a crash.
         try FileManager.default.createDirectory(at: erasedDirectory, withIntermediateDirectories: true)
         try Data().write(to: erasedDirectory.appendingPathComponent(profile.id.uuidString))
-        for directory in [cacheDirectory(profileID: profile.id), catalogDirectory(profileID: profile.id)] {
-            try? FileManager.default.removeItem(at: directory)
+        try await removeErasedCacheDirectory(profileID: profile.id)
+        do {
+            try FileManager.default.removeItem(at: catalogDirectory(profileID: profile.id))
+        } catch CocoaError.fileNoSuchFile {
+            // This profile may never have had a catalog, or a previous attempt already removed it.
         }
         if !hasStartedChromium {
             removeErasedProfiles()
         }
     }
 
+    private func removeErasedCacheDirectory(profileID: UUID) async throws {
+        let directory = cacheDirectory(profileID: profileID)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while true {
+            do {
+                try FileManager.default.removeItem(at: directory)
+                return
+            } catch CocoaError.fileNoSuchFile {
+                return
+            } catch where ContinuousClock.now < deadline {
+                // Chromium can finish background file writes after the request context was released. Retry a partial removal.
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
     private var erasedDirectory: URL {
         rootDirectory.appendingPathComponent("Profiles", isDirectory: true).appendingPathComponent("Erased", isDirectory: true)
+    }
+
+    func forgetErasureMarker(profileID: UUID) {
+        try? FileManager.default.removeItem(at: erasedDirectory.appendingPathComponent(profileID.uuidString))
     }
 
     /// Removes what is left of the profiles `erase` marked; only while CEF is not running, so Chromium writes nothing back.
@@ -300,14 +326,14 @@ extension ChromiumRuntime {
         guard hasStoredData(for: context) || isAllTime && hasDiskProfile else { return }
         guard kinds.contains(.cache) || kinds.contains(.cookies) else { return }
 
-        if kinds.contains(.cookies) {
+        let clearsCookies = kinds.contains(.cookies)
+        let clearsCache = kinds.contains(.cache)
+        let outOfProcess = ChromiumOOP.resolveMode() == .outOfProcess
+        if clearsCookies && !outOfProcess {
             try await clearCookies(context: context)
         }
         let originalCatalog = originCatalog(for: context)
         let origins = originalCatalog.origins.keys.sorted()
-        if kinds.contains(.cache) {
-            _ = try await command(context: context, method: "Network.clearBrowserCache")
-        }
         let storageTypes: String = {
             switch (kinds.contains(.cookies), kinds.contains(.cache)) {
             case (true, true):
@@ -318,19 +344,27 @@ extension ChromiumRuntime {
                 return "cache_storage,shader_cache"
             }
         }()
-        for origin in origins {
-            _ = try await command(
-                context: context,
-                method: "Storage.clearDataForOrigin",
-                params: ["origin": origin, "storageTypes": storageTypes]
-            )
-        }
-        for key in frameStorageKeys(in: originalCatalog, where: { _, _ in true }) {
-            _ = try await command(
-                context: context,
-                method: "Storage.clearDataForStorageKey",
-                params: ["storageKey": key, "storageTypes": storageTypes]
-            )
+        let storageKeys = frameStorageKeys(in: originalCatalog, where: { _, _ in true })
+        if clearsCache || (clearsCookies && outOfProcess) || !origins.isEmpty || !storageKeys.isEmpty {
+            try await withHiddenPage(context: context) { page in
+                if clearsCookies && outOfProcess {
+                    _ = try await page.command("Network.clearBrowserCookies")
+                    let message = CefRemoteMessage(CefRemote.Op.flushContextCookies)
+                    message.set(CefRemote.Key.context, context.contextID.uuidString)
+                    guard case let .value(reply) = await page.remoteConnection.request(message), reply.bool(CefRemote.Key.success) else {
+                        throw ChromiumError.unavailable(String(localized: "Chromium cookies could not be saved."))
+                    }
+                }
+                if clearsCache {
+                    _ = try await page.command("Network.clearBrowserCache")
+                }
+                for origin in origins {
+                    _ = try await page.command("Storage.clearDataForOrigin", params: ["origin": origin, "storageTypes": storageTypes])
+                }
+                for key in storageKeys {
+                    _ = try await page.command("Storage.clearDataForStorageKey", params: ["storageKey": key, "storageTypes": storageTypes])
+                }
+            }
         }
         if kinds.contains(.cookies), kinds.contains(.cache) {
             var catalog = originCatalog(for: context)

@@ -289,7 +289,7 @@ final class BrowserMCPServer {
         id: UUID = UUID()
     ) -> MCPBrowserSession? {
         guard let browser = requested ?? target(), !browser.opensPrivately, !browser.context.profile.isPrivate,
-              available(browser) else { return nil }
+              !CredentialManager.retiredProfiles.contains(browser.context.profile.id), available(browser) else { return nil }
         let context = browser.context
         let adapter = context.extensions.adapter(for: browser)
         let nativeWindow = adapter?.nativeWindow
@@ -378,6 +378,7 @@ final class BrowserMCPServer {
     ) -> MCPBrowserSession? {
         let browser = coordinator.browser
         guard !coordinator.isClosed, !browser.opensPrivately, !browser.context.profile.isPrivate,
+              !CredentialManager.retiredProfiles.contains(browser.context.profile.id),
               coordinator.isAgentMicro, scope.isActive()
         else {
             return nil
@@ -519,7 +520,8 @@ final class BrowserMCPServer {
     }
 
     private func call(_ params: CallTool.Parameters, connectionID: UUID) async throws -> CallTool.Result {
-        guard isEnabled, let session = connections[connectionID]?.session else { throw MCPError.connectionClosed }
+        guard isEnabled, let session = connections[connectionID]?.session,
+              !CredentialManager.retiredProfiles.contains(session.browser.context.profile.id) else { throw MCPError.connectionClosed }
         if let client = session.pairedClient {
             trustStore.touch(client.id)
         }
@@ -537,7 +539,8 @@ final class BrowserMCPServer {
         }
         defer { lanes.release(held) }
         // The connection may have ended, or been moved to another window, while the call waited.
-        guard isEnabled, connections[connectionID]?.session === session, session.isConnected, !Task.isCancelled else {
+        guard isEnabled, connections[connectionID]?.session === session, session.isConnected, !Task.isCancelled,
+              !CredentialManager.retiredProfiles.contains(session.browser.context.profile.id) else {
             throw MCPError.connectionClosed
         }
         let id = UUID()

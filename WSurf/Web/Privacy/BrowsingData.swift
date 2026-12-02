@@ -189,7 +189,7 @@ enum BrowsingData {
         tabs: [BrowserTab] = [],
         context: BrowserProfileContext
     ) async throws {
-        try ChromiumRuntime.shared.preflightClearData(
+        try await ChromiumRuntime.shared.clearData(
             context: context,
             kinds: kinds,
             since: range.since
@@ -226,7 +226,6 @@ enum BrowsingData {
         if !types.isEmpty {
             await context.dataStore.removeData(ofTypes: types, modifiedSince: range.since)
         }
-        try await ChromiumRuntime.shared.clearData(context: context, kinds: kinds, since: range.since)
     }
 
     static func siteCount(context: BrowserProfileContext) async throws -> Int {
