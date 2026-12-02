@@ -64,6 +64,11 @@ extension ServiceHost {
     /// Starts CEF from an accepted hello's parameters; a no-op when it is up (the parameters then equal the ones it started with).
     func startCEF(_ parameters: HelloParameters) throws {
         guard !CefRuntime.shared.isInitialized else { return }
+        // A new service owns this root before any CEF context can start writing there.
+        let root = URL(filePath: parameters.root, directoryHint: .isDirectory)
+        guard CefProfileErasure.replay(root: root, waitForLock: CefProfileErasure.startupLockWait) != .lockContended else {
+            throw ServiceError(text: CefRemote.erasureBusyError)
+        }
         let started = Clock.nowNanoseconds
         // The framework and the helpers are the service's own copies (`Tools/embed-chromium.sh`): Chromium's sandbox lets a
         // child read only inside the browser process's main bundle, which here is the .xpc.

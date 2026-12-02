@@ -11175,6 +11175,9 @@
     "Chromium could not open this tab." : {
       "comment" : "Error text when the Chromium engine failed to create the browser for a new tab. Chromium is the engine’s name and stays untranslated."
     },
+    "Chromium could not release this browsing profile." : {
+      "comment" : "Error shown when deleting a profile and the Chromium service has not released its access to the profile’s storage. Chromium is the engine’s name and stays untranslated."
+    },
     "Chromium did not return a page archive." : {
       "comment" : "Error text in the alert titled The page couldn’t be saved. when a Chromium tab did not give back the page archive (MHTML file) for Save Page As. Chromium is the engine’s name and stays untranslated."
     },
@@ -11183,6 +11186,9 @@
     },
     "Chromium did not return a printable page." : {
       "comment" : "Error text in the alert titled The page couldn’t be printed. when a Chromium tab did not give back a PDF to print. Chromium is the engine’s name and stays untranslated."
+    },
+    "Chromium profile erasure is busy. Try again." : {
+      "comment" : "Error shown when Chromium cannot start while another process holds the profile-erasure lock. Chromium is the engine’s name and stays untranslated."
     },
     "Chromium requires an attached browser view." : {
       "comment" : "Error text when a Chromium page is asked to start while it is not shown in a window. Chromium is the engine’s name and stays untranslated. A technical message; keep it plain."

@@ -1075,6 +1075,12 @@ needs a window), renders and answers. The user's selected tab, key window, keybo
 were; WSurf is never activated or raised for it. `newTab` opens behind the user's tab, and `openComparison` splits its pair
 without showing it. `switchTab` is needed only to show a tab to the user.
 
+When the MCP server is listening, WSurf starts Chromium at idle and prepares one hidden `about:blank` browser for the
+current regular MCP profile and vault scope. An authorized Chromium `newTab` can use it in a matching window, including
+an Agent Micro Window. The standby makes no webpage requests and appears in no tab, history, session or sync record.
+WSurf opens a fresh browser when the standby is unavailable or the profile context, vault scope, Chromium mode or
+JavaScript setting differs. Memory pressure releases the standby until memory returns to normal.
+
 - A controlled tab keeps rendering while other apps cover its window, and its page reports `document.visibilityState`
   `visible` (`document.hidden` false), so timers, animation frames and checks that wait for the page to be seen, such as bot
   checks, run as if the user were looking. WebKit does this through a per-tab setting that follows the grant: it applies as

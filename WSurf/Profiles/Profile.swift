@@ -197,10 +197,14 @@ extension Profile {
             }
         }
         if !profile.isPrivate {
+            CredentialManager.revokeRetiringProfile(profile.id)
+            let standby = ChromiumRuntime.shared.mcpStandby
+            standby.discard(profileID: profile.id)
             // Revokes issued access and drains vault work before anything is deleted; never wipes the vault itself (the
             // support directory removal below does). First in this branch so no caller of `erase` can bypass it.
             CloudSync.shared?.vaults?.forgetErasedProfile(profile.id)
             await CredentialManager.retire(profileID: profile.id)
+            await standby.waitForClose()
             CloudTabs.shared?.forget(profileID: profile.id)
             // A launch replay can reach WebKit before the first browser window initializes its main run loop.
             _ = WKWebsiteDataStore.nonPersistent()

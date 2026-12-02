@@ -74,6 +74,7 @@ final class MCPBrowserSession: Identifiable {
         didSet { markControlledTabs(previous: oldValue) }
     }
     @ObservationIgnored let browser: BrowserModel
+    @ObservationIgnored weak var chromiumStandby: MCPChromiumStandby?
     /// The keychain-backed source of standing grants, developer sites and the Developer profile.
     @ObservationIgnored let trust: MCPTrustStore
     @ObservationIgnored let available: () -> Bool

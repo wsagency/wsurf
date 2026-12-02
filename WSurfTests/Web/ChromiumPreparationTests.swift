@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
 // SPDX-License-Identifier: BUSL-1.1
 
+import CefKit
 import Darwin
 import Foundation
 import Testing
@@ -51,6 +52,47 @@ struct ChromiumPreparationTests {
         #expect(runtime.isInitialized == wasRunning)
         #expect(!runtime.hasContext(contextID: context.contextID))
         await context.endPrivateSession()
+    }
+
+    @Test(arguments: [false, true])
+    func inProcessStartupRefusesToInitializeWhileTheErasureLockIsHeld(early: Bool) throws {
+        let directory = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let runtime = ChromiumRuntime(rootDirectory: directory.appending(path: "Chromium"))
+        let markers = CefProfileErasure.markerDirectory(root: runtime.rootDirectory)
+        try FileManager.default.createDirectory(at: markers, withIntermediateDirectories: true)
+        let lock = open(markers.appending(path: ".lock").path, O_CREAT | O_RDWR, 0o600)
+        try #require(lock >= 0)
+        defer { close(lock) }
+        try #require(flock(lock, LOCK_EX | LOCK_NB) == 0)
+
+        var starts = 0
+        var recordedWaits: [Duration] = []
+        let expectedWait = early ? Duration.zero : CefProfileErasure.startupLockWait
+        let refusal = #expect(throws: ChromiumError.self) {
+            try runtime.ensureInitialized(
+                nativeIsInitialized: false,
+                early: early,
+                replayErasures: { wait in
+                    recordedWaits.append(wait)
+                    return runtime.removeErasedProfiles(waitForLock: wait)
+                }
+            ) { _ in starts += 1 }
+        }
+        #expect(recordedWaits == [expectedWait])
+        #expect(refusal?.errorDescription == String(localized: "Chromium profile erasure is busy. Try again."))
+        #expect(starts == 0)
+        try #require(flock(lock, LOCK_UN) == 0)
+        try runtime.ensureInitialized(
+            nativeIsInitialized: false,
+            early: early,
+            replayErasures: { wait in
+                recordedWaits.append(wait)
+                return runtime.removeErasedProfiles(waitForLock: wait)
+            }
+        ) { _ in starts += 1 }
+        #expect(recordedWaits == [expectedWait, expectedWait])
+        #expect(starts == 1)
     }
 
     @Test func aFrameworkIsReadWhereAPageLoadedInChromium() throws {

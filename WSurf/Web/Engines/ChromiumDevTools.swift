@@ -33,7 +33,7 @@ final class ChromiumDevTools {
     var diagnosticsSink: ((String, [String: Any]) -> Void)?
     private var diagnosticsOwner: ObjectIdentifier?
     /// Sees every command as it is sent, for tests.
-    var commandObserver: ((String, [String: Any]) -> Void)?
+    var commandObserver: ((String, [String: Any]) throws -> Void)?
 
     var loadStatistics = LoadStatistics()
     private(set) var prepared = false
@@ -319,7 +319,7 @@ final class ChromiumDevTools {
                     }
                     try dispatchCheck?()
                     guard !closed, self.host == host, self.remote === remote else { throw ChromiumError.closed }
-                    commandObserver?(method, params)
+                    try commandObserver?(method, params)
                     pending[id] = PendingCommand(continuation: continuation, result: result)
                     pendingSessions[id] = session
                     timeouts[id] = Task { [weak self] in
