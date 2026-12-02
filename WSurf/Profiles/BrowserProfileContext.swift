@@ -133,11 +133,10 @@ final class BrowserProfileContext {
     }
 
     /// Withdraw requests made with the previous Space choice before another view can use their answer.
-    func spaceVaultChanged(_ spaceID: UUID) {
+    func spaceVaultChanged() {
+        // Even editing a background Space can change the scope shared by unplaced tabs.
         for browser in browsers.allObjects where browser.context === self {
-            for tab in browser.tabs where (tab.spaceID ?? browser.currentSpaceID) == spaceID {
-                tab.invalidateSpaceVault()
-            }
+            browser.refreshVaultScopes()
         }
     }
 

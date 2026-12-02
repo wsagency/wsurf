@@ -391,6 +391,7 @@ extension BrowserTab {
             guard let self, liveView === view, !isClosed else { return .unavailable }
             return vaultBrowser?.vaultScope(for: self) ?? .profile(context.profile)
         }
+        lastVaultScope = view.vaultScope
         view.dialogs = dialogs
         dialogs.leaseHolder = { [weak self] in self?.dialogLeaseHolder }
         engine = view.engine

@@ -59,12 +59,12 @@ extension BrowserModel {
 
     /// The pin line: a root row is above it when it is kept, and everything inside a kept root folder is above it at any
     /// depth. Everything above the line is pinned.
-    func isPinned(_ item: SidebarItem) -> Bool {
-        isKept(rootItem(containing: item))
+    func isPinned(_ item: SidebarItem, in tree: SidebarTree? = nil) -> Bool {
+        isKept(rootItem(containing: item, in: tree))
     }
 
-    func rootItem(containing item: SidebarItem) -> SidebarItem {
-        let tree = reconciledTree()
+    func rootItem(containing item: SidebarItem, in tree: SidebarTree? = nil) -> SidebarItem {
+        let tree = tree ?? reconciledTree()
         var top = item
         while let parent = tree.parent(of: top) {
             top = .folder(parent)
@@ -96,6 +96,7 @@ extension BrowserModel {
                 }
             }
         }
+        refreshVaultScopes()
         if changed {
             scheduleSave()
         }
@@ -122,6 +123,7 @@ extension BrowserModel {
         let rest = reconciledTree().root.filter { $0 != item }
         let boundary = pinnedBoundary(in: rest, ignoring: [])
         move([item], into: nil, before: rest.indices.contains(boundary) ? rest[boundary] : nil)
+        tab.refreshVaultScope()
     }
 
     func pinAtTop(_ items: [SidebarItem]) {
@@ -856,6 +858,7 @@ extension BrowserModel {
             }
         }
         sidebarTree = currentSpaceID == nil ? tree : tree.keepingRoot(where: isShown)
+        refreshVaultScopes()
         splits = splits.reconciled(against: Set(tabsByID.keys))
         reconcileAnchors()
     }

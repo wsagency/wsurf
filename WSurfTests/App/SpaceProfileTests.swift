@@ -56,6 +56,69 @@ struct SpaceProfileTests {
 
     // MARK: - Separate sign-ins
 
+    @Test func anUnplacedTabUsesOnlyACompleteProfilesCommonVaultScope() throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let profile = fixture.work
+        let browser = BrowserModel(context: .shared(for: profile), database: .temporary())
+        defer { browser.closeAllTabs(saving: false) }
+        browser.vaultProfileCatalog = fixture.catalog
+        let file = fixture.file.deletingLastPathComponent().appending(path: "vault-spaces.json")
+        let store = SpaceStore(profile: profile, file: file)
+        let home = try #require(store.spaces.first)
+        browser.adoptSpaces(from: store)
+        let tab = browser.newTab()
+        browser.unplacedSpaceRows.insert(.tab(tab.id))
+        tab.spaceID = nil
+
+        #expect(browser.vaultScope(for: tab) == .profile(profile))
+        let second = store.add(name: "Same sign-ins")
+        browser.adoptSpaces(from: store)
+        #expect(browser.vaultScope(for: tab) == .profile(profile))
+        browser.adoptSpaces([home.id])
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+        browser.adoptSpaces(from: store)
+
+        let page = tab.page
+        let beforeEdit = page.credentialGeneration
+        let reference = SpaceVaultReference(profileID: profile.id, vaultID: UUID())
+        let choice = SpaceEditor.Choice(name: "Chosen vault", symbol: "key", vault: reference)
+        let edited = try store.saveEditorChoice(choice, editing: second)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+        #expect(page.credentialGeneration > beforeEdit)
+        _ = try store.saveEditorChoice(choice, editing: home)
+        #expect(browser.vaultScope(for: tab) == .selected(owner: profile, vaultID: reference.vaultID))
+
+        let missing = SpaceVaultReference(profileID: UUID(), vaultID: reference.vaultID)
+        let inaccessible = SpaceEditor.Choice(name: "Unavailable vault", symbol: "key", vault: missing)
+        _ = try store.saveEditorChoice(inaccessible, editing: edited)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+    }
+
+    @Test func anUnplacedTabFailsClosedWhileSpaceMembershipIsUnloaded() throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let profile = fixture.work
+        let browser = BrowserModel(context: .shared(for: profile), database: .temporary())
+        defer { browser.closeAllTabs(saving: false) }
+        let tab = browser.newTab()
+        browser.unplacedSpaceRows.insert(.tab(tab.id))
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+
+        let file = fixture.file.deletingLastPathComponent().appending(path: "unreadable-spaces.json")
+        try Data("invalid".utf8).write(to: file)
+        let store = SpaceStore(profile: profile, file: file)
+        browser.adoptSpaces(from: store)
+        #expect(browser.pendingSpaceStore != nil)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+
+        let recovered = Space(id: UUID(), name: "Recovered", symbol: "key", color: .blue)
+        try JSONEncoder().encode([recovered]).write(to: file)
+        browser.adoptSpaces(from: store)
+        #expect(browser.pendingSpaceStore == nil)
+        #expect(browser.vaultScope(for: tab) == .profile(profile))
+    }
+
     @Test func openingVaultSettingsUsesTheCallingSpaceEvenWhenAnotherSpaceAlreadyHasSettings() async throws {
         try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { owner, _, vaults in
             let fixture = Fixture()

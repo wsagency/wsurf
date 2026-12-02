@@ -229,13 +229,14 @@ final class BrowserTab: Identifiable {
     /// shows, and for a tab that has not joined a space yet.
     var spaceID: UUID? {
         didSet {
-            if oldValue != spaceID, let browser = vaultBrowser,
-               browser.vaultScope(in: oldValue ?? browser.currentSpaceID) != browser.vaultScope(for: self) {
-                invalidateSpaceVault()
+            if oldValue != spaceID {
+                refreshVaultScope()
             }
         }
     }
     @ObservationIgnored weak var vaultBrowser: BrowserModel?
+    // The last scope of the live page is used to retire credentials when its routing changes.
+    @ObservationIgnored var lastVaultScope: BrowserVaultScope?
     /// Set on the row a window keeps for one of its pages while that page is in a micro window: the id of the page's tab
     /// there. Such a row refers to that tab and is not a tab itself: it never loads, is never in front, and opening it
     /// brings the page back (`AppCoordinator.openMicroPlaceholder`). Nil on every real tab.

@@ -69,12 +69,17 @@ nonisolated enum BrowserVaultScope: Hashable, Sendable {
 extension BrowserModel {
     /// An ordinary tab follows its own Space, even in the background. Profile pins follow the Space showing them in this window.
     func vaultScope(for tab: BrowserTab? = nil) -> BrowserVaultScope {
-        let profile = context.profile
-        guard !profile.isPrivate, pendingSpaceStore == nil else { return .unavailable }
-        if let tab, tab.context !== context || unplacedSpaceRows.contains(.tab(tab.id)) {
-            return .unavailable
+        guard !context.profile.isPrivate, pendingSpaceStore == nil else { return .unavailable }
+        if let tab {
+            guard tab.context === context else { return .unavailable }
+            if let spaceID = tab.spaceID {
+                return vaultScope(in: spaceID)
+            }
+            if isUnplaced(.tab(tab.id), in: sidebarTree) {
+                return commonSpaceVaultScope()
+            }
         }
-        return vaultScope(in: tab?.spaceID ?? currentSpaceID)
+        return vaultScope(in: currentSpaceID)
     }
 
     func vaultScope(in spaceID: UUID?) -> BrowserVaultScope {
@@ -82,22 +87,51 @@ extension BrowserModel {
         guard !profile.isPrivate, pendingSpaceStore == nil else { return .unavailable }
         guard let id = spaceID else { return .profile(profile) }
         guard let space = (adoptedSpaceStore ?? context.spaces)?.space(id: id) else { return .unavailable }
-        guard let reference = space.vault else { return .profile(profile) }
+        return vaultScope(forSpace: space)
+    }
+
+    private func commonSpaceVaultScope() -> BrowserVaultScope {
+        guard !knownSpaceIDs.isEmpty, let store = adoptedSpaceStore ?? context.spaces,
+              store.profileID == context.profile.id, store.hasLoadedMembership,
+              store.spaces.count == knownSpaceIDs.count, let first = store.spaces.first
+        else { return .unavailable }
+        let scope = vaultScope(forSpace: first)
+        guard scope != .unavailable, store.spaces.allSatisfy({ knownSpaceIDs.contains($0.id) && vaultScope(forSpace: $0) == scope })
+        else { return .unavailable }
+        return scope
+    }
+
+    private func vaultScope(forSpace space: Space) -> BrowserVaultScope {
+        guard let reference = space.vault else { return .profile(context.profile) }
         let profiles = vaultProfileCatalog ?? .shared
         guard let owner = profiles.verifiedProfiles?.first(where: { $0.id == reference.profileID && !$0.isPrivate }) else { return .unavailable }
         return .selected(owner: owner, vaultID: reference.vaultID)
+    }
+
+    func refreshVaultScopes() {
+        for tab in tabs where tab.vaultBrowser === self {
+            tab.refreshVaultScope()
+        }
     }
 }
 
 extension BrowserTab {
     func bindVaultScope(to browser: BrowserModel) {
-        if let previous = vaultBrowser, previous !== browser, previous.vaultScope(for: self) != browser.vaultScope(for: self) {
-            invalidateSpaceVault()
-        }
         vaultBrowser = browser
+        refreshVaultScope()
     }
 
-    func invalidateSpaceVault() {
+    func refreshVaultScope() {
+        guard let page = liveView else { return }
+        let scope = page.vaultScope
+        let previous = lastVaultScope
+        lastVaultScope = scope
+        if let previous, previous != scope {
+            invalidateSpaceVault()
+        }
+    }
+
+    private func invalidateSpaceVault() {
         guard let page = liveView else { return }
         autofillSave.resetDismissalsForNavigation()
         autofillSave.invalidateVaultContext(in: page)
