@@ -25,6 +25,8 @@ final class ProfileStore {
     }
 
     @ObservationIgnored private let catalog: ProfileStore?
+    @ObservationIgnored private let readForVaultRecovery: @Sendable (URL) throws -> Data
+    @ObservationIgnored private var recoveringForVaults = false
     @ObservationIgnored private var pendingErasures: [Profile] = []
     @ObservationIgnored private var erasing: Set<UUID> = []
     @ObservationIgnored var chromiumStandbyOverride: MCPChromiumStandby?
@@ -38,7 +40,7 @@ final class ProfileStore {
     }
     @ObservationIgnored var onVaultRemoval: (() -> Void)?
     private enum ListStatus { case loaded, missing, unreadable }
-    @ObservationIgnored private var listStatus = ListStatus.loaded
+    private var listStatus = ListStatus.loaded
     private var storedProfiles: [Profile]
     private(set) var profiles: [Profile] {
         get { catalog?.profiles ?? storedProfiles }
@@ -115,13 +117,17 @@ final class ProfileStore {
         profiles.count > 1
     }
 
-    convenience init(file: URL? = nil) {
-        self.init(file: file ?? Self.defaultFile, catalog: nil)
+    convenience init(file: URL? = nil, readForVaultRecovery: @escaping @Sendable (URL) throws -> Data = { try Data(contentsOf: $0) }) {
+        self.init(file: file ?? Self.defaultFile, catalog: nil, readForVaultRecovery: readForVaultRecovery)
     }
 
-    private init(file: URL, catalog: ProfileStore?) {
+    private init(
+        file: URL, catalog: ProfileStore?,
+        readForVaultRecovery: @escaping @Sendable (URL) throws -> Data = { try Data(contentsOf: $0) }
+    ) {
         self.file = file
         self.catalog = catalog
+        self.readForVaultRecovery = readForVaultRecovery
         let stored: Stored?
         do {
             stored = try Self.read(self.file)
@@ -154,7 +160,7 @@ final class ProfileStore {
             return catalog.verifiedProfiles
         }
         if listStatus != .loaded {
-            var saved: Stored
+            let saved: Stored
             do {
                 saved = try Self.read(file)
             } catch CocoaError.fileReadNoSuchFile {
@@ -163,29 +169,69 @@ final class ProfileStore {
                 listStatus = .unreadable
                 return nil
             }
-            let restored = Self.includingPersonal(saved.profiles)
-            let ids = Set(restored.map(\.id))
-            let retiring = Set((saved.pendingErasures ?? []).map(\.id)).union((saved.vaultRemovals ?? []).map(\.profileID))
-            let added = storedProfiles.filter { !ids.contains($0.id) && !retiring.contains($0.id) }
-            saved.profiles = restored + added
-            saved.lastUsed = (saved.lastUsed ?? [:]).merging(storedLastUsed) { _, live in live }
-            saved.launchProfileID = storedLaunchProfileID ?? saved.launchProfileID.flatMap { ids.contains($0) ? $0 : nil }
-            // Commit profiles explicitly added during the outage before sync can use their identities.
-            if !added.isEmpty {
-                guard canWriteCatalog else { return nil }
-                do {
-                    try JSONFileStore.writeAtomically(saved, to: file, sortedKeys: true)
-                } catch {
-                    return nil
-                }
-            }
-            storedProfiles = saved.profiles
-            storedLastUsed = saved.lastUsed ?? [:]
-            storedLaunchProfileID = saved.launchProfileID
-            listStatus = .loaded
-            restoreErasures(saved)
+            guard acceptRecoveredList(saved) else { return nil }
         }
         return storedProfiles
+    }
+
+    /// Sidebar and page queries share one off-main-actor recovery attempt per unreadable catalog.
+    var profilesForVaultRouting: [Profile]? {
+        if let catalog {
+            return catalog.profilesForVaultRouting
+        }
+        if listStatus == .loaded {
+            return storedProfiles
+        }
+        guard !recoveringForVaults else { return nil }
+        recoveringForVaults = true
+        let file = file, read = readForVaultRecovery
+        Task { [weak self] in
+            defer { self?.recoveringForVaults = false }
+            while self?.requiresVaultCatalogRecovery == true {
+                let saved = await Task.detached {
+                    try? JSONDecoder().decode(Stored.self, from: read(file))
+                }.value
+                guard self?.requiresVaultCatalogRecovery == true else { return }
+                if let saved, self?.acceptRecoveredList(saved) == true {
+                    return
+                }
+                do {
+                    try await Task.sleep(for: .seconds(2))
+                } catch { return }
+            }
+        }
+        return nil
+    }
+
+    private var requiresVaultCatalogRecovery: Bool {
+        listStatus != .loaded
+    }
+
+    private func acceptRecoveredList(_ stored: Stored) -> Bool {
+        var saved = stored
+        let restored = Self.includingPersonal(saved.profiles)
+        let ids = Set(restored.map(\.id))
+        let retiring = Set((saved.pendingErasures ?? []).map(\.id)).union((saved.vaultRemovals ?? []).map(\.profileID))
+        let added = storedProfiles.filter { !ids.contains($0.id) && !retiring.contains($0.id) }
+        saved.profiles = restored + added
+        saved.lastUsed = (saved.lastUsed ?? [:]).merging(storedLastUsed) { _, live in live }
+        saved.launchProfileID = storedLaunchProfileID ?? saved.launchProfileID.flatMap { ids.contains($0) ? $0 : nil }
+        // Commit profiles explicitly added during the outage before sync can use their identities.
+        if !added.isEmpty {
+            guard canWriteCatalog else { return false }
+            do {
+                try JSONFileStore.writeAtomically(saved, to: file, sortedKeys: true)
+            } catch {
+                return false
+            }
+        }
+        storedProfiles = saved.profiles
+        storedLastUsed = saved.lastUsed ?? [:]
+        storedLaunchProfileID = saved.launchProfileID
+        listStatus = .loaded
+        restoreErasures(saved)
+        BrowserProfileContext.vaultMembershipChanged()
+        return true
     }
 
     private static func read(_ file: URL) throws -> Stored {

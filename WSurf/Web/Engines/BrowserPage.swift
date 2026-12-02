@@ -18,6 +18,15 @@ final class BrowserPage: NSView {
         return vaultScopeProvider?() ?? .profile(context.profile)
     }
 
+    nonisolated struct VaultContext: Equatable, Sendable {
+        let scope: BrowserVaultScope
+        let generation: UInt64
+    }
+
+    var vaultContext: VaultContext {
+        VaultContext(scope: vaultScope, generation: credentialGeneration)
+    }
+
     var profileID: UUID {
         context.profile.id
     }

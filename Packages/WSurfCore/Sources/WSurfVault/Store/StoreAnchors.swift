@@ -66,7 +66,7 @@ nonisolated enum StoreAnchors {
     }
 
     /// A3 is present when its object exists, whatever its type; only a string parsing as a UUID can ever agree.
-    private nonisolated enum Witness {
+    nonisolated enum Witness: Equatable, Sendable {
         case absent, present(UUID?)
 
         func disagrees(with storeID: UUID) -> Bool {
@@ -184,7 +184,7 @@ nonisolated enum StoreAnchors {
     }
 
     /// The `cutover-v1*` names, `[]` for a directory that verifiably does not exist, `nil` when listing failed.
-    private static func cutoverNames(in directory: URL) -> [String]? {
+    static func cutoverNames(in directory: URL) -> [String]? {
         do {
             return try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasPrefix(Names.cutover) }.sorted()
         } catch {
@@ -228,7 +228,7 @@ nonisolated enum StoreAnchors {
         }
     }
 
-    private static func readWitness(_ defaults: UserDefaults) -> Witness {
+    static func readWitness(_ defaults: UserDefaults) -> Witness {
         guard let object = defaults.object(forKey: witnessKey) else { return .absent }
         return .present((object as? String).flatMap { UUID(uuidString: $0) })
     }

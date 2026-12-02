@@ -25,7 +25,9 @@ extension SharedSpacesTests {
         .profileWhileOwnerHasAnotherProfile, .profileBeforeAccountVerification, .spaceWhileLaunching, .gatherAfterRestart,
     ])
     func openSpaceRestoresTheSharedTabWhenItsWindowClosedOrChangedProfile(path: OpenPath) async throws {
-        let catalog = ProfileStore.shared, previous = catalog.current
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let catalog = ProfileStore(file: directory.appending(path: "profiles.json"))
         let local = catalog.add(name: "Work")
         let home = Space(id: UUID(), name: "Studio home", symbol: "briefcase", color: .blue)
         let adopted = try catalog.addProfile(forFirstSpace: home)
@@ -35,18 +37,17 @@ extension SharedSpacesTests {
         }
         let result: Result<Void, Error>
         do {
-            try await reopenStudioTab(on: local, in: adopted, path: path)
+            try await reopenStudioTab(on: local, in: adopted, catalog: catalog, path: path)
             result = .success(())
         } catch {
             result = .failure(error)
         }
         await catalog.remove(adopted)
         await catalog.remove(local)
-        catalog.markCurrent(previous)
         try result.get()
     }
 
-    private func reopenStudioTab(on local: Profile, in adopted: Profile, path: OpenPath) async throws {
+    private func reopenStudioTab(on local: Profile, in adopted: Profile, catalog: ProfileStore, path: OpenPath) async throws {
         let cloud = FakeSyncCloud()
         let studio = Mac(cloud, name: "Studio")
         defer { studio.finish() }
@@ -56,7 +57,7 @@ extension SharedSpacesTests {
         try await studio.host.share(published, in: studio.profile)
         try await studio.sync()
 
-        var air = BrowserApplication(ownsSession: true)
+        var air = BrowserApplication(ownsSession: true, profileCatalog: catalog)
         var engine: FakeSyncEngine?
         let installIDs = MemoryInstallIDStorage()
         func makeService() throws -> CloudSync {
@@ -266,7 +267,7 @@ extension SharedSpacesTests {
         app.prepareToTerminate()
         await app.closeTabsForTermination()
         app.windows.forEach { $0.nativeWindow?.close() }
-        let restarted = BrowserApplication(ownsSession: app.ownsSession)
+        let restarted = BrowserApplication(ownsSession: app.ownsSession, profileCatalog: app.profileCatalog)
         if reconnecting {
             service.cancelTermination()
         }

@@ -77,6 +77,10 @@ final class SpaceStore {
     @ObservationIgnored private var needsInitialWrite = false
     @ObservationIgnored weak var sharedSpacesHost: CloudSharedSpaces?
 
+    var hasLoadedMembership: Bool {
+        unreadableFallback == nil
+    }
+
     /// `file` nil keeps the spaces in memory only (tests, or a second copy of the app that owns no session).
     init(profile: Profile, file: URL?, database: @autoclosure () -> AppDatabase? = nil) {
         profileID = profile.id
@@ -202,7 +206,7 @@ final class SpaceStore {
         try persist(next, to: file)
         if let original {
             if original.vault != saved.vault {
-                BrowserProfileContext.existing(for: profileID)?.spaceVaultChanged(saved.id)
+                BrowserProfileContext.existing(for: profileID)?.spaceVaultChanged()
             }
             if original.name != saved.name || original.symbol != saved.symbol {
                 (sharedSpacesHost ?? CloudSync.shared?.sharedSpaces)?.spaceChanged(saved, in: profileID)

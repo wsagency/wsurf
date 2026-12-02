@@ -38,6 +38,10 @@ final class BrowserApplication {
     private var usedProfiles: [UUID: BrowserProfileContext] = [:]
     private var focusOrder: [UUID] = []
     private let defaults: UserDefaults
+    private let configuredProfileCatalog: ProfileStore?
+    var profileCatalog: ProfileStore {
+        configuredProfileCatalog ?? .shared
+    }
     /// Whether this copy of the app owns the saved session: a second copy's windows say so in a notice. Only a test says otherwise.
     /// Only that notice reads it; what is saved still follows `AppDatabase.ownsSession`, so `true` in a test gives a first copy's
     /// windows, not a saved session.
@@ -47,8 +51,12 @@ final class BrowserApplication {
     static let closedAsLastKey = "browser.windowClosedAsLast"
     var mainMenu: MainMenu?
 
-    init(defaults: UserDefaults? = nil, notifications: NotificationCenter = .default, ownsSession: Bool = AppDatabase.ownsSession) {
+    init(
+        defaults: UserDefaults? = nil, notifications: NotificationCenter = .default,
+        ownsSession: Bool = AppDatabase.ownsSession, profileCatalog: ProfileStore? = nil
+    ) {
         self.ownsSession = ownsSession
+        configuredProfileCatalog = profileCatalog
         // Tests keep what they write to themselves instead of leaving it in the preferences of their bundle identifier.
         self.defaults = defaults ?? (AppDatabase.isRunningTests ? InMemoryUserDefaults(inheriting: .standard) : BrowserMCPServer.appDefaults)
         installSharedRouting()
@@ -583,7 +591,7 @@ final class BrowserApplication {
         joining shared: BrowserProfileContext? = nil
     ) -> AppCoordinator {
         let coordinator = makeCoordinator(
-            profile: profile, settingsOwner: settingsOwner, windowID: windowID, kind: kind, joining: shared
+            profile: profile, settingsOwner: settingsOwner, windowID: windowID, kind: kind, joining: shared, profileCatalog: profileCatalog
         )
         coordinator.prepareBrowser(restoring: restoring, show: show, urls: urls)
         finishNewWindow(coordinator, show: show)
@@ -594,14 +602,17 @@ final class BrowserApplication {
     func newWindow(
         opening url: URL,
         openerSignIn: BrowserTab.OpenerSignIn?,
+        linkPlacement: BrowserModel.LinkPlacement? = nil,
         profile: Profile,
         settingsOwner: Profile,
+        profileCatalog: ProfileStore? = nil,
         show: Bool = true
     ) -> AppCoordinator {
         let coordinator = makeCoordinator(
-            profile: profile, settingsOwner: settingsOwner, windowID: UUID(), kind: .standard, joining: nil
+            profile: profile, settingsOwner: settingsOwner, windowID: UUID(), kind: .standard,
+            joining: nil, profileCatalog: profileCatalog ?? self.profileCatalog
         )
-        coordinator.prepareBrowser(restoring: false, show: show, urls: [url], openerSignIn: openerSignIn)
+        coordinator.prepareBrowser(restoring: false, show: show, urls: [url], openerSignIn: openerSignIn, linkPlacement: linkPlacement)
         finishNewWindow(coordinator, show: show)
         return coordinator
     }
@@ -611,19 +622,20 @@ final class BrowserApplication {
         settingsOwner: Profile?,
         windowID: UUID,
         kind: WindowKind,
-        joining shared: BrowserProfileContext?
+        joining shared: BrowserProfileContext?,
+        profileCatalog: ProfileStore
     ) -> AppCoordinator {
-        let profile = shared?.profile ?? profile ?? activeCoordinator?.profiles.current ?? ProfileStore.shared.current
+        let profile = shared?.profile ?? profile ?? activeCoordinator?.profiles.current ?? profileCatalog.current
         let owner = settingsOwner ?? activeCoordinator.map {
             $0.profiles.isPrivate ? $0.profiles.profileToReturnTo : $0.profiles.current
-        } ?? ProfileStore.shared.current
+        } ?? profileCatalog.current
         // A window can join a private context that is already open, which a new private window never does: its page is
         // the same session, and a context of its own would be another cookie store.
         let context = shared ?? BrowserProfileContext.shared(for: profile, settingsOwner: owner)
         let browser = BrowserModel(context: context, windowID: windowID)
         // Before the coordinator exists: what it builds, and what restores from the saved row, depends on it.
         browser.windowKind = kind
-        let selection = ProfileStore.selection(profile: profile)
+        let selection = ProfileStore.selection(profile: profile, catalog: profileCatalog)
         if profile.isPrivate {
             selection.markCurrent(owner)
             selection.markCurrent(profile)

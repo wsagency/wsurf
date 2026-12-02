@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import CryptoKit
+import Darwin
 import Foundation
 import GRDB
 
@@ -141,6 +142,74 @@ public actor ProfileVaultStore {
     /// `StoreAnchors.evaluate`; never writes.
     public func openState() -> StoreOpenState {
         StoreAnchors.evaluate(directory: directory, profileID: profileID, defaults: defaults)
+    }
+
+    public struct MembershipStamp: Equatable, Sendable {
+        fileprivate struct Metadata: Equatable, Sendable {
+            let inode: UInt64
+            let size: Int64
+            let mode: UInt16
+            let modifiedSeconds: Int
+            let modifiedNanoseconds: Int
+            // ACL changes update ctime even when mtime and the mode bits stay the same.
+            let changedSeconds: Int
+            let changedNanoseconds: Int
+
+            init(_ info: stat) {
+                inode = info.st_ino
+                size = info.st_size
+                mode = info.st_mode
+                modifiedSeconds = info.st_mtimespec.tv_sec
+                modifiedNanoseconds = info.st_mtimespec.tv_nsec
+                changedSeconds = info.st_ctimespec.tv_sec
+                changedNanoseconds = info.st_ctimespec.tv_nsec
+            }
+        }
+
+        fileprivate enum Stat: Equatable, Sendable {
+            case metadata(Metadata)
+            case error(Int32)
+        }
+
+        fileprivate enum Entry: Equatable, Sendable {
+            case absent
+            case file(Metadata)
+            case symlink(Metadata, target: Stat)
+            case error(Int32)
+        }
+
+        fileprivate let files: [Entry]
+        fileprivate let cutovers: [String]?
+        fileprivate let witness: StoreAnchors.Witness
+    }
+
+    /// Detects anchor transitions and committed writes without opening SQLite.
+    public func membershipStamp() -> MembershipStamp {
+        let names = StoreAnchors.Names.self
+        let files = [names.store, names.vault, names.migrating, names.swap, names.preV2]
+            + [names.store + "-wal"] + PendingStore.sidecars.map { names.migrating + $0 }
+        func readStat(_ path: UnsafePointer<CChar>, flags: Int32) -> MembershipStamp.Stat {
+            var info = stat()
+            return fstatat(AT_FDCWD, path, &info, flags) == 0 ? .metadata(MembershipStamp.Metadata(info)) : .error(errno)
+        }
+        func stamp(for url: URL) -> MembershipStamp.Entry {
+            url.withUnsafeFileSystemRepresentation { path in
+                guard let path else { return .error(EINVAL) }
+                switch readStat(path, flags: AT_SYMLINK_NOFOLLOW) {
+                case .error(ENOENT):
+                    return .absent
+                case .error(let code):
+                    return .error(code)
+                case .metadata(let entry):
+                    guard (entry.mode & S_IFMT) == S_IFLNK else { return .file(entry) }
+                    return .symlink(entry, target: readStat(path, flags: 0))
+                }
+            }
+        }
+        return MembershipStamp(
+            files: files.map { stamp(for: directory.appending(path: $0)) },
+            cutovers: StoreAnchors.cutoverNames(in: directory), witness: StoreAnchors.readWitness(defaults)
+        )
     }
 
     /// A new pool for one operation, which the caller closes before releasing the operation lock: WAL (GRDB's default for a pool),

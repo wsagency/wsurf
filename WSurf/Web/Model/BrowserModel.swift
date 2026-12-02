@@ -144,7 +144,9 @@ final class BrowserModel {
     var onPictureInPictureChanged: ((BrowserTab, Bool) -> Void)?
     var onLinkHovered: ((BrowserTab, URL?, NSEvent.ModifierFlags, CGPoint) -> Void)?
     var onOpenInPeek: ((BrowserTab?, URL, CGPoint) -> Void)?
+    @ObservationIgnored let peekTabs = NSMapTable<NSUUID, BrowserTab>.strongToWeakObjects()
     var onOpenInNewWindow: ((BrowserTab, URL, Bool) -> Void)?
+    var onSpaceChanged: (() -> Void)?
     var onSummarizeLink: ((BrowserTab?, URL, CGPoint) -> Void)?
     var onPictureReturnExpected: ((BrowserTab) -> Void)?
 
@@ -158,11 +160,8 @@ final class BrowserModel {
     var currentSpaceID: UUID? {
         didSet {
             if oldValue != currentSpaceID {
-                if vaultScope(in: oldValue) != vaultScope(in: currentSpaceID) {
-                    for tab in tabs where tab.spaceID == nil {
-                        tab.invalidateSpaceVault()
-                    }
-                }
+                onSpaceChanged?()
+                refreshVaultScopes()
                 refreshSidebarActive()
             }
         }
@@ -362,10 +361,14 @@ final class BrowserModel {
         activate: Bool = true,
         after opener: BrowserTab? = nil,
         openerSignIn: BrowserTab.OpenerSignIn?,
+        placement: LinkPlacement? = nil,
         transition: HistoryStore.Transition = .link,
         byPerson: Bool
     ) -> BrowserTab {
         let opened = makeTab(for: url)
+        if let placement {
+            applyLinkPlacement(placement, to: opened)
+        }
         if isAgentMicro {
             opened.defaultEngineOverride = agentCompanion?.defaultEngine ?? .chromium
         }
@@ -617,9 +620,8 @@ final class BrowserModel {
     }
 
     func insert(_ tab: BrowserTab, after opener: BrowserTab?) {
-        // A page opened from another page stays in that page's space, even when it is not the space on screen.
-        if tab.spaceID == nil, let opener, !opener.isPinnedForProfile {
-            copySpace(from: opener, to: tab)
+        if tab.spaceID == nil, !unplacedSpaceRows.contains(.tab(tab.id)), let opener {
+            applyLinkPlacement(linkPlacement(from: opener), to: tab)
         }
         let keptRun = keptRunAtTop()
         // A page opened from above the pin line, a pinned folder's page included, lands just under the line.
@@ -654,6 +656,8 @@ final class BrowserModel {
     }
 
     func loadPeekTab(_ tab: BrowserTab, url: URL, from opener: BrowserTab?) {
+        peekTabs.setObject(tab, forKey: tab.id as NSUUID)
+        applyLinkPlacement(linkPlacement(from: opener), to: tab)
         tab.signInEngine = nil
         tab.pendingOpenerSignIn = nil
         tab.applyOpenerSignIn(opener?.openerSignInContext, for: url)
@@ -665,6 +669,7 @@ final class BrowserModel {
     }
 
     func keepPeekTab(_ tab: BrowserTab, after opener: BrowserTab?) {
+        peekTabs.removeObject(forKey: tab.id as NSUUID)
         insert(tab, after: opener)
         onTabOpened?(tab)
         activeTabID = tab.id
@@ -684,7 +689,10 @@ final class BrowserModel {
     }
 
     func dismissPeekTab(_ tab: BrowserTab) {
+        peekTabs.removeObject(forKey: tab.id as NSUUID)
+        tab.revokeVaultAccess()
         tab.detach()
+        unplacedSpaceRows.remove(.tab(tab.id))
     }
 
     private func insertionAnchor(after opener: BrowserTab) -> BrowserTab? {

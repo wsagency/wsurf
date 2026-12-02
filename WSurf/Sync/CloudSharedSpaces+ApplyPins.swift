@@ -16,7 +16,8 @@ extension CloudSharedSpaces {
             let incoming = catalog.items(.pins).filter { $0.profileID == group && !$0.removed }
             try reserveIncomingPins(incoming, link: &link, local: &next, store: store, models: models)
             let transfers = associatedTabs(incoming, profile: profile, link: &link, local: next, models: models)
-            applyLinkedPins(link: &link, local: &next)
+            let placed = Set(transfers.lazy.filter { $0.0.spaceID != nil }.map { $0.1 })
+            applyLinkedPins(link: &link, local: &next, placed: placed)
             removeEmptyDeletedFolders(link: link, local: &next)
             let rows = ProfilePin.depthFirst(Array(next.values))
             // An incoming favorite that already has a Space tab adopts that tab before any window inserts a copy.
@@ -87,7 +88,7 @@ extension CloudSharedSpaces {
         return transfers
     }
 
-    private func applyLinkedPins(link: inout SharedProfileLinks, local: inout [UUID: ProfilePin]) {
+    private func applyLinkedPins(link: inout SharedProfileLinks, local: inout [UUID: ProfilePin], placed: Set<UUID>) {
         for (id, shared) in link.pins {
             guard let item = catalog.item(shared, in: .pins), item.profileID == link.profile, item.kind == .pin else { continue }
             if item.removed {
@@ -97,7 +98,8 @@ extension CloudSharedSpaces {
             guard let url = item.url.flatMap(URL.init(string:)) else { continue }
             let parent = materializeFolders(from: item.parentID, profile: item.profileID, link: &link, local: &local)
             guard item.parentID == nil || parent != nil else { continue }
-            var pin = local[id] ?? ProfilePin(id: id, orderKey: item.order, kind: .tab)
+            // Catalog pins do not carry this Mac's pre-pin Space placement.
+            var pin = local[id] ?? ProfilePin(id: id, orderKey: item.order, kind: .tab, requiresSpacePlacement: !placed.contains(id))
             pin.parentID = parent
             pin.url = url.absoluteString
             pin.pinnedURL = url
@@ -130,7 +132,7 @@ extension CloudSharedSpaces {
             let existing = folderIDs.first(where: { $0.value == folder.id })?.key
             let occupied = local[folder.id] != nil || link.pins[folder.id] != nil || folderIDs[folder.id] != nil
             let id = existing ?? (occupied ? UUID() : folder.id)
-            var pin = local[id] ?? ProfilePin(id: id, orderKey: folder.order, kind: .folder)
+            var pin = local[id] ?? ProfilePin(id: id, orderKey: folder.order, kind: .folder, requiresSpacePlacement: true)
             pin.parentID = above
             pin.orderKey = folder.order
             pin.title = folder.title
