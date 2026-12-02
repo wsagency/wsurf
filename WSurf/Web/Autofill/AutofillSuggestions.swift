@@ -192,6 +192,16 @@ final class AutofillSuggestions {
         requests.removeAll()
     }
 
+    /// Leaving a tab or opening Settings retires only that browser's requests and confirmations.
+    func reset(in page: BrowserPage) {
+        dismiss(in: page)
+        if messagesCode?.page === page {
+            messagesCode?.end(.replaced)
+        }
+        requests[ObjectIdentifier(page)] = nil
+        CredentialPickerSheet.dismissConfirmations(in: page)
+    }
+
     func dismiss(in page: BrowserPage? = nil) {
         if let page, self.page !== page {
             return

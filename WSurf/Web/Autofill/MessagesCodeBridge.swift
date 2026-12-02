@@ -138,7 +138,7 @@ final class MessagesCodeBridge {
     let field: MessagesCodeField
     let box = NSVisualEffectView()
     private(set) var isOpen = true
-    private weak var page: BrowserPage?
+    private(set) weak var page: BrowserPage?
     private weak var window: NSWindow?
     private let isCurrent: @MainActor () -> Bool
     private let deliver: @MainActor (String) async -> Bool

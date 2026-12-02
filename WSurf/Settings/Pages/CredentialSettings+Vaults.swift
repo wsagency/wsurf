@@ -5,13 +5,24 @@ import SwiftUI
 import WSurfVault
 
 extension CredentialSettings {
+    @ViewBuilder
+    var syncReviewSheet: some View {
+        if let review = model.syncReview {
+            VaultSyncReviewSheet(
+                conflicts: review.conflicts, isBusy: model.isBusy,
+                resolve: { ids, keepLocal in Task { await model.resolveSync(ids, keepLocal: keepLocal, review: review) } },
+                done: { model.closeSyncReview(review) }
+            )
+        }
+    }
+
     /// Switching vaults only rebinds the page: a locked vault stays locked, shows no content and offers its own Unlock.
     @ViewBuilder
     var vaultsSection: some View {
         if model.spaceVaultID != nil, let vault = model.vaults.first {
             SettingsSection(title: "Credential vault", symbol: "lock.rectangle.stack") {
                 DetailRow(verbatimTitle: vault.label, verbatimCaption: ProfileSummary.displayName(for: model.profile)) { EmptyView() }
-                CloudVaultRow(model: model, run: run)
+                CloudVaultRow(model: model, run: run, onConfirmationChange: { showsCloudVaultConfirmation = $0 })
                 CredentialVaultMergeRow(model: model) { showsVaultMerge = true }
             }
         } else if let first = model.vaults.first {
@@ -48,7 +59,7 @@ extension CredentialSettings {
                             },
                             selection: Binding(
                                 get: { model.selectedVaultID ?? first.vaultID },
-                                set: { id in run { await model.select(vaultID: id) } }
+                                set: selectVaultManually
                             )
                         )
                         .disabled(model.isBusy)
@@ -82,7 +93,7 @@ extension CredentialSettings {
                                     .disabled(model.isBusy)
                             }
                         }
-                        CloudVaultRow(model: model, run: run)
+                        CloudVaultRow(model: model, run: run, onConfirmationChange: { showsCloudVaultConfirmation = $0 })
                         CredentialVaultMergeRow(model: model) { showsVaultMerge = true }
                         RowSeparator()
                         DetailRow(title: "Delete vault", caption: deleteVaultCaption) {

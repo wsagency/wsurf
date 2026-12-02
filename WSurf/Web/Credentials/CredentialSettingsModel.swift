@@ -111,7 +111,7 @@ final class CredentialSettingsModel {
     /// Why adding a synced vault to this Mac did not work, when the card explains it. Internal for `CredentialSettingsModel+Sync`.
     var syncAddFailure: SyncAddFailure?
     /// The entries that wait for a choice, opened for the review sheet; set while the sheet is up. Internal for `CredentialSettingsModel+Sync`.
-    var syncReview: [VaultSyncConflict]?
+    var syncReview: CredentialSyncReview?
     /// Vaults whose "Removed from iCloud" card the person dismissed on this page. Internal for `CredentialSettingsModel+Sync`.
     var dismissedSyncNotices: Set<UUID> = []
     /// A synced write landed while an editor or an import review was open: the page reads again once they close.
@@ -294,6 +294,7 @@ final class CredentialSettingsModel {
     /// has read the session again, and that gap is not a lock.
     func close() {
         vaultSelectionGeneration &+= 1
+        syncReview = nil
         session = nil
         cancelHealthRead()
         startOpening()
@@ -327,10 +328,8 @@ final class CredentialSettingsModel {
 
     // MARK: Loading and editing
 
-    func load(preservingOpenSheets: Bool = false) async {
-        guard isAvailable, !preservingOpenSheets || (draft == nil && importReview == nil) else { return }
-        // A load the page cancelled (its authorization changed under it) is followed by another one, so only a load that ran to its
-        // end has seen the vault.
+    func load() async {
+        guard isAvailable else { return }
         defer {
             if !Task.isCancelled {
                 finishOpening()
@@ -347,7 +346,7 @@ final class CredentialSettingsModel {
         do {
             let snapshot = try await manager.snapshot()
             // Task cancellation is per UI task; the epoch check is the separate, global authorization check.
-            guard !Task.isCancelled, authorizationEpoch == epoch, !preservingOpenSheets || (draft == nil && importReview == nil) else { return }
+            guard !Task.isCancelled, authorizationEpoch == epoch else { return }
             session = CredentialVaultSession(epoch: epoch, snapshot: snapshot)
             error = nil
             vaultExists = true
@@ -355,7 +354,7 @@ final class CredentialSettingsModel {
             healthKey = nil
             scheduleHealthIfNeeded()
         } catch {
-            guard !Task.isCancelled, authorizationEpoch == epoch, !preservingOpenSheets || (draft == nil && importReview == nil) else { return }
+            guard !Task.isCancelled, authorizationEpoch == epoch else { return }
             session = nil
             self.error = noteClosed(error) ? nil : Self.message(for: error)
         }
@@ -480,6 +479,7 @@ final class CredentialSettingsModel {
 
     private func bind(_ next: CredentialManager?) {
         if manager !== next {
+            syncReview = nil
             vaultSelectionGeneration &+= 1
         }
         if let manager, manager.vaultID != next?.vaultID {
@@ -855,6 +855,7 @@ final class CredentialSettingsModel {
             MainActor.assumeIsolated {
                 guard self?.manager === manager else { return }
                 self?.session = nil
+                self?.syncReview = nil
                 self?.importResult = nil
                 self?.cancelHealthRead()
             }

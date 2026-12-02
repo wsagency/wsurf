@@ -898,6 +898,7 @@ final class BrowserPage: NSView {
         guard !closed else { return }
         closed = true
         invalidateCredentialContexts()
+        AutofillSuggestions.shared.reset(in: self)
         PageFrameRegistry.shared.retire(self)
         stopLoading()
         handlers.removeAll()

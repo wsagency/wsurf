@@ -14,9 +14,10 @@ struct CredentialSettings: View {
     /// How many credentials of a finished import are listed by name; the transfer message has the totals.
     private static let listedResults = 50
     @State var model: CredentialSettingsModel
-    @State private var anchor = CredentialWindowAnchor()
+    @State var anchor = CredentialWindowAnchor()
     @State var showsCreateWarning = false
     @State var showsVaultMerge = false
+    @State var showsCloudVaultConfirmation = false
     @State var showsMigrationConfirmation = false
     @State var showsTrash = false
     /// Always the Vault tab when the page opens, unless a Settings search result or a deep link names another place.
@@ -25,7 +26,7 @@ struct CredentialSettings: View {
     /// Which rows are selected and where the keyboard cursor is, for the credential list and the Trash.
     @State var selection: CredentialSelection
     @State private var work: Task<Void, Never>?
-    @State private var exportContext: CredentialExportContext?
+    @State var exportContext: CredentialExportContext?
     /// The backup sheets and the decrypted backup between its password sheet and its review (`CredentialSettings+Backup`).
     @State var backupExport: VaultBackupExportContext?
     @State var backupImport: VaultBackupImportRequest?
@@ -35,9 +36,10 @@ struct CredentialSettings: View {
     private let context: BrowserProfileContext?
     /// The Settings search result or deep link the page was opened for (`AutofillDestination`).
     private let highlight: String?
-    private let passwordsRoute: PasswordsWindow.Route?
-    @State var selectedPasswordRequest: UUID?
-    @State var completedPasswordRequest: UUID?
+    let passwordsRoute: PasswordsWindow.Route?
+    @State var merge = CredentialMergeState()
+    @State var generatorEpoch: UInt64?
+
     @State var passwordListTarget: PasswordsWindow.Route.Request?
     @Environment(\.settingsScrollProxy) var scrollProxy
 
@@ -113,10 +115,10 @@ struct CredentialSettings: View {
                 open(.vault(.all))
             }
         }
-        .onChange(of: model.selectedVaultID) { _, vaultID in passwordVaultChanged(to: vaultID) }
-        .task(id: CredentialSettingsLoadKey(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked)) {
-            await loadAndFocusPassword()
-        }
+        .modifier(PasswordsRoutePresentation(
+            anchor: anchor, loadKey: .init(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked),
+            vaultID: model.selectedVaultID, vaultChanged: passwordVaultChanged, load: loadAndFocusPassword
+        ))
         .task {
             if model.spaceVaultID == nil {
                 await model.legacy.refresh()
@@ -132,6 +134,7 @@ struct CredentialSettings: View {
             backupExport = nil
             backupImport = nil
             pendingBackup = nil
+            merge.clear()
             model.cancelImport()
             model.close()
             model.legacy.endSession()
@@ -150,12 +153,7 @@ struct CredentialSettings: View {
         .sheet(
             isPresented: Binding(get: { model.syncReview != nil }, set: { if !$0 { model.closeSyncReview() } })
         ) {
-            VaultSyncReviewSheet(
-                conflicts: model.syncReview ?? [],
-                isBusy: model.isBusy,
-                resolve: { ids, keepLocal in Task { await model.resolveSync(ids, keepLocal: keepLocal) } },
-                done: { model.closeSyncReview() }
-            )
+            syncReviewSheet
         }
         .sheet(item: $exportContext) { context in
             CredentialExportSheet(model: model, csv: context.csv) { selection in
@@ -186,6 +184,8 @@ struct CredentialSettings: View {
         // The sheet's revision and epoch are only meaningful for the authorization it was opened under, and a search or filter
         // belongs to the vault it was typed in.
         .onChange(of: model.authorizationEpoch) {
+            merge.clear()
+            generatorEpoch = nil
             exportContext = nil
             backupExport = nil
             backupImport = nil
@@ -269,7 +269,7 @@ struct CredentialSettings: View {
             )
             .frame(width: 260)
             Spacer(minLength: 0)
-            CredentialVaultPicker(model: model, run: run)
+            CredentialVaultPicker(model: model, select: selectVaultManually)
         }
         if model.isLoaded {
             transferEnding

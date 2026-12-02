@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 import WebKit
 
@@ -101,6 +102,71 @@ extension AutofillSecretsTests {
         }
     }
 
+    @Test func switchingTabsInAnotherWindowKeepsTheOriginalConfirmationFillable() async throws {
+        try await withVault { rig, vault, accounts, audit in
+            let outside = VaultFixtures.account(username: "outside@example.org", origin: "https://example.org")
+            try await VaultManagerFixture.save(accounts + [outside], in: vault)
+            let other = Rig(context: rig.page.context)
+            let browser = BrowserModel(context: other.page.context, windowID: UUID(), database: .temporary())
+            let coordinator = AppCoordinator(browser: browser)
+            defer { coordinator.closeWindow() }
+            other.tab.adopt(other.page)
+            let second = BrowserTab(opensBlank: false, context: browser.context)
+            browser.tabs = [other.tab, second]
+            browser.sidebarDidChange()
+            browser.activeTabID = other.tab.id
+            try #require(browser.activeTab === other.tab)
+            let host = NSHostingView(rootView: ContentArea(
+                browser: browser, coordinator: coordinator, settingsWorkspace: SettingsWorkspace(coordinator: coordinator), canvasTrailingInset: 0
+            ))
+            other.window.contentView = host
+            other.window.orderBack(nil)
+            defer { other.window.close() }
+            host.layoutSubtreeIfNeeded()
+
+            try await withHostedRequest(rig) { request in
+                let suggestions = AutofillSuggestions.shared
+                let rowID = try await list(outside, for: request, in: vault)
+                request.crossOriginRows.insert(rowID)
+                request.crossOriginNotices[rowID] = .init(account: "Outside", detail: outside.username, savedOrigins: outside.origins)
+                suggestions.fill(rowID, request: request, in: rig.page)
+                defer { CredentialPickerSheet.dismiss(page: rig.page) }
+                try #require(await waitUntil { rig.window.attachedSheet != nil })
+                let sheet = try #require(rig.window.attachedSheet)
+
+                let otherRequest = other.request(.password)
+                browser.activeTabID = second.id
+                try #require(browser.activeTab === second)
+                try #require(await waitUntil(timeout: .seconds(5)) { suggestions.requests[ObjectIdentifier(other.page)] !== otherRequest })
+                #expect(rig.window.attachedSheet === sheet)
+                try #require(suggestions.requests[ObjectIdentifier(rig.page)] === request)
+                #expect(!audit.reads.contains(.login(.password)))
+
+                try approveCrossOrigin(in: sheet)
+                let filled = await waitUntil(timeout: .seconds(5)) {
+                    (try? await rig.page.evaluateJavaScript("""
+                        document.querySelector('#top').value === '' &&
+                        document.querySelector('iframe').contentDocument.querySelector('input').value.length > 0
+                        """)) as? Bool == true
+                }
+                #expect(filled && audit.reads.contains(.login(.password)))
+            }
+        }
+    }
+
+    private func approveCrossOrigin(in sheet: NSWindow) throws {
+        let view = try #require(sheet.contentView)
+        view.layoutSubtreeIfNeeded()
+        let location = NSPoint(x: view.bounds.width - 45, y: 25)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(
+                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: sheet.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
+            ))
+            sheet.sendEvent(event)
+        }
+    }
+
     @Test func approvalCannotFillAReplacedReceivingDocument() async throws {
         try await withVault { rig, vault, accounts, audit in
             let outside = VaultFixtures.account(username: "outside@example.org", origin: "https://example.org")
@@ -172,7 +238,12 @@ extension AutofillSecretsTests {
         }
         page.installScript(AutofillFormScript.source + AutofillSuggestionScript.source + """
             globalThis.__fixturePasswords = {
-                bounds: token => token === 'fixture' ? __wsurfAutofillSuggestions.geometry(document.activeElement) : null
+                bounds: token => token === 'fixture' ? __wsurfAutofillSuggestions.geometry(document.activeElement) : null,
+                fill(token, url, fields) {
+                    if (token !== 'fixture' || !fields.password || document.activeElement?.type !== 'password') return 0;
+                    document.activeElement.value = fields.password;
+                    return 1;
+                }
             };
             const fixtureFrameBounds = __wsurfAutofillSuggestions.frameBounds;
             __wsurfAutofillSuggestions.frameBounds = origin => fixtureFrameBounds(origin.replace(/^https:/, 'http:'));
