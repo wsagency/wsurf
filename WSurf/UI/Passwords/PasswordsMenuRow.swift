@@ -71,7 +71,9 @@ struct PasswordsMenuRow: View {
     }
 
     private func performPrimary() {
-        perform(PasswordsMenuAction.primary(for: summary) ?? .openInPasswords)
+        if let primary = PasswordsMenuAction.primary(for: summary) {
+            perform(primary)
+        }
     }
 
     private func icon(_ action: PasswordsMenuAction, symbol: String) -> some View {

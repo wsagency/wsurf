@@ -164,19 +164,30 @@ extension CredentialListFilter {
     }
 }
 
+struct CredentialSettingsLoadKey: Equatable {
+    let epoch: UInt64?
+    let request: UUID?
+    let routeBlocked: Bool
+}
+
 // MARK: - Credentials tab
 
 extension CredentialSettings {
+    var passwordRouteBlocked: Bool {
+        passwordRequest != nil && (model.draft != nil || model.importReview != nil)
+    }
+
     func loadAndFocusPassword() async {
         let request = passwordRequest
+        guard !passwordRouteBlocked else { return }
         if !model.isLoaded || request == nil {
             await model.load()
         }
-        guard !Task.isCancelled, let request, request.id != completedPasswordRequest else { return }
+        guard !Task.isCancelled, !passwordRouteBlocked, passwordRequest == request, let request, request.id != completedPasswordRequest else { return }
         if model.selectedVaultID != request.target.vaultID {
             await model.select(vaultID: request.target.vaultID)
         }
-        guard !Task.isCancelled, passwordRequest == request, model.selectedVaultID == request.target.vaultID else { return }
+        guard !Task.isCancelled, !passwordRouteBlocked, passwordRequest == request, model.selectedVaultID == request.target.vaultID else { return }
         open(.vault(.all))
         list.query = ""
         selection.clear()

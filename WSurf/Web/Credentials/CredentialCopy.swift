@@ -74,7 +74,7 @@ nonisolated extension TOTPGenerator {
 struct CredentialCopyParts {
     private let name: String?
     private let username: String
-    private let usernameIsConcealed: Bool
+    let usernameIsConcealed: Bool
     private let password: String?
     private let websites: [String]
     private let notes: [String]

@@ -10840,8 +10840,52 @@
     "30 minutes" : {
       "comment" : "Choice in the “Keep entries for” menu of Input History (Settings › Autofill, Vault tab): how long recorded entries are kept. Also inserted into the footnote “…each kept for %@”. A fixed span, not a count, so write the right form for 30."
     },
-    "^[%lld matching credential](inflect: true)" : {
-      "comment" : "VoiceOver announcement when the number of matching rows changes while the user searches the fill dropdown for a saved login. %lld is the number of matches. It uses automatic grammar agreement markup, “^[…](inflect: true)”, so keep that structure; the counterpart for zero is “No matches”."
+    "%lld matching credentials" : {
+      "comment" : "Native autofill search. %lld is the credential count.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld matching credential"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld matching credentials"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld odgovarajuća vjerodajnica"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld odgovarajuće vjerodajnice"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld odgovarajućih vjerodajnica"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "a card or other item" : {
       "comment" : "Lowercase fragment inside a sentence on an import review row, such as “Merging adds a card or other item.” An item saved with a credential, such as a payment card or an address. Singular; the plural is “%lld cards and other items”."
@@ -13571,8 +13615,148 @@
     "Saving the imported credentials" : {
       "comment" : "Short noun phrase naming the step that failed, inserted as %@ at the start of “… failed and nothing was written …” in an import error message. Sentence case, no period; it must work as the start of a sentence."
     },
+    "copy a concealed username" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "copy a concealed username"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kopirati skriveno korisničko ime"
+          }
+        }
+      }
+    },
+    "Fill a login from another website?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill a login from another website?"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ispuniti podatke za prijavu s druge web-stranice?"
+          }
+        }
+      }
+    },
+    "Saved account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved account"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spremljeni račun"
+          }
+        }
+      }
+    },
+    "Receiving website" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receiving website"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web-stranica koja prima podatke"
+          }
+        }
+      }
+    },
+    "This website looks similar to %@. Check the receiving address before filling." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This website looks similar to %@. Check the receiving address before filling."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ova web-stranica nalikuje na %@. Provjerite adresu prije ispunjavanja."
+          }
+        }
+      }
+    },
+    "Fill Login" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill Login"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ispuni podatke za prijavu"
+          }
+        }
+      }
+    },
     "Search %lld credentials" : {
-      "comment" : "Placeholder and VoiceOver label of the search row at the top of a long autofill dropdown under a web page field. %lld is how many suggestions the list holds. Lowercase noun; “credentials” means saved logins and similar items."
+      "comment" : "Native autofill search. %lld is the credential count.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Search %lld credential"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Search %lld credentials"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pretraži %lld vjerodajnicu"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pretraži %lld vjerodajnice"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pretraži %lld vjerodajnica"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Search by name, username or website" : {
       "comment" : "Placeholder of the search field above a list of credentials: in Settings › Autofill (Vault tab), in the Export sheet and in the import review sheet. It matches names, usernames and websites. Sentence case."

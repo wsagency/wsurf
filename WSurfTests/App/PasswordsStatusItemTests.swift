@@ -697,9 +697,15 @@ struct PasswordsStatusItemTests {
             rig.controller.open()
             let summary = try #require(model.summaries.first)
             #expect(summary.menuUsername == String(localized: "Username hidden"))
+            let before = rig.sentinel()
+            rig.prompt.failure = WebsiteAuthenticatorError.notAllowed
             rig.controller.perform(.copyUsername, on: summary)
             await finishCopy(rig)
-            #expect(rig.isConcealed && rig.text == "ada")
+            #expect(rig.prompt.calls == 1 && rig.text == before)
+            rig.prompt.failure = nil
+            rig.controller.perform(.copyUsername, on: summary)
+            await finishCopy(rig)
+            #expect(rig.prompt.calls == 2 && rig.isConcealed && rig.text == "ada")
             #expect(model.notice?.text.contains(String(localized: "Username Copied")) == true)
         }
     }

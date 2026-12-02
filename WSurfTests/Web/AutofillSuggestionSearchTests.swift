@@ -77,6 +77,47 @@ struct AutofillSuggestionSearchTests {
         #expect(Search.reduce(state, .other, index: index, typeToSearch: true).1 == .consume)
     }
 
+    @Test func clickingRestrictedSearchNeverHandsItsQueryBackToTheUsernameField() {
+        let index = Search.Index(eight(), searchable: true)
+        var state = Search.State(rowCount: 8)
+        state.beginSearching()
+        let (filtered, effect) = Search.reduce(state, .character("no-matching-login"), index: index, typeToSearch: true)
+        #expect(filtered.matches.isEmpty && effect == .consume)
+        #expect(Search.reduce(filtered, .enter, index: index, typeToSearch: true).1 == .consume)
+    }
+
+    @Test func aKeyHeldAcrossDismissalStopsBeingOursAfterDeactivationOrAFreshPress() {
+        let open = UUID(), closed = UUID()
+        var holds = AutofillSearchKeyHolds()
+        holds.hold(12, presentation: open)
+        let repeatsInOpenSearch = holds.consumeDown(12, repeat: true, presentation: open)
+        let repeatsAfterClosing = holds.consumeDown(12, repeat: true, presentation: closed)
+        let releaseAfterClosing = holds.release(12)
+        #expect(!repeatsInOpenSearch && repeatsAfterClosing && releaseAfterClosing)
+
+        holds.hold(12, presentation: open)
+        let freshPress = holds.consumeDown(12, repeat: false, presentation: closed)
+        let freshRelease = holds.release(12)
+        #expect(!freshPress && !freshRelease, "a fresh press retires the earlier hold")
+
+        holds.hold(13, presentation: open)
+        holds.reset()
+        let repeatAfterDeactivation = holds.consumeDown(13, repeat: true, presentation: closed)
+        let releaseAfterDeactivation = holds.release(13)
+        #expect(holds.isEmpty && !repeatAfterDeactivation && !releaseAfterDeactivation)
+    }
+
+    @Test(arguments: [1, 2, 5])
+    func croatianSearchUsesTheSpokenPluralForms(count: Int) throws {
+        let prompt = [1: "Pretraži 1 vjerodajnicu", 2: "Pretraži 2 vjerodajnice", 5: "Pretraži 5 vjerodajnica"]
+        let announcement = [1: "1 odgovarajuća vjerodajnica", 2: "2 odgovarajuće vjerodajnice", 5: "5 odgovarajućih vjerodajnica"]
+        let path = try #require(Bundle.main.path(forResource: "hr", ofType: "lproj"))
+        let bundle = try #require(Bundle(path: path))
+        let croatian = Locale(identifier: "hr")
+        #expect(Search.prompt(count: count, bundle: bundle, locale: croatian) == prompt[count])
+        #expect(Search.announcement(matching: count, bundle: bundle, locale: croatian) == announcement[count])
+    }
+
     @Test func aQueryMatchesTitleAndDetailIgnoringCaseAndAccents() {
         let list = [
             row("José Álvarez", detail: "École Vault"), row("ada@example.test", detail: "Work vault"),
@@ -120,9 +161,13 @@ struct AutofillSuggestionSearchTests {
 
     /// What the dropdown does with that effect: the text reaches the focused field through the engine's own text input.
     @MainActor
-    @Test(.boundedWebViews, arguments: BrowserEngine.allCases)
-    func theUnmatchedQueryLandsInTheFocusedField(engine: BrowserEngine) async throws {
-        let server = try await HTTPFixtureServer.start(routes: ["/": .html("<!doctype html><input id=u autocomplete=username>")])
+    @Test(.boundedWebViews, arguments: BrowserEngine.allCases, [false, true])
+    func onlyAnImplicitUsernameQueryReachesTheFocusedField(engine: BrowserEngine, clicked: Bool) async throws {
+        let server = try await HTTPFixtureServer.start(routes: ["/": .html("""
+            <!doctype html><input id=u autocomplete=username>
+            <script>window.inputEvents = 0; u.addEventListener('input', () => inputEvents++);</script>
+            """),
+        ])
         defer { withExtendedLifetime(server) {} }
         let url = try server.url()
         let context = BrowserProfileContext(profile: .privateBrowsing())
@@ -145,11 +190,17 @@ struct AutofillSuggestionSearchTests {
             try #require(await waitUntil { page.url == url && !page.isLoading })
             try #require(window.makeFirstResponder(page))
             _ = try await page.evaluateJavaScript("document.getElementById('u').focus(); true")
-            try #require(press(typing("user2x"), on: eight(), typeToSearch: true).effects.last == .dismissAndInsert("user2x"))
-            AutofillSuggestions.insert("user2x", in: page)
-            #expect(await waitUntil {
-                (try? await page.evaluateJavaScript("document.getElementById('u').value")) as? String == "user2x"
-            }, "the typed text is the field's on \(engine)")
+            if clicked {
+                try sendUnmatchedQueryThroughNativeSearch(page, in: window)
+                #expect(try await page.evaluateJavaScript("u.value === '' && inputEvents === 0") as? Bool == true)
+            } else {
+                let effect = press(typing("user2x"), on: eight(), typeToSearch: true).effects.last
+                try #require(effect == .dismissAndInsert("user2x"))
+                AutofillSuggestions.insert("user2x", in: page)
+                #expect(await waitUntil {
+                    (try? await page.evaluateJavaScript("u.value === 'user2x' && inputEvents > 0")) as? Bool == true
+                }, "only typing started in the username field returns text to \(engine)")
+            }
         } catch {
             failure = error
         }
@@ -159,6 +210,49 @@ struct AutofillSuggestionSearchTests {
         await context.endPrivateSession()
         if let failure {
             throw failure
+        }
+    }
+
+    @MainActor private func sendUnmatchedQueryThroughNativeSearch(_ page: BrowserPage, in window: NSWindow) throws {
+        let url = try #require(URL(string: "https://login.example.test"))
+        let frame = BrowserFrame(
+            id: "fixture", documentID: "fixture", url: url, isMainFrame: true,
+            securityOrigin: BrowserSecurityOrigin(protocol: "https", host: "login.example.test", port: 0)
+        )
+        let request = AutofillSuggestions.Request(
+            page: page, context: page.context, frame: frame, token: UUID().uuidString, kind: .password,
+            frameURL: url, topURL: url, world: PasswordAutofill.world, bridge: "__wsurfPasswords", documentID: "fixture",
+            formID: "1", fieldID: "1", field: .password, enteredUsername: nil, typeToSearch: true, isWebAuthnField: false
+        )
+        request.rect = NSRect(x: 20, y: 200, width: 120, height: 24)
+        let suggestions = AutofillSuggestions.shared
+        let key = ObjectIdentifier(page)
+        suggestions.requests[key] = request
+        defer {
+            suggestions.dismiss(in: page)
+            suggestions.requests[key] = nil
+        }
+        try #require(suggestions.show(rows(2), request: request, in: page))
+        let panel = try #require(window.childWindows?.compactMap { $0 as? AutofillSuggestionPanel }.first)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        let click = CGPoint(x: 80, y: panel.frame.height - AutofillSuggestionLayout.searchRowHeight / 2)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = try #require(NSEvent.mouseEvent(
+                with: type, location: click, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
+            ))
+            panel.sendEvent(event)
+        }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let event = try #require(NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: 7
+            ))
+            let consumed = suggestions.consumesKey(event, pageHasFocus: true)
+            #expect(consumed, "native search must eat both key events")
+            if !consumed {
+                window.sendEvent(event)
+            }
         }
     }
 
@@ -224,7 +318,7 @@ struct AutofillSuggestionSearchTests {
         #expect(effects.last == .consume)
         #expect(edited.query == "wo")
         let (_, clicked) = press([.backspace], on: eight(), typeToSearch: false, searching: true)
-        #expect(clicked == [.dismissAndPass], "an empty query has nothing to delete")
+        #expect(clicked == [.consume], "the explicit search keeps Backspace off the page")
         let (_, idle) = press([.backspace], on: eight(), typeToSearch: true)
         #expect(idle == [.dismissAndPass], "before any search, Backspace is the page's")
     }
@@ -242,10 +336,10 @@ struct AutofillSuggestionSearchTests {
         let chosen = press(typing("work") + [.down, .enter], on: list, typeToSearch: true)
         #expect(chosen.effects.last == .choose(list[5].id))
         // A search started from the search row of a password field keeps a query that matches nothing; the arrows have no row to
-        // reach, and Return chooses nothing and goes to the page.
+        // reach, and Return stays in the explicit search.
         let noMatch = press(typing("nothing") + [.down, .up, .enter], on: list, typeToSearch: false, searching: true)
         #expect(noMatch.state.matches.isEmpty && noMatch.state.keyboard == nil)
-        #expect(Array(noMatch.effects.suffix(3)) == [.consume, .consume, .dismissAndPass], "a query without rows never chooses one")
+        #expect(Array(noMatch.effects.suffix(3)) == [.consume, .consume, .consume], "a query without rows neither chooses a row nor submits the page")
     }
 
     /// In a username field typing is meant for the field once it names no saved account: the first character that leaves no
@@ -266,7 +360,7 @@ struct AutofillSuggestionSearchTests {
         let (_, effects) = press([.enter], on: eight(), typeToSearch: true)
         #expect(effects == [.dismissAndPass])
         let (_, clicked) = press([.enter], on: eight(), typeToSearch: false, searching: true)
-        #expect(clicked == [.dismissAndPass], "an empty query is not a search")
+        #expect(clicked == [.consume], "Return during explicit search never submits the webpage")
     }
 
     @Test func aListWithoutSearchStillAcceptsArrowKeys() {

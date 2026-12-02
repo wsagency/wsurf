@@ -137,21 +137,21 @@ private struct AutofillSuggestionSearchRow: View {
             row
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isSearchField)
-                .accessibilityLabel(prompt)
+                .accessibilityLabel(Text(verbatim: prompt))
                 .accessibilityValue(query)
         } else {
             Button(action: begin) { row }
                 .buttonStyle(.plain).focusable(false)
-                .accessibilityLabel(prompt)
+                .accessibilityLabel(Text(verbatim: prompt))
                 .accessibilityHint("Select, then type to filter the list. What you type is not sent to the page.")
         }
     }
 
-    private var prompt: LocalizedStringKey {
+    private var prompt: String {
         if searchesAll {
-            "Search all passwords…"
+            String(localized: "Search all passwords…")
         } else {
-            "Search \(count) credentials"
+            AutofillSuggestionSearch.prompt(count: count)
         }
     }
 
@@ -165,7 +165,7 @@ private struct AutofillSuggestionSearchRow: View {
                 Rectangle().fill(Theme.systemAccent).frame(width: 1.5, height: 15).accessibilityHidden(true)
             }
             if !isSearching || query.isEmpty {
-                Text(prompt).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: prompt).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -204,5 +204,60 @@ private struct AutofillSuggestionRow: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovered = $0 }
+    }
+}
+
+/// Native confirmation for a login chosen from a different origin, with the receiving frame named separately.
+struct CrossOriginFillConfirmation: View {
+    let notice: AutofillSuggestions.CrossOriginNotice
+    let receivingHost: String
+    let lookalike: String?
+    let finish: @MainActor (Bool?) -> Void
+
+    static func present(
+        notice: AutofillSuggestions.CrossOriginNotice, receivingHost: String, lookalike: String?, in window: NSWindow, page: BrowserPage
+    ) async -> Bool {
+        await CredentialPickerSheet.show(
+            size: NSSize(width: 460, height: 245), profileID: page.context.profile.id, page: page, in: window
+        ) { finish in
+            CrossOriginFillConfirmation(notice: notice, receivingHost: receivingHost, lookalike: lookalike, finish: finish)
+        } ?? false
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Fill a login from another website?").font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    LabeledContent("Receiving website") {
+                        Text(verbatim: receivingHost)
+                            .monospaced()
+                            .textSelection(.enabled)
+                    }
+                    LabeledContent("Saved account") {
+                        VStack(alignment: .trailing) {
+                            Text(verbatim: notice.account).lineLimit(2)
+                            if !notice.detail.isEmpty {
+                                Text(verbatim: notice.detail).lineLimit(2).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if let lookalike {
+                        Text("This website looks similar to \(lookalike). Check the receiving address before filling.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { finish(nil) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Fill Login") { finish(true) }
+            }
+        }
+        .padding(16)
+        .frame(width: 460, height: 245)
     }
 }

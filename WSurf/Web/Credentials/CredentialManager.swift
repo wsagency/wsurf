@@ -938,6 +938,7 @@ final class CredentialManager {
     private func writing<T>(_ operation: () async throws -> T) async rethrows -> T {
         writeGeneration.withLock { $0 &+= 1 }
         writesInFlight += 1
+        AutofillSuggestions.shared.vaultChanged(self)
         defer {
             writesInFlight -= 1
             writeGeneration.withLock { $0 &+= 1 }

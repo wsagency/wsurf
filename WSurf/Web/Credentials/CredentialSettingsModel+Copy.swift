@@ -48,6 +48,12 @@ extension CredentialSettingsModel {
             guard bound == nil || bound == asked else { throw CredentialVaultError.unauthorized }
             bound = asked
         }
+        let asksForUsername = part == .username && usernameIsConcealed(in: source)
+        if asksForUsername {
+            let asked = try await verifyOwner(String(localized: "copy a concealed username"))
+            guard bound == nil || bound == asked else { throw CredentialVaultError.unauthorized }
+            bound = asked
+        }
         let (epoch, snapshot) = try await authorizedSnapshot(epoch: bound)
         // The editor the copy was asked from is still the open one, so its answer is the one that counts.
         if let editor, live?.editor != editor {
@@ -56,13 +62,26 @@ extension CredentialSettingsModel {
         let parts = try copyParts(of: source, in: snapshot, epoch: epoch)
         // A hidden value that was not known to ask when the copy began was not asked for: nothing is copied, and the list catches
         // up, so the next copy asks.
-        if source != .draft, parts.isSensitive(part), !asksForItem {
+        let usernameBecameConcealed = part == .username && parts.usernameIsConcealed && !asksForUsername
+        if usernameBecameConcealed || (source != .draft && parts.isSensitive(part) && !asksForItem) {
             if case .stored = source {
                 try update(epoch) { $0.refresh(snapshot) }
             }
             throw CredentialPromptError.listChanged
         }
         try deliver(epoch: epoch, notice: part.copiedNotice) { try parts.value(of: part, now: now) }
+    }
+
+    private func usernameIsConcealed(in source: CredentialCopySource) -> Bool {
+        switch source {
+        case .stored(let id):
+            return live?.summaries.first(where: { $0.id == id })?.usernameIsConcealed == true
+        case .draft:
+            return live?.draft?.usernameIsConcealed == true
+        case .version:
+            guard let account = live?.history?.shown?.account else { return false }
+            return CredentialCopyParts(account, allowsCode: false).usernameIsConcealed
+        }
     }
 
     /// Whether copying `part` of `source` asks for Touch ID as a hidden value of a card or an identity document, judged before the

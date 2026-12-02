@@ -108,10 +108,10 @@ nonisolated enum PasswordsMenuAction: Equatable, Sendable {
         return actions
     }
 
-    /// What Return does on a selected row: copy its password, else its username.
+    /// The same default action for a row title, Return and VoiceOver.
     static func primary(for summary: CredentialSummary) -> Self? {
         let actions = offered(for: summary)
-        return actions.contains(.copyPassword) ? .copyPassword : actions.first { $0 == .copyUsername }
+        return [.copyPassword, .copyUsername, .openInPasswords].first { actions.contains($0) }
     }
 
     var title: String {

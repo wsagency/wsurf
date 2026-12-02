@@ -1,11 +1,41 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
 // SPDX-License-Identifier: BUSL-1.1
 
+import AppKit
 import Foundation
 import WSurfVault
 
 /// What the dropdown offers from the credentials vault, and after a fill, decided before anything is read.
 extension AutofillSuggestions {
+    func manager(for request: Request, vault vaultID: UUID) -> CredentialManager? {
+        guard request.matchesPage, let epoch = request.grants[vaultID]?.epoch else { return nil }
+        return CredentialPicker.manager(in: request.vaultScope, vaultID: vaultID, epoch: epoch)
+    }
+
+    /// Every vault the request read still has the lease and content that supplied its rows.
+    func managersAreCurrent(for request: Request) -> Bool {
+        !request.grants.isEmpty && request.grants.allSatisfy { vault, grant in
+            guard let manager = manager(for: request, vault: vault) else { return false }
+            return grant.generation.map { manager.stableGeneration == $0 } ?? true
+        }
+    }
+
+    /// A card or contact still in the old Keychain lists (until their move into the vault is confirmed), read before `fill`'s final
+    /// checks. The card list asks for Touch ID itself.
+    func keychainFields(_ id: UUID, request: Request) async throws -> [String: Any] {
+        guard request.matchesPage, !request.vaultScope.isRestricted else { throw ContactAutofillError.changedPage }
+        switch request.kind {
+        case .password:
+            return [:]
+        case .card:
+            guard let card = try await AutofillVaults.cards(for: request.context.profile.id).cards().first(where: { $0.id == id }), !card.isExpired() else { throw PaymentCardError.noField }
+            return ["number": card.number, "cardholder": card.cardholder, "securityCode": card.securityCode ?? "", "month": card.month ?? 0, "year": card.year ?? 0]
+        case .contact:
+            guard let contact = try await AutofillVaults.contacts(for: request.context.profile.id).records().first(where: { $0.id == id }) else { throw ContactAutofillError.noField }
+            return contact.fields
+        }
+    }
+
     /// Each lookup starts with fresh grants and reads only unlocked vaults in the request's scope.
     /// Exact matches lead. Sibling logins or codes open through a separate row. A locked vault offers an unlock.
     /// The carry-over lookup can invalidate a previous pick, so it runs only after the page and presentation are verified.
@@ -13,7 +43,7 @@ extension AutofillSuggestions {
         let context = request.context
         request.grants = [:]; request.rows = [:]; request.siblingRows = []; request.siblings = []; request.actions = [:]
         request.isLocked = false
-        request.allLogins = []; request.crossOriginRows = []
+        request.allLogins = []; request.crossOriginRows = []; request.confirmedCrossOriginRow = nil
         guard !request.generationOnly, !context.profile.isPrivate, request.matchesPage,
               CredentialAccountSelection.origin(for: request.frameURL) == origin else { return nil }
         // Vaults in ordinal order; a vault the listing does not know (or a locked one) is never read.
@@ -22,6 +52,7 @@ extension AutofillSuggestions {
         struct Read {
             let manager: CredentialManager
             let epoch: UInt64
+            let generation: UInt64
             /// Who each credential is and which secrets it holds, never a secret: one is read only for a pick (`managerAccount`).
             let candidates: AutofillCandidates
             let label: String
@@ -31,11 +62,12 @@ extension AutofillSuggestions {
         var reads: [Read] = []
         for vault in listing.sorted(by: { $0.ordinal < $1.ordinal }) {
             guard request.matchesPage else { return nil }
-            if let manager = unlocked.first(where: { $0.vaultID == vault.vaultID }), let epoch = manager.authorizationEpoch,
-               let candidates = try? await manager.autofillCandidates(), manager.authorizationEpoch == epoch {
-                let uses = try? await manager.importMemoryKey()
-                reads.append(Read(manager: manager, epoch: epoch, candidates: candidates, label: vault.label, uses: uses))
-            }
+            guard let manager = unlocked.first(where: { $0.vaultID == vault.vaultID }),
+                  let epoch = manager.authorizationEpoch, let generation = manager.stableGeneration,
+                  let candidates = try? await manager.autofillCandidates() else { continue }
+            let uses = try? await manager.importMemoryKey()
+            guard manager.authorizationEpoch == epoch, manager.stableGeneration == generation else { continue }
+            reads.append(Read(manager: manager, epoch: epoch, generation: generation, candidates: candidates, label: vault.label, uses: uses))
         }
         guard !reads.isEmpty else {
             // Nothing is read from a locked vault: the one row only offers to unlock.
@@ -44,16 +76,19 @@ extension AutofillSuggestions {
             request.isLocked = true
             return Self.unlockRow(for: request, origin: origin)
         }
-        guard request.matchesPage, reads.allSatisfy({ $0.manager.authorizationEpoch == $0.epoch }),
+        guard request.matchesPage, reads.allSatisfy({ $0.manager.authorizationEpoch == $0.epoch && $0.manager.stableGeneration == $0.generation }),
               presentation == presentationID, requests[ObjectIdentifier(request.page)] === request else { return nil }
         request.grants = Dictionary(
-            uniqueKeysWithValues: reads.map { ($0.manager.vaultID, Request.Grant(epoch: $0.epoch, revision: $0.candidates.revision)) })
+            uniqueKeysWithValues: reads.map {
+                ($0.manager.vaultID, Request.Grant(epoch: $0.epoch, revision: $0.candidates.revision, generation: $0.generation))
+            }
+        )
         if request.field == .password, !request.vaultScope.isRestricted {
             request.allLogins = reads.flatMap { read in
                 Self.searchableLogins(
                     read.candidates.candidates, vaultID: read.manager.vaultID, label: reads.count > 1 ? read.label : nil, origin: origin
                 )
-            }
+            }.sorted(by: SearchableLogin.precedes)
         }
         // Frame, focus and field must still be the ones asked about before the pick is read (and possibly invalidated).
         guard (try? await validate(request, in: request.page, requiresFocus: true)) != nil,
@@ -115,14 +150,30 @@ extension AutofillSuggestions {
         let key: String
         let accountID: UUID
         let vaultID: UUID
-        let crossOrigin: Bool
+        let siteRank: Int
+        let savedOrigins: [String]
+        var crossOrigin: Bool {
+            siteRank != 0
+        }
+        var notice: CrossOriginNotice {
+            CrossOriginNotice(account: row.title, detail: row.detail, savedOrigins: savedOrigins)
+        }
+
+        static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
+            if lhs.siteRank != rhs.siteRank {
+                return lhs.siteRank < rhs.siteRank
+            }
+            return lhs.row.title.localizedStandardCompare(rhs.row.title) == .orderedAscending
+        }
     }
 
     /// The all-logins search reads only candidate metadata from the unlocked profile vaults.
     private nonisolated static func searchableLogins(
         _ accounts: [AutofillCandidate], vaultID: UUID, label: String?, origin: String
     ) -> [SearchableLogin] {
-        let logins = accounts.compactMap { account -> SearchableLogin? in
+        let receivingSite = CredentialAccountSelection.site(of: origin)
+        var sites = ImportDuplicates.Sites()
+        return accounts.compactMap { account -> SearchableLogin? in
             guard !account.usernameIsConcealed, account.hasPassword || !account.username.isEmpty else { return nil }
             let hosts = account.origins.compactMap(WebsiteLookalike.displayHost(of:))
             let title = [account.displayName, hosts.first, account.username]
@@ -131,14 +182,60 @@ extension AutofillSuggestions {
                 .compactMap { $0?.displaySafe }.filter { !$0.isEmpty && $0 != title }.joined(separator: " · ")
             let key = AutofillSuggestionSearch.fold(([title, account.username] + hosts).joined(separator: "\n"))
             let suggestion = AutofillSuggestion(id: UUID(), title: title, detail: detail, origin: origin)
-            return SearchableLogin(row: suggestion, key: key, accountID: account.id, vaultID: vaultID, crossOrigin: !account.origins.contains(origin))
-        }
-        return logins.sorted { lhs, rhs in
-            if lhs.crossOrigin != rhs.crossOrigin {
-                return !lhs.crossOrigin
+            let rank: Int
+            if account.origins.contains(origin) {
+                rank = 0
+            } else if let receivingSite, account.origins.contains(where: { sites.site(ofOrigin: $0) == receivingSite }) {
+                rank = 1
+            } else {
+                rank = 2
             }
-            return lhs.row.title.localizedStandardCompare(rhs.row.title) == .orderedAscending
+            return SearchableLogin(row: suggestion, key: key, accountID: account.id, vaultID: vaultID, siteRank: rank, savedOrigins: account.origins)
         }
+    }
+
+    nonisolated struct CrossOriginNotice {
+        let account: String
+        let detail: String
+        let savedOrigins: [String]
+    }
+
+    /// Consent applies to one row of this live request. Recheck the real frame and its field after the user answers.
+    func confirmCrossOrigin(
+        _ notice: CrossOriginNotice?, rowID: UUID, request: Request, in page: BrowserPage,
+        present: ((CrossOriginNotice, String, String?) async -> Bool)? = nil,
+        validateTarget: (() async throws -> Void)? = nil
+    ) async throws -> Bool {
+        guard request.crossOriginRows.contains(rowID) else { return true }
+        guard let notice, let row = request.rows[rowID],
+              let grant = request.grants[row.vaultID], let generation = grant.generation,
+              let origin = SavedPassword.origin(for: request.frameURL),
+              let receivingHost = WebsiteLookalike.displayHost(of: origin), let window = page.window else { return false }
+        try requireAuthority(request, in: page)
+        let lookalike = WebsiteLookalike.imitated(by: origin, among: notice.savedOrigins)
+        let accepted: Bool
+        if let present {
+            accepted = await present(notice, receivingHost, lookalike)
+        } else {
+            accepted = await CrossOriginFillConfirmation.present(
+                notice: notice, receivingHost: receivingHost, lookalike: lookalike, in: window, page: page
+            )
+        }
+        guard accepted else { return false }
+        if let validateTarget {
+            try await validateTarget()
+        } else {
+            try await validate(request, in: page)
+        }
+        try requireAuthority(request, in: page)
+        guard page.window === window,
+              request.rows[rowID]?.vaultID == row.vaultID, request.rows[rowID]?.accountID == row.accountID,
+              request.grants[row.vaultID] == grant,
+              manager(for: request, vault: row.vaultID)?.stableGeneration == generation else {
+            throw ContactAutofillError.changedPage
+        }
+        request.confirmedCrossOriginRow = rowID
+        return true
     }
 
     /// The action offers the Space's locked vaults without reading them. Unlocked logins stay available.
