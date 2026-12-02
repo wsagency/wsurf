@@ -4,7 +4,7 @@
 # WSurf MCP v2 Design Specification
 
 **Date:** 2026-11-24  
-**Status:** Phases 1–4 implemented. Background Chromium pre-warming remains planned.
+**Status:** Phases 1–4 implemented, including background Chromium pre-warming.
 
 **Scope:** Native WSurf MCP Server (`WSurf --mcp`), Page Automation Runtime, Autofill/Vault Integration, Developer Tools, and Settings
 
@@ -173,7 +173,11 @@ To guarantee that neither Vault-filled passwords nor user-typed passwords can be
 - **Fast-path delta observation:** Consolidate pre/post DOM digest and ref acknowledgement into fewer IPC round-trips, cutting typical `clickOnPage` / `typeOnPage` latency on Chromium and WebKit.
 - **Adaptive settle windows:** Shorten `PageSettle` quiet ceilings when no network requests, animations, or mutations are observed after an action, while honoring explicit `budget.settleMs`.
 - **Compound batching:** Optional action-sequence tool (`runSteps`) for deterministic local UI flows (fill + click + wait) with single-round-trip failure diagnostics.
-- **Background Chromium pre-warming:** Keep one standby Chromium renderer warm when the MCP server is enabled so `newTab` achieves sub-second first paint.
+- **Background Chromium pre-warming:** Once the MCP listener is ready, start Chromium at idle and prepare one hidden
+  `about:blank` browser for the current regular MCP profile and vault scope. After normal access and engine checks,
+  `newTab` can take that browser once, including in an Agent Micro Window. The claim requires the same profile
+  context, vault scope, Chromium mode and JavaScript setting. The standby has no tab, loads no website and goes into
+  no session or sync record. Cold creation remains available when the slot is empty or incompatible.
 
 **Implemented (Phase 2):** Chromium background `isTrusted` pointer and keyboard input through DevTools (`clickOnPage` with
 `x`/`y`, `button`, `clickCount`, `modifiers` or `pointer`; `hoverOnPage`; `scrollPage` wheel at a point; `dragOnPage` with
@@ -184,7 +188,9 @@ and `navigate`; cached digests keyed by page generation, document, observation, 
 readiness check; batch `fillFields` (one inspect round, one write round per field, one verify round, one settle) with
 `submitRef`/`submit`; `runSteps` (≤ 10 steps, fail-fast); `settle: none|fast|auto` and animation/off-screen noise filtering;
 per-tab call lanes with a 4-call FIFO and a global lane for sheets and focus; `--tools=core|playwright|all`;
-`screenshotPage` `includeSnapshot`. See MCP.md. Pre-warming remains planned.
+`screenshotPage` `includeSnapshot`. The standby is replenished at idle after a cooldown. Pressure suspends warming
+until memory returns to normal. Stopping MCP, retiring the profile or vault owner, quitting, and renderer or service loss
+all discard the standby. See MCP.md.
 
 ---
 

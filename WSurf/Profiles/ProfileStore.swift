@@ -476,6 +476,9 @@ final class ProfileStore {
         do {
             try await prepare()
             guard let profile = pendingErasures.first(where: { $0.id == id }), index(of: profile) == nil else { return .success(()) }
+            let standby = ChromiumRuntime.shared.mcpStandby
+            standby.discard(profileID: id)
+            await standby.waitForClose()
             await releaseWindows()
             // Drain the watches' final writes before deleting their folder.
             await BrowserProfileContext.existing(for: profile.id)?.pageWatches?.close()

@@ -28,6 +28,7 @@ final class ChromiumRemoteBrowser: ChromiumRemoteBrowserHandle {
     static let collapseTimeout: TimeInterval = 5
 
     weak var page: ChromiumPage?
+    var isStandby = false
     let connection: ChromiumRemote
     private(set) var id: Int64 = 0
     private(set) var isReady = false
@@ -206,12 +207,15 @@ final class ChromiumRemoteBrowser: ChromiumRemoteBrowserHandle {
     /// Makes the browser in the service: the profile's request context first, then the browser. Both go out in this order on the one
     /// control connection, so a DevTools command sent after this returns finds its browser (the service holds what arrives before
     /// CEF has made it). Throws when the service cannot be reached, refuses, or does not answer.
-    func create(context: BrowserProfileContext, size: CGSize, scale: CGFloat, hidden: Bool = false) async throws {
+    func create(
+        context: BrowserProfileContext, size: CGSize, scale: CGFloat, hidden: Bool = false,
+        mayCreate: (() -> Bool)? = nil
+    ) async throws {
         let cache = context.profile.isPrivate ? nil : ChromiumRuntime.shared.cacheDirectory(profileID: context.profile.id)
         let failure = ChromiumError.unavailable(String(localized: "Chromium could not open this tab."))
         guard await connection.ensureContext(id: context.contextID, cacheDirectory: cache) else { throw failure }
         // A close asked for while the context was being made goes first: the browser is never made (and so cannot be left behind).
-        guard !closeRequested, !isClosed else { throw ChromiumError.closed }
+        guard !closeRequested, !isClosed, mayCreate?() != false else { throw ChromiumError.closed }
         let message = CefRemoteMessage(CefRemote.Op.createBrowser, browser: id)
         message.set(CefRemote.Key.context, context.contextID.uuidString)
         message.set(CefRemote.Key.url, "about:blank")

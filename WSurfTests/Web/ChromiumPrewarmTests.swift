@@ -35,6 +35,8 @@ struct ChromiumPrewarmTests {
         private(set) var starts = 0
         var started = false
         var busy = false
+        var mcpEnabled = false
+        var terminating = false
         private(set) var prewarm: ChromiumPrewarm!
 
         init(idle: Duration, usesChromium: @escaping @MainActor () -> Bool) {
@@ -42,11 +44,25 @@ struct ChromiumPrewarmTests {
                 clock: clock, idleInterval: idle, usesChromium: usesChromium,
                 isStarted: { [unowned self] in started },
                 isBusy: { [unowned self] in busy },
+                mcpEnabled: { [unowned self] in mcpEnabled },
+                isTerminating: { [unowned self] in terminating },
                 start: { [unowned self] in
                     starts += 1
                     started = true
                 })
         }
+    }
+
+    @Test(arguments: [false, true])
+    func mcpCanStartChromiumWithoutTabsUnlessTerminating(terminating: Bool) async throws {
+        let rig = Rig(idle: idle) { false }
+        rig.prewarm.arm()
+        try #require(await waitUntil { rig.clock.pendingCount == 1 })
+        rig.mcpEnabled = true
+        rig.terminating = terminating
+        rig.clock.advance(by: idle)
+        try #require(await waitUntil { rig.prewarm.isFinished })
+        #expect(rig.starts == (terminating ? 0 : 1))
     }
 
     /// Lets what an advance of the clock resumed run: a task the clock released has had its turn once the main actor has been given up
@@ -197,8 +213,10 @@ struct ChromiumPrewarmTests {
             }
         }
         #expect(calls == 1)
+        #expect(failure.isPending)
         #expect(throws: Failure.self) { try failure.attempt(early: false) { calls += 1 } }
         #expect(calls == 1, "the tab shows the early failure and CEF is not started a second time")
+        #expect(!failure.isPending)
         try failure.attempt(early: false) { calls += 1 }
         #expect(calls == 2, "the start after that tries, as before")
     }

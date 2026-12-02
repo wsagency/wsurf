@@ -218,7 +218,7 @@ extension MCPBrowserSession {
                 return failure("This website requires WebKit and cannot open in Chromium.", code: .webKitRequired)
             }
             let resolvedEngine = engine ?? defaultTabEngine(for: origin, fallback: browser.agentCompanion?.defaultEngine ?? .chromium)
-            let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine)
+            let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby)
             grants[tab.id] = Grant(origin: origin, access: scope.access, source: .agentWindow)
             keepInWindow(tab)
             let effectiveEngine = tab.preferredEngine(for: url)
@@ -238,7 +238,7 @@ extension MCPBrowserSession {
                 return failure("Assistant access is off for this website.", code: .accessDenied)
             }
             let resolvedEngine = engine ?? defaultTabEngine(for: origin)
-            let tab = openInBackground(destination, engine: engine, defaultEngine: resolvedEngine)
+            let tab = openInBackground(destination, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby)
             grants[tab.id] = Grant(origin: origin, access: access, source: .standing)
             keepInWindow(tab)
             return openedTabResult(tab, url: destination, engine: resolvedEngine)
@@ -259,7 +259,7 @@ extension MCPBrowserSession {
             return failure("Assistant access is off for this website.", code: .accessDenied)
         }
         let resolvedEngine = engine ?? defaultTabEngine(for: origin)
-        let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine)
+        let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby)
         grants[tab.id] = Grant(origin: origin, access: .control, source: viaDefault ? .appDefault : .sheet)
         keepInWindow(tab)
         return openedTabResult(tab, url: url, engine: resolvedEngine)
@@ -283,9 +283,12 @@ extension MCPBrowserSession {
 
     /// A tab this connection opens: it never takes the place of the person's tab. In a window with no tab there is nothing to
     /// replace, so it becomes the tab the window shows.
-    private func openInBackground(_ url: URL, engine: BrowserEngine? = nil, defaultEngine: BrowserEngine? = nil) -> BrowserTab {
+    private func openInBackground(
+        _ url: URL, engine: BrowserEngine? = nil, defaultEngine: BrowserEngine? = nil, standby: MCPChromiumStandby? = nil
+    ) -> BrowserTab {
         let tab = browser.newTab(
-            url: url, activate: browser.activeTab == nil, transition: .agent, engine: engine, defaultEngine: defaultEngine)
+            url: url, activate: browser.activeTab == nil, transition: .agent, engine: engine, defaultEngine: defaultEngine,
+            chromiumStandby: standby)
         openedTabs.insert(tab.id)
         attributeAgentTab(tab)
         return tab
