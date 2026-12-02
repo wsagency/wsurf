@@ -206,6 +206,35 @@ struct ChromiumProfileDataTests {
     }
 
     @Test(.boundedWebViews)
+    func aCancelledClearPersistsCookieDeletionWhileTheOtherBrowserStaysOpen() async throws {
+        let profile = regularProfile()
+        let context = BrowserProfileContext(profile: profile)
+        try await runtime.withHiddenPage(context: context) { live in
+            let seeded = try await live.command("Network.setCookie", params: [
+                "name": "cancelled-clear", "value": "remove", "url": "https://example.test/",
+                "expires": Date().addingTimeInterval(3600).timeIntervalSince1970,
+            ])
+            try #require(seeded["success"] as? Bool == true)
+            try await flushCookies(context)
+            try #require(try storedCookieNames(profile).contains("cancelled-clear"))
+            let before = runtime.cookieFlushCount
+
+            let clear = Task {
+                try await runtime.clearData(context: context, plan: .allTime([.cookies, .cache])) { _, method, _ in
+                    #expect(method == "Network.clearBrowserCache")
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    try Task.checkCancellation()
+                }
+            }
+            await #expect(throws: CancellationError.self) { try await clear.value }
+            #expect(!live.isClosed)
+            #expect(runtime.cookieFlushCount == before + 1)
+            #expect(try !storedCookieNames(profile).contains("cancelled-clear"))
+        }
+        try await runtime.erase(profile: profile)
+    }
+
+    @Test(.boundedWebViews)
     func clearingOneSiteThenEverythingRemovesTheDataFromDisk() async throws {
         let server = try await HTTPFixtureServer.start(routes: ["/": .html("<!doctype html><title>Persist</title>")])
         defer { withExtendedLifetime(server) {} }

@@ -54,7 +54,8 @@ struct ChromiumPreparationTests {
         await context.endPrivateSession()
     }
 
-    @Test func inProcessStartupRefusesToInitializeWhileTheErasureLockIsHeld() throws {
+    @Test(arguments: [false, true])
+    func inProcessStartupRefusesToInitializeWhileTheErasureLockIsHeld(early: Bool) throws {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let runtime = ChromiumRuntime(rootDirectory: directory.appending(path: "Chromium"))
@@ -66,13 +67,17 @@ struct ChromiumPreparationTests {
         try #require(flock(lock, LOCK_EX | LOCK_NB) == 0)
 
         var starts = 0
+        let started = ContinuousClock.now
         let refusal = #expect(throws: ChromiumError.self) {
-            try runtime.ensureInitialized(nativeIsInitialized: false) { _ in starts += 1 }
+            try runtime.ensureInitialized(nativeIsInitialized: false, early: early) { _ in starts += 1 }
+        }
+        if early {
+            #expect(started.duration(to: .now) < .milliseconds(500), "speculative startup makes a single lock attempt")
         }
         #expect(refusal?.errorDescription == String(localized: "Chromium profile erasure is busy. Try again."))
         #expect(starts == 0)
         try #require(flock(lock, LOCK_UN) == 0)
-        try runtime.ensureInitialized(nativeIsInitialized: false) { _ in starts += 1 }
+        try runtime.ensureInitialized(nativeIsInitialized: false, early: early) { _ in starts += 1 }
         #expect(starts == 1)
     }
 

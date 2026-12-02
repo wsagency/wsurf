@@ -98,7 +98,6 @@ final class ChromiumRuntime {
 
     /// The failure of an early start (`startEarly`), kept for the next start to report (`EarlyStartFailure`).
     private var earlyStart = EarlyStartFailure()
-    private var isStartingEarly = false
 
     /// Starts CEF ahead of the first Chromium tab (`ChromiumPrewarm`). A failure is kept for that tab to show.
     @discardableResult
@@ -111,10 +110,8 @@ final class ChromiumRuntime {
             return true
         }
         guard !isInitialized else { return true }
-        isStartingEarly = true
-        defer { isStartingEarly = false }
         do {
-            try ensureInitialized()
+            try ensureInitialized(early: true)
             return true
         } catch {
             // The error text can hold the Chromium folder's path, which holds the user name.
@@ -140,15 +137,15 @@ final class ChromiumRuntime {
     private(set) var ensureInitializedCalls = 0
     #endif
 
-    func ensureInitialized() throws {
-        try ensureInitialized(nativeIsInitialized: isInitialized) { configuration in
+    func ensureInitialized(early: Bool = false) throws {
+        try ensureInitialized(nativeIsInitialized: isInitialized, early: early) { configuration in
             try CefRuntime.shared.initialize(configuration: configuration)
             // Our native clients own their browser lifetimes, not CefKit's browser registry.
             CEFApplication.setTerminateHandler(nil)
         }
     }
 
-    func ensureInitialized(nativeIsInitialized: Bool, initialize: (CefConfiguration) throws -> Void) throws {
+    func ensureInitialized(nativeIsInitialized: Bool, early: Bool = false, initialize: (CefConfiguration) throws -> Void) throws {
         #if DEBUG
         ensureInitializedCalls += 1
         #endif
@@ -166,7 +163,8 @@ final class ChromiumRuntime {
         }
         defer { free(canonical) }
         rootDirectory = URL(filePath: String(cString: canonical), directoryHint: .isDirectory)
-        guard removeErasedProfiles(waitForLock: CefProfileErasure.startupLockWait) != .lockContended else {
+        let erasureLockWait = early ? .zero : CefProfileErasure.startupLockWait
+        guard removeErasedProfiles(waitForLock: erasureLockWait) != .lockContended else {
             throw ChromiumError.unavailable(String(localized: "Chromium profile erasure is busy. Try again."))
         }
         var configuration = CefConfiguration()
@@ -195,7 +193,7 @@ final class ChromiumRuntime {
         // The main thread waits here for the framework load, CEF's own start and the check of the two against each other. CefKit
         // does the three in one call, so there is one interval for them.
         try Pipeline.signposter.withIntervalSignpost("cef.initialize") {
-            try earlyStart.attempt(early: isStartingEarly) {
+            try earlyStart.attempt(early: early) {
                 try initialize(configuration)
             }
         }
@@ -516,8 +514,16 @@ final class ChromiumRuntime {
         guard let entry = contexts[contextID], entry.isStarted,
               let manager = entry.raw.pointee.get_cookie_manager?(entry.raw, nil) else { return }
         defer { ChromiumInterop.release(UnsafeMutableRawPointer(manager)) }
+        _ = requestCookieStoreFlush(manager)
+    }
+
+    func requestCookieStoreFlush(
+        _ manager: UnsafeMutablePointer<cef_cookie_manager_t>,
+        makeCallback: () -> UnsafeMutablePointer<cef_completion_callback_t>? = { nil }
+    ) -> Bool {
+        guard let flush = manager.pointee.flush_store else { return false }
         cookieFlushCount += 1
-        _ = manager.pointee.flush_store?(manager, nil)
+        return flush(manager, makeCallback()) != 0
     }
 
     func releaseContext(contextID: UUID, memoryOnly: Bool = false) async {
