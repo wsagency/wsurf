@@ -262,6 +262,33 @@ struct ChromiumProfileDataTests {
         try await runtime.erase(profile: profile)
     }
 
+    @Test(.boundedWebViews)
+    func aStandbyContextCreatedDuringALimitedClearDoesNotChangeThePreflightDecision() async throws {
+        let profile = regularProfile()
+        let context = BrowserProfileContext(profile: profile)
+        try #require(!runtime.hasContext(contextID: context.contextID))
+        let cookie = try #require(HTTPCookie(properties: [
+            .name: "limited-clear", .value: "remove", .domain: "example.test", .path: "/",
+        ]))
+        await context.dataStore.httpCookieStore.setCookie(cookie)
+        try #require(await context.dataStore.httpCookieStore.allCookies().contains { $0.name == cookie.name })
+        try #require(context.history.record(url: "https://example.test/", title: "Remove this visit") != nil)
+
+        try await BrowsingData.clear([.cookies, .history], range: .hour, history: context.history, context: context) { store, types, since in
+            // Standby preparation may create the first Chromium context while WebKit is clearing its store.
+            do {
+                try await runtime.prepareContext(for: context)
+            } catch {
+                Issue.record("Could not prepare the simulated standby context: \(error)")
+            }
+            await store.removeData(ofTypes: types, modifiedSince: since)
+        }
+        #expect(runtime.hasContext(contextID: context.contextID))
+        #expect(context.history.visits.isEmpty)
+        #expect(await context.dataStore.httpCookieStore.allCookies().isEmpty)
+        try await runtime.erase(profile: profile)
+    }
+
     /// Clearing everything (Clear Browsing Data, Clear on Quit) reaches a disk profile that no tab opened in this run, which
     /// Chromium first has to load: CEF opens no page on it until then.
     @Test(.boundedWebViews)

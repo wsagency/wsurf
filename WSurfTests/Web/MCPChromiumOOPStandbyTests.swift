@@ -220,7 +220,6 @@ struct MCPChromiumOOPStandbyTests {
             ])
             try #require(seeded["success"] as? Bool == true)
             #expect(await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts) + 1)
-            #expect(await remote.releaseMemoryContext(id: privateContext.contextID) == false, "a live browser still owns the context")
             await privateContext.endPrivateSession()
             #expect(page.isClosed)
             #expect(await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts))
@@ -231,6 +230,47 @@ struct MCPChromiumOOPStandbyTests {
         try await runtime.erase(profile: context.profile)
     }
 
+    @Test func theServiceReleasesAPrivateContextAfterThePageCloseTimedOut() async throws {
+        let context = newContext()
+        try await withStandby(context) { _, standby in
+            let before = try #require(await stats())
+            let privateContext = BrowserProfileContext(profile: .privateBrowsing())
+            let page = ChromiumPage(context: privateContext)
+            try await page.ensureReady()
+            let browserID = try #require(page.remote?.id)
+            let clock = TestClock()
+            page.closeClock = clock
+            let hold = CefRemoteMessage(CefRemote.Op.debugHoldBrowserClose, browser: browserID)
+            hold.set(CefRemote.Key.flag, true)
+            guard case let .value(answer) = await remote.request(hold), answer.bool(CefRemote.Key.success) else {
+                Issue.record("The service could not hold the private browser close")
+                return
+            }
+
+            let cleanup = Task { await privateContext.endPrivateSession() }
+            try #require(await waitUntil { clock.pendingCount == 1 })
+            clock.advance(by: ChromiumPage.closeTimeout)
+            await cleanup.value
+            #expect(page.isClosed)
+            #expect(!remote.hasContext(id: privateContext.contextID), "the service acknowledged the deferred release")
+            #expect(await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts) + 1)
+            let create = CefRemoteMessage(CefRemote.Op.createBrowser, browser: browserID + 10_000)
+            create.set(CefRemote.Key.context, privateContext.contextID.uuidString)
+            guard case let .value(refusal) = await remote.request(create) else {
+                Issue.record("The service did not answer the create request")
+                return
+            }
+            #expect(refusal.string(CefRemote.Key.error) == "the context is being released")
+
+            let resume = CefRemoteMessage(CefRemote.Op.debugHoldBrowserClose, browser: browserID)
+            _ = await remote.request(resume)
+            try #require(await waitUntil { await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts) })
+            #expect(await stats()?.int(CefRemote.Key.pid) == before.int(CefRemote.Key.pid))
+            #expect(!standby.isClosed)
+        }
+        try await runtime.erase(profile: context.profile)
+    }
+
     @Test(arguments: ["Network.clearBrowserCookies", "Network.clearBrowserCache"])
     func chromiumClearContinuesAfterAnIndependentFailure(failingMethod: String) async throws {
         try enableService()
@@ -238,11 +278,15 @@ struct MCPChromiumOOPStandbyTests {
         let site = try #require(URL(string: "https://example.test/"))
         runtime.recordOrigin(site, under: nil, context: context)
         // Keep a regular browser in this context so only an explicit flush can change the counter during the clear.
-        try await runtime.withHiddenPage(context: context) { _ in
+        try await runtime.withHiddenPage(context: context) { live in
+            let seeded = try await live.command("Network.setCookie", params: [
+                "name": "independent-clear", "value": "remove", "url": site.absoluteString,
+            ])
+            try #require(seeded["success"] as? Bool == true)
             let before = try #require(await stats()).int(CefRemote.Key.flushes)
             var commands: [String] = []
             let failure = await #expect(throws: ChromiumError.self) {
-                try await runtime.clearData(context: context, kinds: [.cookies, .cache], since: .distantPast) { page, method, params in
+                try await runtime.clearData(context: context, plan: .allTime([.cookies, .cache])) { page, method, params in
                     commands.append(method)
                     guard method != failingMethod else { throw ChromiumError.protocolFailure("Injected clear failure") }
                     _ = try await page.command(method, params: params)
@@ -254,7 +298,10 @@ struct MCPChromiumOOPStandbyTests {
                 : String(localized: "Chromium cache could not be cleared.")
             #expect(failure?.errorDescription == message)
             #expect(commands == ["Network.clearBrowserCookies", "Network.clearBrowserCache", "Storage.clearDataForOrigin"])
-            #expect(await stats()?.int(CefRemote.Key.flushes) == before + (cookiesFailed ? 0 : 1))
+            let reply = try await live.command("Storage.getCookies")
+            let cookies = try #require(reply["cookies"] as? [[String: Any]])
+            #expect(!cookies.contains { $0["name"] as? String == "independent-clear" })
+            #expect(await stats()?.int(CefRemote.Key.flushes) == before + 1)
         }
         try await runtime.erase(profile: context.profile)
     }

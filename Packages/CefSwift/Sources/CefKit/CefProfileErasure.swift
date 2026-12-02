@@ -6,6 +6,7 @@ import Foundation
 /// Shared by WSurf and its service. The marker is a file under Chromium's root, and the durable catalog is its sibling.
 public enum CefProfileErasure {
     public static let catalogName = "profiles.json"
+    public static let startupLockWait: Duration = .milliseconds(750)
     private static let adoptionExtension = "adopting"
 
     public enum ReplayResult: Equatable, Sendable {

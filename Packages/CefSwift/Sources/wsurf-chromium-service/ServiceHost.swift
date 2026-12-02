@@ -43,9 +43,12 @@ final class ServiceHost {
 
     private var contexts: [String: RequestContext] = [:]
     private var releasingCachePaths: Set<String> = []
+    private var releasingMemoryContexts: Set<String> = []
     private let cookieFlushes = CefRemoteRequests<Bool>(defaultTimeout: 1.5)
     #if WSURF_SERVICE_DEBUG_OPS
     private var holdNextCookieFlush = false
+    /// A held browser's value records whether the host has asked it to close yet.
+    private var heldBrowserCloses: [Int64: Bool] = [:]
     #endif
     /// The open browsers by id (WSurf assigns the ids), and the DEBUG stubs, which count as open browsers too so that the
     /// lifecycle can be tested without CEF.
@@ -318,6 +321,8 @@ final class ServiceHost {
             failure = "a context needs an id"
         } else if !path.isEmpty && resolved == nil {
             failure = "the cache path must be inside the root cache path"
+        } else if releasingMemoryContexts.contains(identifier) {
+            failure = "the context is being released"
         } else if let resolved, releasingCachePaths.contains(resolved) {
             failure = "the context is being released"
         } else if contexts[identifier] == nil {
@@ -385,11 +390,24 @@ final class ServiceHost {
 
     private func releaseMemoryContext(_ message: CefRemoteMessage, from peer: xpc_connection_t) {
         let id = message.string(CefRemote.Key.context)
-        let allowed = !id.isEmpty && contexts[id]?.cachePath == nil && !browsers.values.contains { $0.contextID == id }
-        if allowed, let context = contexts.removeValue(forKey: id) {
+        guard !id.isEmpty, contexts[id]?.cachePath == nil else {
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, false) }
+            return
+        }
+        if contexts[id] != nil {
+            releasingMemoryContexts.insert(id)
+            finishMemoryRelease(for: id)
+        }
+        // Acknowledge ownership of deferred teardown even if the client's close already timed out.
+        reply(to: message, on: peer) { $0.set(CefRemote.Key.success, true) }
+    }
+
+    private func finishMemoryRelease(for id: String) {
+        guard releasingMemoryContexts.contains(id), !browsers.values.contains(where: { $0.contextID == id }) else { return }
+        releasingMemoryContexts.remove(id)
+        if let context = contexts.removeValue(forKey: id) {
             Native.release(UnsafeMutableRawPointer(context.raw))
         }
-        reply(to: message, on: peer) { $0.set(CefRemote.Key.success, allowed) }
     }
 
     private final class CookieFlush {
@@ -580,6 +598,8 @@ final class ServiceHost {
             duplicate = true
         } else if !contextID.isEmpty && contexts[contextID] == nil {
             failure = "unknown context"
+        } else if releasingMemoryContexts.contains(contextID) {
+            failure = "the context is being released"
         } else if let path = contexts[contextID]?.cachePath, releasingCachePaths.contains(path) {
             failure = "the context is being released"
         } else if url.isEmpty {
@@ -614,7 +634,11 @@ final class ServiceHost {
 
     /// A browser reached the end of its life (`on_before_close`, or it never was made): WSurf is told, and the host lets it go.
     func browserDidClose(_ id: Int64) {
-        guard browsers.removeValue(forKey: id) != nil else { return }
+        guard let browser = browsers.removeValue(forKey: id) else { return }
+        #if WSURF_SERVICE_DEBUG_OPS
+        heldBrowserCloses[id] = nil
+        #endif
+        finishMemoryRelease(for: browser.contextID)
         accessibilityBrowsers.remove(id)
         send(CefRemoteMessage(CefRemote.Event.browserClosed, browser: id))
         browsersChanged()
@@ -642,6 +666,12 @@ final class ServiceHost {
 
     private func closeBrowser(_ id: Int64) {
         if let browser = browsers[id] {
+            #if WSURF_SERVICE_DEBUG_OPS
+            if !exiting, heldBrowserCloses[id] != nil {
+                heldBrowserCloses[id] = true
+                return
+            }
+            #endif
             // The answer is `browser.closed`, sent when CEF has closed it (`browserDidClose`).
             browser.requestClose()
             return
@@ -882,6 +912,17 @@ final class ServiceHost {
             note(DebugOps.debugHoldCookieFlush)
             holdNextCookieFlush = true
             reply(to: message, on: peer) { $0.set(CefRemote.Key.success, true) }
+        case CefRemote.Op.debugHoldBrowserClose:
+            guard isHost(peer, for: message) else { return true }
+            note(DebugOps.debugHoldBrowserClose)
+            let id = message.browser
+            let exists = browsers[id] != nil
+            if message.bool(CefRemote.Key.flag), exists {
+                heldBrowserCloses[id] = false
+            } else if heldBrowserCloses.removeValue(forKey: id) == true {
+                closeBrowser(id)
+            }
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, exists) }
         case CefRemote.Op.debugMemoryPressure:
             note(DebugOps.debugMemoryPressure)
             // An exit the handler decides on runs later (the linger's onExit hops to the main queue), so the answer still goes.

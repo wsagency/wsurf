@@ -59,12 +59,16 @@ final class ChromiumRuntime {
         }
     )
 
-    private init() {
+    private convenience init() {
         let directory = AppDatabase.ownsSession
             ? AppDatabase.supportDirectory.appendingPathComponent("Chromium", isDirectory: true)
             : FileManager.default.temporaryDirectory.appendingPathComponent("wsurf-run-\(UUID().uuidString)", isDirectory: true)
                 .appendingPathComponent("Chromium", isDirectory: true)
-        rootDirectory = directory.resolvingSymlinksInPath()
+        self.init(rootDirectory: directory)
+    }
+
+    init(rootDirectory: URL) {
+        self.rootDirectory = rootDirectory.resolvingSymlinksInPath()
     }
 
     var isInitialized: Bool {
@@ -137,11 +141,19 @@ final class ChromiumRuntime {
     #endif
 
     func ensureInitialized() throws {
+        try ensureInitialized(nativeIsInitialized: isInitialized) { configuration in
+            try CefRuntime.shared.initialize(configuration: configuration)
+            // Our native clients own their browser lifetimes, not CefKit's browser registry.
+            CEFApplication.setTerminateHandler(nil)
+        }
+    }
+
+    func ensureInitialized(nativeIsInitialized: Bool, initialize: (CefConfiguration) throws -> Void) throws {
         #if DEBUG
         ensureInitializedCalls += 1
         #endif
         guard !hasShutdown else { throw ChromiumError.closed }
-        guard !isInitialized else { return }
+        guard !nativeIsInitialized else { return }
         // The first Chromium start of the process decides where Chromium runs (`ChromiumOOP`); a process that took the service
         // never starts CEF here, because CEF holds a process-singleton lock on its root cache path.
         if let refusal = Self.inProcessStartRefusal(mode: ChromiumOOP.resolveMode()) {
@@ -154,7 +166,9 @@ final class ChromiumRuntime {
         }
         defer { free(canonical) }
         rootDirectory = URL(filePath: String(cString: canonical), directoryHint: .isDirectory)
-        removeErasedProfiles()
+        guard removeErasedProfiles(waitForLock: CefProfileErasure.startupLockWait) != .lockContended else {
+            throw ChromiumError.unavailable(String(localized: "Chromium profile erasure is busy. Try again."))
+        }
         var configuration = CefConfiguration()
         configuration.noSandbox = false
         // Test and staged profiles are disposable and must not request the user's keychain.
@@ -182,11 +196,9 @@ final class ChromiumRuntime {
         // does the three in one call, so there is one interval for them.
         try Pipeline.signposter.withIntervalSignpost("cef.initialize") {
             try earlyStart.attempt(early: isStartingEarly) {
-                try CefRuntime.shared.initialize(configuration: configuration)
+                try initialize(configuration)
             }
         }
-        // Our native clients own their browser lifetimes, not CefKit's browser registry.
-        CEFApplication.setTerminateHandler(nil)
         // ponytail: CEF stays initialized until quit; a separate engine process is the upgrade if its idle RAM proves material.
     }
 

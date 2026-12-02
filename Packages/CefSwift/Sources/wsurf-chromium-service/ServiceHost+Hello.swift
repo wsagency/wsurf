@@ -65,7 +65,8 @@ extension ServiceHost {
     func startCEF(_ parameters: HelloParameters) throws {
         guard !CefRuntime.shared.isInitialized else { return }
         // A new service owns this root before any CEF context can start writing there.
-        guard CefProfileErasure.replay(root: URL(filePath: parameters.root, directoryHint: .isDirectory), waitForLock: .milliseconds(750)) != .lockContended else {
+        let root = URL(filePath: parameters.root, directoryHint: .isDirectory)
+        guard CefProfileErasure.replay(root: root, waitForLock: CefProfileErasure.startupLockWait) != .lockContended else {
             throw ServiceError(text: CefRemote.erasureBusyError)
         }
         let started = Clock.nowNanoseconds

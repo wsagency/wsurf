@@ -861,7 +861,7 @@ final class BrowserApplication {
     func clearDataOnQuitIfNeeded() async throws {
         // Preflight all persistent contexts before deleting any data or closing private pages.
         for context in usedProfiles.values where context.settings.clearsDataOnQuit {
-            try ChromiumRuntime.shared.preflightClearData(context: context, kinds: [.cookies, .cache], since: .distantPast)
+            _ = try ChromiumRuntime.shared.preflightClearData(context: context, kinds: [.cookies, .cache], since: .distantPast)
         }
         for coordinator in windows where coordinator.profiles.isPrivate {
             coordinator.closePeekImmediately()
