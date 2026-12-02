@@ -60,6 +60,9 @@ extension BrowserModel {
             }
             pendingSpaceStore = nil
             adoptSpaces(store?.spaces.map(\.id) ?? [])
+            for space in store?.spaces ?? [] where space.vault != nil {
+                _ = vaultScope(in: space.id)
+            }
         }
     }
 
@@ -200,6 +203,7 @@ extension BrowserModel {
         knownSpaceIDs.contains(id) ? id : nil
     }
 
+    /// Copies the row's placement evidence for duplicates and micro placeholders, including future pin demotion.
     func copySpace(from source: BrowserTab, to tab: BrowserTab) {
         tab.spaceID = source.spaceID
         if unplacedSpaceRows.contains(.tab(source.id)) {
@@ -207,6 +211,46 @@ extension BrowserModel {
         } else if !unplacedSpaceRows.isEmpty {
             unplacedSpaceRows.remove(.tab(tab.id))
         }
+    }
+
+    func isUnplaced(_ item: SidebarItem, in tree: SidebarTree? = nil) -> Bool {
+        // A legacy pin keeps its marker for a future unpin, but follows the Space on screen while kept.
+        unplacedSpaceRows.contains(item) && !isPinned(item, in: tree)
+    }
+
+    enum LinkPlacement {
+        case space(UUID)
+        case unplaced
+    }
+
+    func linkPlacement(from opener: BrowserTab?) -> LinkPlacement? {
+        guard let opener, opener.context === context else { return nil }
+        let item = SidebarItem.tab(opener.id)
+        if !isPinned(item, in: sidebarTree) {
+            if let space = opener.spaceID {
+                return .space(space)
+            }
+            if unplacedSpaceRows.contains(item) {
+                return .unplaced
+            }
+        }
+        return (currentSpaceID ?? pendingSpaceStore?.selection).map(LinkPlacement.space)
+    }
+
+    func applyLinkPlacement(_ placement: LinkPlacement?, to tab: BrowserTab) {
+        let item = SidebarItem.tab(tab.id)
+        switch placement {
+        case .space(let id) where knownSpaceIDs.contains(id) || pendingSpaceStore != nil:
+            unplacedSpaceRows.remove(item)
+            tab.spaceID = id
+        case .unplaced, .space:
+            unplacedSpaceRows.insert(item)
+            tab.spaceID = nil
+        case nil:
+            unplacedSpaceRows.remove(item)
+            tab.spaceID = nil
+        }
+        tab.refreshVaultScope()
     }
 
     private func assignSpace(_ space: UUID?, to item: SidebarItem, unplaced: Bool = false) {
@@ -241,7 +285,7 @@ extension BrowserModel {
         if let space = spaceID(ofItem: item) {
             return space != id
         }
-        return unplacedSpaceRows.contains(item) && !isPinned(item)
+        return isUnplaced(item)
     }
 
     /// Moves rows of the space on screen to the top of space `id`, out of any folder. Both panes of a split go

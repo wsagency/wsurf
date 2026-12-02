@@ -310,6 +310,7 @@ private struct WebPane: View {
         if let internalPage = tab.internalPage {
             InternalPageSurface(
                 page: internalPage,
+                tab: tab,
                 browser: browser,
                 coordinator: coordinator,
                 settingsWorkspace: settingsWorkspace
@@ -319,7 +320,7 @@ private struct WebPane: View {
             page
                 .overlay {
                     if showsStartPage {
-                        StartPage(browser: browser, coordinator: coordinator)
+                        StartPage(browser: browser, coordinator: coordinator, tab: tab)
                             .transition(.identity)
                     }
                 }

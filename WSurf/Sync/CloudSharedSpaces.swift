@@ -506,6 +506,8 @@ final class CloudSharedSpaces {
             guard persistLinks() else { throw SharedCatalogError.storage }
         }
         try store.ensureJoinedSpace(id: local, name: item.title, symbol: item.symbol ?? Space.defaultSymbol, color: item.color.flatMap(TabFolderColor.init))
+        // The Spaces file is already durable even if writing the link checkpoint fails.
+        refreshSpaceMembership(in: profileWindows(profile), from: store)
         if linked == nil {
             let pending = link
             link.spaces[local] = item.id
@@ -553,8 +555,12 @@ final class CloudSharedSpaces {
         catalog.discardPending(for: profileID, ids: unused, category: .pins)
     }
 
+    func profileWindows(_ profile: Profile) -> [BrowserModel] {
+        windows().filter { !$0.opensPrivately && $0.context.profile.id == profile.id && $0.sessionClosedAt == nil }
+    }
+
     func regularWindows(_ profile: Profile) -> [BrowserModel] {
-        windows().filter { !$0.opensPrivately && $0.context.profile.id == profile.id && $0.sessionClosedAt == nil && $0.windowKind == .standard }
+        profileWindows(profile).filter { $0.windowKind == .standard }
     }
 
     @discardableResult

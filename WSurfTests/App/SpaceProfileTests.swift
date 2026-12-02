@@ -5,6 +5,7 @@
 
 import AppKit
 import Foundation
+import os
 import Testing
 import WebKit
 import WSurfCore
@@ -55,6 +56,373 @@ struct SpaceProfileTests {
     }
 
     // MARK: - Separate sign-ins
+
+    @Test(arguments: [false, true])
+    func switchingToAnEmptySpaceClosesAPeekOverAnActivePin(dismissalStarted: Bool) async throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let coordinator = fixture.coordinator
+        let browser = coordinator.browser
+        let store = SpaceStore(profile: browser.context.profile, file: nil)
+        let other = store.add(name: "Other")
+        browser.adoptSpaces(from: store)
+        let pin = browser.addPage("https://peek-pin.example.test/")
+        browser.pin(pin)
+        browser.activate(pin)
+        let peek = browser.makePeekTab(try #require(URL(string: "about:blank")), from: pin)
+        coordinator.peek.show(peek, from: pin.id, at: .zero)
+        let page = peek.page
+        let generation = page.credentialGeneration
+        try #require(coordinator.shownPeek === peek)
+
+        if dismissalStarted {
+            let retired = peek.onPageRetired
+            peek.onPageRetired = { outgoing in
+                retired?(outgoing)
+                // Start dismissal after the switch has begun, before it installs the replacement.
+                #expect(coordinator.peek.dismiss(using: browser, clock: TestClock()))
+                #expect(!peek.isClosed && page.credentialGeneration > generation)
+                #expect(page.vaultScope == .unavailable)
+                browser.switchSpace(to: other.id)
+            }
+            let otherEngine: BrowserEngine = page.engine == .webKit ? .chromium : .webKit
+            try #require(await peek.replaceEngine(with: otherEngine))
+            peek.onPageRetired = retired
+            let replacement = try #require(peek.liveView)
+            #expect(replacement !== page && replacement.engine == otherEngine)
+            #expect(replacement.vaultScope == .unavailable)
+            #expect(replacement.credentialGeneration > 0)
+            #expect(throws: CredentialVaultError.unauthorized) {
+                try replacement.vaultScope.manager(for: UUID())
+            }
+            #expect(browser.vaultScope(for: peek) == .unavailable)
+            coordinator.peek.show(peek, from: pin.id, at: .zero)
+            coordinator.keepPeek()
+            #expect(!browser.tabs.contains { $0 === peek })
+        } else {
+            browser.switchSpace(to: other.id)
+        }
+
+        #expect(browser.activeTab === pin)
+        #expect(browser.currentSpaceID == other.id)
+        #expect(coordinator.peek.tab == nil && coordinator.shownPeek == nil)
+        #expect(page.credentialGeneration > generation)
+        #expect(peek.isClosed != dismissalStarted)
+    }
+
+    @Test(arguments: ["", "-retry"])
+    func aCutoverMarkerWithdrawsLiveSpaceVaultAccess(suffix: String) async throws {
+        try await withColdSelectedVaultPage { profile, reader, page, selected in
+            let cutover = profile.supportDirectory.appending(path: "Credentials.vault.cutover-v1" + suffix)
+            let stamp = await reader.membershipStamp()
+            let generation = page.credentialGeneration
+
+            try Data("fixture".utf8).write(to: cutover)
+            #expect(await reader.membershipStamp() != stamp)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > generation)
+            try FileManager.default.removeItem(at: cutover)
+            #expect(await waitUntil { page.vaultScope == selected })
+        }
+    }
+
+    @Test func aVaultFileACLWithdrawsLiveSpaceVaultAccess() async throws {
+        try await withColdSelectedVaultPage { profile, reader, page, selected in
+            let file = profile.supportDirectory.appending(path: "Credentials.vault")
+            let stamp = await reader.membershipStamp()
+            let generation = page.credentialGeneration
+            let comparedKeys: Set<FileAttributeKey> = [.systemFileNumber, .size, .modificationDate, .posixPermissions]
+            let before = try FileManager.default.attributesOfItem(atPath: file.path).filter { comparedKeys.contains($0.key) } as NSDictionary
+            defer { try? changeACL(["-N"], of: file) }
+
+            try changeACL(["+a", "everyone deny read"], of: file)
+            let after = try FileManager.default.attributesOfItem(atPath: file.path).filter { comparedKeys.contains($0.key) } as NSDictionary
+            #expect(after == before)
+            await #expect(throws: CredentialStoreError.self) { try await reader.listing() }
+            #expect(await reader.membershipStamp() != stamp)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > generation)
+
+            try changeACL(["-N"], of: file)
+            #expect(await waitUntil { page.vaultScope == selected })
+        }
+    }
+
+    @Test func aDanglingVaultSymlinkAndTargetACLFollowStoreAccessDecisions() async throws {
+        try await withColdSelectedVaultPage { profile, reader, page, selected in
+            let vault = profile.supportDirectory.appending(path: "Credentials.vault")
+            let target = profile.supportDirectory.appending(path: "Credentials.vault.linked-target")
+            let stubBytes = try Data(contentsOf: vault)
+            defer { try? changeACL(["-N"], of: target) }
+
+            try FileManager.default.removeItem(at: vault)
+            VaultStateChanges.shared.forgetMembership(profile.id)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == selected })
+            let absentStamp = await reader.membershipStamp()
+            let absentGeneration = page.credentialGeneration
+
+            try FileManager.default.createSymbolicLink(atPath: vault.path, withDestinationPath: target.lastPathComponent)
+            await #expect(throws: CredentialStoreError.self) { try await reader.listing() }
+            #expect(await reader.membershipStamp() != absentStamp)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > absentGeneration)
+
+            try stubBytes.write(to: target)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == selected })
+            let linkedStamp = await reader.membershipStamp()
+            let linkedGeneration = page.credentialGeneration
+
+            try changeACL(["+a", "everyone deny read"], of: target)
+            await #expect(throws: CredentialStoreError.self) { try await reader.listing() }
+            #expect(await reader.membershipStamp() != linkedStamp)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > linkedGeneration)
+
+            try changeACL(["-N"], of: target)
+            try #require(await waitUntil(timeout: .seconds(5)) { page.vaultScope == selected })
+        }
+    }
+
+    private func changeACL(_ arguments: [String], of file: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/chmod")
+        process.arguments = arguments + [file.path]
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+
+    private func withColdSelectedVaultPage(
+        _ verify: (Profile, ProfileVaultStore, BrowserPage, BrowserVaultScope) async throws -> Void
+    ) async throws {
+        try await VaultManagerFixture.with(vaults: [.locked]) { profile, _, vaults in
+            let fixture = Fixture()
+            defer { fixture.close(keeping: [profile.id]) }
+            let owner = try #require(fixture.catalog.adopt(id: profile.id, name: profile.name, symbol: profile.symbol, color: profile.color))
+            let vaultID = try #require(vaults.first?.vaultID)
+            let reader = try CredentialManager.store(for: profile)
+            VaultStateChanges.shared.forgetMembership(profile.id)
+            let browser = BrowserModel(context: .shared(for: fixture.work), database: .temporary())
+            defer { browser.closeAllTabs(saving: false) }
+            browser.vaultProfileCatalog = fixture.catalog
+            let store = SpaceStore(profile: fixture.work, file: fixture.file.deletingLastPathComponent().appending(path: "selected-vault-spaces.json"))
+            let home = try #require(store.spaces.first)
+            _ = try store.saveEditorChoice(.init(name: "Selected", symbol: "key", vault: .init(profileID: owner.id, vaultID: vaultID)), editing: home)
+            browser.adoptSpaces(from: store)
+            let page = browser.newTab().page
+            let selected = BrowserVaultScope.selected(owner: owner, vaultID: vaultID)
+            try #require(await waitUntil { page.vaultScope == selected })
+            try await verify(profile, reader, page, selected)
+        }
+    }
+
+    @Test func aColdSpaceVaultScopeTracksVaultsWrittenByAnotherStore() async throws {
+        try await VaultManagerFixture.with(vaults: []) { profile, _, _ in
+            let fixture = Fixture()
+            defer { fixture.close(keeping: [profile.id]) }
+            let owner = try #require(fixture.catalog.adopt(id: profile.id, name: profile.name, symbol: profile.symbol, color: profile.color))
+            let reader = try CredentialManager.store(for: profile)
+            nonisolated(unsafe) let defaults = ProfileSettingsStore.defaults(for: profile)
+            let writer = ProfileVaultStore(profileID: profile.id, directory: profile.supportDirectory, defaults: defaults)
+            try #require(reader !== writer)
+            let firstProof = VaultFixtures.proof(1), removedProof = VaultFixtures.proof(2)
+            let access = VaultAccess(profileID: profile.id, epoch: 1, deadline: .now.advanced(by: .seconds(60)))
+            let first = try await writer.createVault(name: "Authorizer", unlock: firstProof, authorizedBy: .firstVault(lease: access))
+            try await writer.unlock(
+                vaultID: first, credentialID: firstProof.credentialID, prf: firstProof.prf, confirmMigration: false,
+                access: access, verifying: nil, scratchWarning: nil
+            )
+            let authority = VaultCreationAuthority.unlockedVault(vaultID: first, access: access)
+            let removed = try await writer.createVault(name: "Remove", unlock: removedProof, authorizedBy: authority)
+            let browser = BrowserModel(context: .shared(for: fixture.work), database: .temporary())
+            defer { browser.closeAllTabs(saving: false) }
+            browser.vaultProfileCatalog = fixture.catalog
+            let store = SpaceStore(profile: fixture.work, file: fixture.file.deletingLastPathComponent().appending(path: "external-vault-spaces.json"))
+            let home = try #require(store.spaces.first)
+            let chosen = try store.saveEditorChoice(.init(name: "Selected", symbol: "key", vault: .init(profileID: owner.id, vaultID: removed)), editing: home)
+            browser.adoptSpaces(from: store)
+            let page = browser.newTab().page
+            try #require(await waitUntil { page.vaultScope == .selected(owner: owner, vaultID: removed) })
+            let before = page.credentialGeneration
+
+            let removalAccess = VaultAccess(profileID: profile.id, epoch: 2, deadline: .now.advanced(by: .seconds(60)))
+            try await writer.unlock(
+                vaultID: removed, credentialID: removedProof.credentialID, prf: removedProof.prf, confirmMigration: false,
+                access: removalAccess, verifying: nil, scratchWarning: nil
+            )
+            try await writer.deleteEmptyVault(vaultID: removed, using: removalAccess)
+            #expect(try await reader.listing().map(\.vaultID) == [first])
+            try #require(await waitUntil { page.vaultScope == .unavailable })
+            #expect(page.credentialGeneration > before)
+
+            let added = try await writer.createVault(name: "New", unlock: VaultFixtures.proof(3), authorizedBy: authority)
+            let newChoice = SpaceEditor.Choice(name: "New", symbol: "key", vault: .init(profileID: owner.id, vaultID: added))
+            _ = try store.saveEditorChoice(newChoice, editing: chosen)
+            #expect(await waitUntil { page.vaultScope == .selected(owner: owner, vaultID: added) })
+            await writer.close()
+        }
+    }
+
+    @Test func vaultRoutingCoalescesUnreadableProfileCatalogLookups() async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appending(path: "profiles.json")
+        try Data("unreadable".utf8).write(to: file)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let catalog = ProfileStore(file: file, readForVaultRecovery: { file in
+            defer { reads.withLock { $0 += 1 } }
+            return try Data(contentsOf: file)
+        })
+        let selection = ProfileStore.selection(profile: .original(), catalog: catalog)
+        for _ in 0..<100 {
+            #expect(catalog.profilesForVaultRouting == nil && selection.profilesForVaultRouting == nil)
+        }
+        try #require(await waitUntil { reads.withLock { $0 } == 1 })
+
+        let repaired = directory.appending(path: "repaired.json")
+        let owner = ProfileStore(file: repaired).add(name: "Recovered")
+        try Data(contentsOf: repaired).write(to: file, options: .atomic)
+        for _ in 0..<100 {
+            #expect(selection.profilesForVaultRouting == nil)
+        }
+        #expect(reads.withLock { $0 } == 1)
+        try #require(await waitUntil { selection.profilesForVaultRouting?.contains(owner) == true })
+        #expect(reads.withLock { $0 } == 2)
+    }
+
+    @Test func anUnplacedTabUsesOnlyACompleteProfilesCommonVaultScope() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked, .locked]) { owner, _, vaults in
+            let selected = try #require(vaults.last)
+            try await checkCommonScope(owner: owner, selected: selected)
+        }
+    }
+
+    private func checkCommonScope(owner: Profile, selected: FixtureVault) async throws {
+        let fixture = Fixture()
+        defer { fixture.close(keeping: [owner.id]) }
+        let profile = fixture.work
+        let localOwner = try #require(fixture.catalog.adopt(id: owner.id, name: owner.name, symbol: owner.symbol, color: owner.color))
+        let browser = BrowserModel(context: .shared(for: profile), database: .temporary())
+        defer { browser.closeAllTabs(saving: false) }
+        browser.vaultProfileCatalog = fixture.catalog
+        let file = fixture.file.deletingLastPathComponent().appending(path: "vault-spaces.json")
+        let store = SpaceStore(profile: profile, file: file)
+        let home = try #require(store.spaces.first)
+        browser.adoptSpaces(from: store)
+        let tab = browser.newTab()
+        browser.unplacedSpaceRows.insert(.tab(tab.id))
+        tab.spaceID = nil
+
+        #expect(browser.vaultScope(for: tab) == .profile(profile))
+        let second = store.add(name: "Same sign-ins")
+        browser.adoptSpaces(from: store)
+        #expect(browser.vaultScope(for: tab) == .profile(profile))
+        browser.adoptSpaces([home.id])
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+        browser.adoptSpaces(from: store)
+
+        let page = tab.page
+        let beforeEdit = page.credentialGeneration
+        let reference = SpaceVaultReference(profileID: owner.id, vaultID: selected.vaultID)
+        let choice = SpaceEditor.Choice(name: "Chosen vault", symbol: "key", vault: reference)
+        let edited = try store.saveEditorChoice(choice, editing: second)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+        #expect(page.credentialGeneration > beforeEdit)
+        _ = try store.saveEditorChoice(choice, editing: home)
+        #expect(!selected.manager.isUnlocked)
+        #expect(browser.vaultScope(for: tab) == .selected(owner: localOwner, vaultID: reference.vaultID))
+
+        let missing = SpaceVaultReference(profileID: UUID(), vaultID: reference.vaultID)
+        let inaccessible = SpaceEditor.Choice(name: "Unavailable vault", symbol: "key", vault: missing)
+        let missingSpace = try store.saveEditorChoice(inaccessible, editing: edited)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+        _ = try store.saveEditorChoice(choice, editing: missingSpace)
+        #expect(browser.vaultScope(for: tab) == .selected(owner: localOwner, vaultID: reference.vaultID))
+
+        try await VaultManagerFixture.unlock(selected)
+        let beforeDeletion = page.credentialGeneration
+        try await selected.manager.deleteEmptyVault(authorizedEpoch: #require(selected.manager.authorizationEpoch))
+        #expect(fixture.catalog.verifiedProfiles?.contains(localOwner) == true)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+        #expect(page.credentialGeneration > beforeDeletion)
+    }
+
+    @Test func linksKeepTheirOpenersPlacementInPeekAndInNewWindows() async throws {
+        try await VaultManagerFixture.with(vaults: [.locked]) { owner, _, vaults in
+            let fixture = Fixture()
+            defer { fixture.close(keeping: [owner.id]) }
+            let home = Space(id: UUID(), name: "Link opener", symbol: "person", color: .blue)
+            let browsing = try fixture.catalog.addProfile(forFirstSpace: home)
+            let browser = BrowserModel(context: .shared(for: browsing), windowID: UUID())
+            let source = AppCoordinator(browser: browser, profiles: .selection(profile: browsing, catalog: fixture.catalog))
+            fixture.app.register(source)
+            source.prepareBrowser(restoring: false, show: false)
+            let localOwner = try #require(fixture.catalog.adopt(id: owner.id, name: owner.name, symbol: owner.symbol, color: owner.color))
+            let vaultID = try #require(vaults.first).vaultID
+            let choice = SpaceEditor.Choice(name: "Chosen vault", symbol: "key", vault: .init(profileID: owner.id, vaultID: vaultID))
+            let store = try #require(source.context.spaces)
+            let selected = try store.saveEditorChoice(choice)
+            source.refreshSpaces()
+            browser.switchSpace(to: selected.id)
+            let unplaced = browser.addPage("https://unplaced-link.example.test/")
+            browser.unplacedSpaceRows.insert(.tab(unplaced.id))
+            unplaced.spaceID = nil
+            let url = try #require(URL(string: "about:blank"))
+            let peek = browser.makePeekTab(url, from: unplaced)
+            defer { browser.dismissPeekTab(peek) }
+            let peekPage = peek.page
+            #expect(peek.spaceID == nil && browser.unplacedSpaceRows.contains(.tab(peek.id)))
+            #expect(peekPage.vaultScope == .unavailable)
+            let before = peekPage.credentialGeneration
+            let edited = try store.saveEditorChoice(choice, editing: home)
+            #expect(peekPage.vaultScope == .selected(owner: localOwner, vaultID: vaultID))
+            #expect(peekPage.credentialGeneration > before)
+            let old = SpaceEditor.Choice(name: home.name, symbol: home.symbol, vault: home.vault)
+            _ = try store.saveEditorChoice(old, editing: edited)
+            #expect(peekPage.vaultScope == .unavailable)
+
+            let pinned = browser.pinned("https://pinned-link.example.test/")
+            browser.unplacedSpaceRows.insert(.tab(pinned.id))
+            let pinnedPeek = browser.makePeekTab(url, from: pinned)
+            defer { browser.dismissPeekTab(pinnedPeek) }
+            #expect(pinnedPeek.spaceID == selected.id && !browser.unplacedSpaceRows.contains(.tab(pinnedPeek.id)))
+            let newWindow = try #require(source.openLinkInNewWindow(url, from: pinned))
+            let opened = try #require(newWindow.browser.activeTab)
+            #expect(opened.spaceID == selected.id && newWindow.browser.currentSpaceID == selected.id)
+            #expect(!newWindow.browser.unplacedSpaceRows.contains(.tab(opened.id)))
+            #expect(opened.page.vaultScope == .selected(owner: localOwner, vaultID: vaultID))
+
+            let looseWindow = try #require(source.openLinkInNewWindow(url, from: unplaced))
+            let loose = try #require(looseWindow.browser.activeTab)
+            #expect(loose.spaceID == nil && looseWindow.browser.unplacedSpaceRows.contains(.tab(loose.id)))
+            #expect(loose.page.vaultScope == .unavailable)
+        }
+    }
+
+    @Test func anUnplacedTabFailsClosedWhileSpaceMembershipIsUnloaded() throws {
+        let fixture = Fixture()
+        defer { fixture.close() }
+        let profile = fixture.work
+        let browser = BrowserModel(context: .shared(for: profile), database: .temporary())
+        defer { browser.closeAllTabs(saving: false) }
+        let tab = browser.newTab()
+        browser.unplacedSpaceRows.insert(.tab(tab.id))
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+
+        let file = fixture.file.deletingLastPathComponent().appending(path: "unreadable-spaces.json")
+        try Data("invalid".utf8).write(to: file)
+        let store = SpaceStore(profile: profile, file: file)
+        browser.adoptSpaces(from: store)
+        #expect(browser.pendingSpaceStore != nil)
+        #expect(browser.vaultScope(for: tab) == .unavailable)
+
+        let recovered = Space(id: UUID(), name: "Recovered", symbol: "key", color: .blue)
+        try JSONEncoder().encode([recovered]).write(to: file)
+        browser.adoptSpaces(from: store)
+        #expect(browser.pendingSpaceStore == nil)
+        #expect(browser.vaultScope(for: tab) == .profile(profile))
+    }
 
     @Test func openingVaultSettingsUsesTheCallingSpaceEvenWhenAnotherSpaceAlreadyHasSettings() async throws {
         try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { owner, _, vaults in

@@ -51,8 +51,9 @@ struct SharedSpacesTests {
             host.attach(engine)
         }
 
-        func addWindow() -> BrowserModel {
+        func addWindow(kind: WindowKind = .standard) -> BrowserModel {
             let model = BrowserModel(context: browser.context, windowID: UUID(), database: browser.database)
+            model.windowKind = kind
             model.sharedSpacesHost = host
             model.sharesSpaceTabsOverride = sharesSpaceTabs
             model.adoptSpaces(store.spaces.map(\.id))

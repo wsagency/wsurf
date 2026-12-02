@@ -385,12 +385,13 @@ extension BrowserTab {
     func adopt(_ view: BrowserPage) {
         precondition(view.context === context)
         translation.documentChanged()
-        liveView = view
-        followBackgroundHiding(of: view)
         view.vaultScopeProvider = { [weak self, weak view] in
-            guard let self, liveView === view, !isClosed else { return .unavailable }
+            guard let self, let view, liveView === view, !isClosed, !isVaultAccessRevoked else { return .unavailable }
             return vaultBrowser?.vaultScope(for: self) ?? .profile(context.profile)
         }
+        liveView = view
+        followBackgroundHiding(of: view)
+        lastVaultScope = view.vaultScope
         view.dialogs = dialogs
         dialogs.leaseHolder = { [weak self] in self?.dialogLeaseHolder }
         engine = view.engine
@@ -493,6 +494,9 @@ extension BrowserTab {
         PasswordAutofill.shared.install(in: view)
         WebAuthnAdapter.install(in: view)
         AutofillSaveCoordinator.shared.install(in: view, session: autofillSave)
+        if isVaultAccessRevoked {
+            invalidateSpaceVault()
+        }
         InputHistoryCapture.shared.install(in: view) { [weak self] in self?.isUnderAssistantControl ?? false }
         installPageObservations(for: view)
         installPermissionCallbacks(for: view)

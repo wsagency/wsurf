@@ -892,22 +892,20 @@ extension PageDriver {
         do {
             raw = try await webView.callAsyncJavaScript(
                 body,
-                arguments: [
-                    "uVal": username,
-                    "pVal": password,
-                    "shouldSubmit": submit,
-                    "expectedOrigin": expectedOrigin,
-                ],
                 in: nil,
-                contentWorld: PageAutomationGuard.world
+                contentWorld: PageAutomationGuard.world,
+                prepareArguments: { [
+                    "uVal": username, "pVal": password, "shouldSubmit": submit, "expectedOrigin": expectedOrigin,
+                ] }
+            )
+        } catch ChromiumError.staleFrame {
+            return VaultFillResult(
+                ok: false, documentID: nil, fieldsFilled: [], submitted: false,
+                error: "Page access changed before credentials could be filled."
             )
         } catch {
-            // A synchronous form submit triggered by `shouldSubmit` can interrupt the JS reply as navigation starts.
-            if submit, webView.isLoading {
-                let fallbackFilled = [username.isEmpty ? nil : "username", password.isEmpty ? nil : "password"].compactMap { $0 }
-                return VaultFillResult(ok: true, documentID: observation(in: webView)?.documentID, fieldsFilled: fallbackFilled, submitted: true, error: nil)
-            }
-            return VaultFillResult(ok: false, documentID: nil, fieldsFilled: [], submitted: false, error: "The page did not respond to login fill.")
+            // An interrupted reply can also mean the script never ran.
+            return VaultFillResult(ok: false, documentID: nil, fieldsFilled: [], submitted: false, error: "The page did not confirm the login fill.")
         }
         guard let text = raw as? String,
             let data = text.data(using: .utf8),
