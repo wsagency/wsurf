@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import GRDB
 import SwiftUI
 import Testing
 import WSurfCore
@@ -95,12 +96,15 @@ struct PasswordsWindowTests {
 
     private func content(
         model: CredentialSettingsModel, selection: CredentialSelection, route: PasswordsWindow.Route,
-        list: CredentialListState = CredentialListState()
+        list: CredentialListState = CredentialListState(), backupImport: VaultBackupImportRequest? = nil
     ) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack {
-                    CredentialSettings(model: model, list: list, selection: selection, showsHeader: false, passwordsRoute: route)
+                    CredentialSettings(
+                        model: model, list: list, selection: selection, showsHeader: false, passwordsRoute: route,
+                        initialBackupImport: backupImport
+                    )
                 }
                 .environment(\.settingsScrollProxy, proxy)
             }
@@ -142,44 +146,70 @@ struct PasswordsWindowTests {
             try await VaultManagerFixture.save([target], in: destination)
             let model = CredentialSettingsModel(profile: profile, exchange: CredentialExchangeCoordinator())
             let selection = CredentialSelection(), route = PasswordsWindow.Route()
-            let window = NSWindow(contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
-                                  styleMask: [.titled], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            defer { window.close() }
-            window.contentView = NSHostingView(rootView: content(model: model, selection: selection, route: route))
-            window.orderBack(nil)
-            try #require(await waitUntil { model.isLoaded && model.selectedVaultID == original.vaultID })
-
+            await model.load()
+            try #require(model.isLoaded && model.selectedVaultID == original.vaultID)
             let source = try VaultBackupCodec.backup(
                 of: [VaultFixtures.account(username: "from backup")], files: [:], vaultName: "Backup fixture", exportedAt: .now
             )
             let password = "fixture backup password"
             let encrypted = try await VaultBackupCodec.seal(VaultBackupCodec.encode(source.backup), password: password)
-            let epoch = try #require(model.authorizationEpoch)
-            guard case .backup(let decrypted) = await model.openBackup(encrypted, password: password, epoch: epoch) else {
-                Issue.record("The fixture could not open the encrypted backup")
-                return
-            }
-            let pending = PendingBackup(backup: decrypted, epoch: epoch)
-            model.pendingBackup = pending
+            let request = VaultBackupImportRequest(
+                url: URL(fileURLWithPath: "/Fixture.wsurfvault"), container: encrypted, epoch: try #require(model.authorizationEpoch)
+            )
+
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(
+                rootView: content(model: model, selection: selection, route: route, backupImport: request)
+                    .environment(\.accessibilityEnabled, true)
+            )
+            window.orderBack(nil)
+            try #require(await waitUntil { secureField(in: window.attachedSheet?.contentView) != nil })
+            let sheet = try #require(window.attachedSheet)
+            let field = try #require(secureField(in: sheet.contentView))
 
             let hold = try await OperationLock.acquire(in: profile.supportDirectory, mode: .exclusive)
             defer { hold.release() }
             route.request = .init(target: .init(profileID: profile.id, vaultID: destination.vaultID, credentialID: target.id))
-            let staging = Task { await model.stagePendingBackup(pending) }
-            try #require(await waitUntil(timeout: .seconds(2)) { model.isBusy })
-            try await Task.sleep(for: .milliseconds(150))
-            #expect(model.selectedVaultID == original.vaultID && model.pendingBackup?.id == pending.id)
+            try #require(sheet.makeFirstResponder(field))
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            editor.insertText(password, replacementRange: editor.selectedRange())
+            try await press(String(localized: "Open Backup"), in: sheet)
+            try #require(await waitUntil { window.attachedSheet == nil && model.isBusy })
+            #expect(model.selectedVaultID == original.vaultID && model.pendingBackup != nil)
             #expect(model.importReview == nil && route.request != nil)
 
             hold.release()
-            await staging.value
-            try #require(model.importReview != nil)
-            try await Task.sleep(for: .milliseconds(150))
-            #expect(model.pendingBackup == nil && model.selectedVaultID == original.vaultID && route.request != nil)
-            model.cancelImport()
-            #expect(await waitUntil { model.selectedVaultID == destination.vaultID && selection.cursor == target.id && route.request == nil })
+            try #require(await waitUntil { model.importReview != nil && model.pendingBackup == nil && window.attachedSheet != nil })
+            #expect(model.selectedVaultID == original.vaultID && route.request != nil)
+            let reviewSheet = try #require(window.attachedSheet)
+            try await press(String(localized: "Cancel"), in: reviewSheet)
+            #expect(await waitUntil {
+                window.attachedSheet == nil && model.selectedVaultID == destination.vaultID
+                    && selection.cursor == target.id && selection.ownsKeyboard && route.request == nil
+            })
         }
+    }
+
+    private func secureField(in view: NSView?) -> NSSecureTextField? {
+        if let field = view as? NSSecureTextField {
+            return field
+        }
+        return view?.subviews.lazy.compactMap { secureField(in: $0) }.first
+    }
+
+    private func press(_ title: String, in sheet: NSWindow) async throws {
+        func button(in node: AnyObject) -> AnyObject? {
+            if node.accessibilityRole?() == .button, [node.accessibilityTitle?(), node.accessibilityLabel?()].contains(title) {
+                return node
+            }
+            return (node.accessibilityChildren?() ?? []).lazy.compactMap { button(in: $0 as AnyObject) }.first
+        }
+        let view = try #require(sheet.contentView)
+        try #require(await waitUntil { button(in: view)?.isAccessibilityEnabled?() == true }, "Could not press \(title)")
+        _ = button(in: view)?.accessibilityPerformPress?()
     }
 
     @Test func aFailClosedRouteRefreshDropsTheLoadedVaultAndItsReveals() async throws {
@@ -205,6 +235,69 @@ struct PasswordsWindowTests {
             #expect(await !model.refreshForPasswordRoute { true })
             #expect(model.failClosed == closed && model.manager == nil)
             #expect(!model.isLoaded && model.summaries.isEmpty && model.revealedPassword == nil)
+        }
+    }
+
+    @Test func anIntegrityFailureDuringRouteRefreshDropsTheLoadedVaultAndItsReveals() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
+            let vault = vaults[0]
+            let account = VaultFixtures.account(username: "cached")
+            try await VaultManagerFixture.save([account], in: vault)
+            let model = CredentialSettingsModel(profile: profile, verifyUser: { _ in })
+            await model.load()
+            try await model.revealPassword(accountID: account.id)
+            try #require(model.isLoaded && model.revealedPassword?.accountID == account.id)
+
+            let store = try CredentialManager.store(for: profile)
+            let pool = try await store.openPool()
+            try await pool.write { [vaultID = vault.vaultID, id = account.id] in
+                try StoreTables.deleteRecord($0, vaultID: vaultID, recordID: id)
+            }
+            try pool.close()
+
+            let integrityError = CredentialStoreError.integrityFailure(vaultOrdinal: 1)
+            try await #require(throws: integrityError) { try await vault.manager.snapshot() }
+            #expect(await !model.refreshForPasswordRoute { true })
+            #expect(!model.isLoaded && model.summaries.isEmpty && model.revealedPassword == nil)
+            let message = try #require(CredentialSettingsModel.message(for: integrityError))
+            #expect(model.error == message)
+        }
+    }
+
+    @Test func aPasswordRevealCannotFinishAfterRoutingToAnotherRow() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
+            let vault = vaults[0]
+            let first = VaultFixtures.account(username: "first")
+            let target = VaultFixtures.account(username: "target")
+            try await VaultManagerFixture.save([first, target], in: vault)
+            var prompt: CheckedContinuation<Void, Never>?
+            let model = CredentialSettingsModel(profile: profile, verifyUser: { _ in
+                await withCheckedContinuation { prompt = $0 }
+            })
+            let selection = CredentialSelection(), route = PasswordsWindow.Route()
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: content(model: model, selection: selection, route: route))
+            window.orderBack(nil)
+            try #require(await waitUntil { model.isLoaded })
+            let epoch = try #require(model.authorizationEpoch)
+
+            let reveal = Task { try await model.revealPassword(accountID: first.id) }
+            defer {
+                reveal.cancel()
+                prompt?.resume()
+            }
+            try #require(await waitUntil { prompt != nil })
+            route.request = .init(target: .init(profileID: profile.id, vaultID: vault.vaultID, credentialID: target.id))
+            try #require(await waitUntil { selection.cursor == target.id && route.request == nil })
+            #expect(model.authorizationEpoch == epoch)
+            prompt?.resume()
+            prompt = nil
+            try await reveal.value
+            let didReveal = model.revealedPassword != nil
+            #expect(!didReveal)
         }
     }
 

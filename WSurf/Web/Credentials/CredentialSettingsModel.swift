@@ -88,6 +88,8 @@ final class CredentialSettingsModel {
     /// part or a count, never a value.
     private(set) var notice: CredentialNotice?
     private var session: CredentialVaultSession?
+    /// Invalidates pending reveals when their row or session is no longer being shown.
+    @ObservationIgnored private(set) var revealGeneration: UInt64 = 0
     /// Internal for `CredentialSettingsModel+Export`.
     @ObservationIgnored let exchange: CredentialExchangeCoordinator
     /// Identifies this model to the exchange coordinator. One profile has one shared manager but every settings page
@@ -279,6 +281,7 @@ final class CredentialSettingsModel {
     }
 
     func hideSecrets() {
+        revealGeneration &+= 1
         guard live != nil else { return }
         session?.hideSecrets()
     }
@@ -324,6 +327,7 @@ final class CredentialSettingsModel {
     }
 
     func dropLoadedVault() {
+        revealGeneration &+= 1
         session = nil
         pendingBackup = nil
         syncReview = nil
@@ -594,34 +598,6 @@ final class CredentialSettingsModel {
     }
 
     // MARK: Reveal and copy
-
-    /// Asks for Touch ID first, every time, then reads (`+PasswordPrivacy`).
-    func revealPassword(accountID: UUID) async throws {
-        let epoch = try await verifyOwner(String(localized: "show a saved password"))
-        let (_, snapshot) = try await authorizedSnapshot(epoch: epoch)
-        guard let password = snapshot.accounts.first(where: { $0.id == accountID })?.password else {
-            throw CredentialVaultError.invalidData
-        }
-        try update(epoch) { $0.revealedPassword = RevealedPassword(accountID: accountID, value: password) }
-    }
-
-    func revealUsername(accountID: UUID) async throws {
-        let (epoch, snapshot) = try await authorizedSnapshot()
-        guard let account = snapshot.accounts.first(where: { $0.id == accountID }), !account.username.isEmpty else {
-            throw CredentialVaultError.invalidData
-        }
-        try update(epoch) { $0.revealedUsername = RevealedUsername(accountID: accountID, value: account.username) }
-    }
-
-    /// Asks for Touch ID first, every time, then reads (`+PasswordPrivacy`).
-    func showTOTP(accountID: UUID) async throws {
-        let epoch = try await verifyOwner(String(localized: "show a verification code"))
-        let (_, snapshot) = try await authorizedSnapshot(epoch: epoch)
-        guard let generator = snapshot.accounts.first(where: { $0.id == accountID })?.totp else {
-            throw CredentialVaultError.invalidData
-        }
-        try update(epoch) { $0.shownTOTP = (accountID, generator) }
-    }
 
     func copyPassword(accountID: UUID) async throws {
         try await copy(.password, of: .stored(accountID))
