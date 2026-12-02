@@ -645,11 +645,11 @@ struct PasswordGeneratorFlowTests {
             let task = Task {
                 await PasswordGeneratorFlow.shared.run(target, in: flow.page, window: flow.window, allowed: { true }, allowsCopyOnly: true)
             }
-            let shown = await waitUntil { flow.window.attachedSheet != nil }
-            #expect(shown)
-            if let sheet = flow.window.attachedSheet {
-                #expect(sheet.contentRect(forFrameRect: sheet.frame).height == PasswordGeneratorSheet.standaloneHeight)
-            }
+            // AppKit can attach the sheet before its opening animation expands the frame.
+            #expect(await waitUntil {
+                guard let sheet = flow.window.attachedSheet else { return false }
+                return sheet.contentRect(forFrameRect: sheet.frame).height == PasswordGeneratorSheet.standaloneHeight
+            })
             vaults[0].manager.lock(reason: .manual)
             #expect(flow.window.attachedSheet == nil)
             #expect(await task.value == .nothing)
