@@ -145,7 +145,12 @@ final class ChromiumRuntime {
         }
     }
 
-    func ensureInitialized(nativeIsInitialized: Bool, early: Bool = false, initialize: (CefConfiguration) throws -> Void) throws {
+    func ensureInitialized(
+        nativeIsInitialized: Bool,
+        early: Bool = false,
+        replayErasures: ((Duration) -> CefProfileErasure.ReplayResult)? = nil,
+        initialize: (CefConfiguration) throws -> Void
+    ) throws {
         #if DEBUG
         ensureInitializedCalls += 1
         #endif
@@ -164,7 +169,8 @@ final class ChromiumRuntime {
         defer { free(canonical) }
         rootDirectory = URL(filePath: String(cString: canonical), directoryHint: .isDirectory)
         let erasureLockWait = early ? .zero : CefProfileErasure.startupLockWait
-        guard removeErasedProfiles(waitForLock: erasureLockWait) != .lockContended else {
+        let replay = replayErasures ?? { self.removeErasedProfiles(waitForLock: $0) }
+        guard replay(erasureLockWait) != .lockContended else {
             throw ChromiumError.unavailable(String(localized: "Chromium profile erasure is busy. Try again."))
         }
         var configuration = CefConfiguration()
