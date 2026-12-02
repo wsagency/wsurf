@@ -65,6 +65,8 @@ extension ChromiumPage {
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         attachRemoteFrameLayer(to: browser)
         let hidden = browser.sentHidden
+        browser.isStandby = onStandbyLost != nil
+        let mayCreate = mayCreateStandby
         // A browser made again for a page that is already in its window (after the service ended, or a create that failed) is not told
         // by an attach: the screen goes now (held, in order, until the browser is made), and so do parked and hidden. Without it the
         // service's screen is the view's rect until the next resize.
@@ -74,12 +76,14 @@ extension ChromiumPage {
         preparation = Task { [weak self, weak browser] in
             guard let self, let browser else { throw ChromiumError.closed }
             do {
-                try await browser.create(context: context, size: size, scale: scale, hidden: hidden)
+                try await browser.create(context: context, size: size, scale: scale, hidden: hidden, mayCreate: mayCreate)
                 guard remote === browser, !closing, !isClosed else { throw ChromiumError.closed }
-                try await devTools.prepare(marksNewDocuments: false)
-                pageZoom = zoom
+                try await prepareDocument()
             } catch {
-                abandonRemoteBrowser(browser)
+                // The standby slot waits for this browser's close before it can create another one.
+                if onStandbyLost == nil {
+                    abandonRemoteBrowser(browser)
+                }
                 throw error
             }
         }

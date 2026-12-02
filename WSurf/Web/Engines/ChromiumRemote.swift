@@ -128,6 +128,7 @@ nonisolated enum ChromiumOOP {
 /// What the service pushes to one browser, and what happens to it when the service ends. D4-8's page proxy conforms.
 @MainActor
 protocol ChromiumRemoteBrowserHandle: AnyObject {
+    var isStandby: Bool { get }
     /// An event of this browser, in the order the service produced it (CEF events and CDP traffic share one stream).
     func remoteEvent(_ message: CefRemoteMessage)
     /// The service ended (a crash, a kill, its own exit) with this browser in it: the browser, and with it the page's native
@@ -142,6 +143,10 @@ protocol ChromiumRemoteBrowserHandle: AnyObject {
 }
 
 extension ChromiumRemoteBrowserHandle {
+    var isStandby: Bool {
+        false
+    }
+
     func remoteAllowsNavigation(question: CefRemoteMessage) -> Bool {
         remoteAllowsNavigation(to: question.string(CefRemote.Key.url))
     }
@@ -593,9 +598,8 @@ final class ChromiumRemote {
     private func serviceEnded(reason: String) {
         interruptions += 1
         instance += 1
-        // Asked before anything is cleared: a browser in the service, or a request (a hello, a browser being created) that was
-        // waiting on it, makes this a death; with neither it is an idle exit, which is not relaunched and not counted.
-        let wasInUse = !browsers.isEmpty || requests.pendingCount > 0
+        // A ready MCP standby alone has no work to recover. It will be discarded and retried at idle by its owner.
+        let wasInUse = browsers.values.contains { !$0.isStandby } || requests.pendingCount > 0
         // A service that refused the waiting hello because it was leaving, with no browser of ours in it, ended as it said it
         // would: that is neither a crash (not counted toward the cap) nor a reason to give up (the hello's purpose is still
         // wanted, so the replacement is asked for, unless the cap was already reached).

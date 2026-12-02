@@ -24,6 +24,10 @@
     "VaultMoveBenchmark/*", "VaultVerificationBenchmark/*"
   ],
   "areas": [
+    {
+      "paths": ["WSurf/Web/Engines/MCPChromiumStandby.swift", "WSurf/Web/Engines/ChromiumPrewarm.swift"],
+      "suites": ["MCPChromiumStandbyTests", "ChromiumPrewarmTests", "MCPv2CoreTests", "MCPAgentMicroWindowTests"]
+    },
     {"paths": ["*.md", "branding/*", "docs/*", "wsurf.app/*", "wrangler.jsonc", "LICENSE*", "NOTICE", ".gitignore", ".omp/*"], "suites": []},
     {"paths": ["Tools/*", ".github/*", ".swiftlint.yml", "WSurf*.xctestplan", "WSurf/AppIcon.icon/*", "WSurfTests/Helpers/*"], "suites": []},
     {

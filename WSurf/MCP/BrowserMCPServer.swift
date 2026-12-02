@@ -23,7 +23,13 @@ final class BrowserMCPServer {
     }
 
     private(set) var isEnabled = false
-    private(set) var isListening = false
+    private(set) var isListening = false {
+        didSet {
+            if oldValue != isListening {
+                onListeningChanged?(isListening)
+            }
+        }
+    }
     private(set) var isPaused = false
     private(set) var status: String?
     private(set) var sessions: [MCPBrowserSession] = []
@@ -49,6 +55,8 @@ final class BrowserMCPServer {
     @ObservationIgnored var agentWindowRegistry: MCPAgentWindowRegistry?
     /// External host bridge (`host-bridge.sock`) started and stopped alongside `browser.sock`.
     @ObservationIgnored var hostBridge: MCPAgentWindowBridge?
+    @ObservationIgnored var onListeningChanged: ((Bool) -> Void)?
+    @ObservationIgnored weak var chromiumStandby: MCPChromiumStandby?
 
     static var appDefaults: UserDefaults {
         #if DEBUG
@@ -286,7 +294,7 @@ final class BrowserMCPServer {
         let adapter = context.extensions.adapter(for: browser)
         let nativeWindow = adapter?.nativeWindow
         let available = available
-        return MCPBrowserSession(
+        let session = MCPBrowserSession(
             browser: browser,
             id: id,
             trust: trustStore,
@@ -357,6 +365,8 @@ final class BrowserMCPServer {
                 return choice
             }
         )
+        session.chromiumStandby = chromiumStandby
+        return session
     }
 
     /// Creates a pre-approved MCP session bound strictly to an Agent Micro Window via `scope`.
@@ -394,6 +404,7 @@ final class BrowserMCPServer {
             }
         )
         session.pairedClient = pairedClient
+        session.chromiumStandby = chromiumStandby
         session.agentWindowScope = scope
         session.syncAgentWindowGrants()
         return session

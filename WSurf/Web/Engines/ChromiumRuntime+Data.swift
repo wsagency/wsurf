@@ -253,6 +253,8 @@ extension ChromiumRuntime {
 
     func erase(profile: Profile) async throws {
         guard !profile.isOriginal, !profile.isPrivate else { return }
+        mcpStandby.discard(profileID: profile.id)
+        await mcpStandby.waitForClose()
         await releaseContexts(profileID: profile.id)
         // Nothing waits to be written about this profile once its files go.
         Self.originStore.forget(profile.id)

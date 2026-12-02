@@ -197,6 +197,9 @@ extension Profile {
             }
         }
         if !profile.isPrivate {
+            let standby = ChromiumRuntime.shared.mcpStandby
+            standby.discard(profileID: profile.id)
+            await standby.waitForClose()
             // Revokes issued access and drains vault work before anything is deleted; never wipes the vault itself (the
             // support directory removal below does). First in this branch so no caller of `erase` can bypass it.
             CloudSync.shared?.vaults?.forgetErasedProfile(profile.id)

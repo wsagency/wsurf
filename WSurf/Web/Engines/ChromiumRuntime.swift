@@ -48,6 +48,15 @@ final class ChromiumRuntime {
     var privateOrigins: [UUID: [String: Date]] = [:]
     private let pages = NSHashTable<ChromiumPage>.weakObjects()
     private var hasShutdown = false
+    lazy var mcpStandby = MCPChromiumStandby(
+        startRuntime: { [unowned self] in startEarly() },
+        contextReady: { [unowned self] key in
+            if key.mode == .outOfProcess {
+                return true
+            }
+            return try startContext(for: key.context)
+        }
+    )
 
     private init() {
         let directory = AppDatabase.ownsSession
@@ -86,19 +95,25 @@ final class ChromiumRuntime {
     private var isStartingEarly = false
 
     /// Starts CEF ahead of the first Chromium tab (`ChromiumPrewarm`). A failure is kept for that tab to show.
-    func startEarly() {
+    @discardableResult
+    func startEarly() -> Bool {
+        guard !hasShutdown, !earlyStart.isPending else { return false }
         if ChromiumOOP.resolveMode() == .outOfProcess {
+            guard !ChromiumRemote.shared.isGivenUp else { return false }
             // The service starts CEF, not this process: the early start launches it, and WSurf's main thread sends one message.
             ChromiumRemote.shared.connect()
-            return
+            return true
         }
+        guard !isInitialized else { return true }
         isStartingEarly = true
         defer { isStartingEarly = false }
         do {
             try ensureInitialized()
+            return true
         } catch {
             // The error text can hold the Chromium folder's path, which holds the user name.
             Self.log.error("early start failed: \(error.localizedDescription, privacy: .private)")
+            return false
         }
     }
 
@@ -528,6 +543,10 @@ final class ChromiumRuntime {
     }
 
     func shutdown() async {
+        guard !hasShutdown else { return }
+        hasShutdown = true
+        mcpStandby.stop()
+        await mcpStandby.waitForClose()
         if ChromiumOOP.latch.mode == .outOfProcess {
             // The service owns CEF, its cookie stores and the root: it writes them when the control connection ends, and a
             // temporary root is left to it.
@@ -536,7 +555,6 @@ final class ChromiumRuntime {
             }
             privateOrigins.removeAll()
             ChromiumRemote.shared.disconnect()
-            hasShutdown = true
             return
         }
         guard isInitialized else { return }
@@ -548,7 +566,6 @@ final class ChromiumRuntime {
         contexts.keys.forEach { flushCookieStore(contextID: $0) }
         contexts.removeAll()
         CefRuntime.shared.shutdown()
-        hasShutdown = true
         removeErasedProfiles()
         if !AppDatabase.ownsSession {
             try? FileManager.default.removeItem(at: rootDirectory)
