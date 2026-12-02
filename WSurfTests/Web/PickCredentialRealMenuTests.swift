@@ -143,6 +143,7 @@ struct PickCredentialRealMenuTests {
         private var movedSeen = false
         /// How many times the engine's menu ran Pick Credential…'s action.
         private(set) var picked = 0
+        private(set) var generated = 0
 
         init(engine: BrowserEngine, server: HTTPFixtureServer, browser: BrowserModel, tab: BrowserTab, window: NSWindow) {
             self.engine = engine
@@ -167,15 +168,18 @@ struct PickCredentialRealMenuTests {
         /// Puts the tab's answer for Pick Credential… into the engine's menu by hand: whether it is offered, and, if not, the reason.
         func offer(_ offered: Bool, refusal: CredentialPicker.Refusal? = nil) throws {
             let choose: (CredentialPicker.Menu) -> Void = { [weak self] _ in self?.picked += 1 }
+            let generate: (CredentialPicker.Menu) -> Void = { [weak self] _ in self?.generated += 1 }
             if let chromium = page.chromium {
                 chromium.canPickCredential = { offered }
                 chromium.credentialRefusal = { refusal }
                 chromium.onPickCredential = choose
+                chromium.onGeneratePassword = generate
             } else {
                 let view = try #require(page.webKit as? TabWebView, "the tab's WebKit view is a TabWebView")
                 view.canPickCredential = { offered }
                 view.credentialRefusal = { refusal }
                 view.onPickCredential = choose
+                view.onGeneratePassword = generate
             }
         }
 
@@ -351,6 +355,17 @@ struct PickCredentialRealMenuTests {
             try #require(menu.appeared && menu.offersPick, "the menu offers it: \(menu.titles)")
             #expect(menu.chosen)
             #expect(await waitUntil { rig.picked == 1 }, "choosing it ran the picker once")
+        }
+    }
+
+    @Test(arguments: BrowserEngine.allCases)
+    func choosingGeneratePasswordInTheRealMenuRunsTheGenerator(engine: BrowserEngine) async throws {
+        try await withRig(engine) { rig in
+            try rig.offer(true)
+            let menu = try await rig.rightClick(.pw, choosing: { $0 == Self.generate })
+            try #require(menu.appeared && menu.offersPick && menu.chosen)
+            #expect(await waitUntil { rig.generated == 1 })
+            #expect(rig.picked == 0)
         }
     }
 
