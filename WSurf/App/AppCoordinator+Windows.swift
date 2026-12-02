@@ -152,12 +152,20 @@ extension AppCoordinator {
     }
 
     @discardableResult
-    func openLinkInNewWindow(_ url: URL, isPrivate: Bool = false, from opener: BrowserTab? = nil) -> AppCoordinator? {
+    func openLinkInNewWindow(
+        _ url: URL, isPrivate: Bool = false, from opener: BrowserTab? = nil, spaceWithoutOpener: UUID? = nil
+    ) -> AppCoordinator? {
         guard !isClosed else { return nil }
         let opensPrivately = isPrivate || profiles.isPrivate
         let app = application ?? BrowserApplication.shared
         let settingsOwner = profiles.isPrivate ? profiles.profileToReturnTo : profiles.current
-        let placement = !opensPrivately && settingsOwner.id == context.profile.id ? browser.linkPlacement(from: opener) : nil
+        let placement: BrowserModel.LinkPlacement? = if opensPrivately || settingsOwner.id != context.profile.id {
+            nil
+        } else if opener == nil {
+            spaceWithoutOpener.map(BrowserModel.LinkPlacement.space)
+        } else {
+            browser.linkPlacement(from: opener)
+        }
         return app.newWindow(
             opening: url,
             openerSignIn: opensPrivately ? nil : opener?.openerSignInContext,

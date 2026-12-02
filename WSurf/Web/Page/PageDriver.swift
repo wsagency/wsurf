@@ -889,7 +889,6 @@ extension PageDriver {
             return JSON.stringify({ ok: true, document: R.documentID, filled, submitted });
             """)
         let raw: Any?
-        var dispatched = false
         do {
             raw = try await webView.callAsyncJavaScript(
                 body,
@@ -897,22 +896,16 @@ extension PageDriver {
                 contentWorld: PageAutomationGuard.world,
                 prepareArguments: { [
                     "uVal": username, "pVal": password, "shouldSubmit": submit, "expectedOrigin": expectedOrigin,
-                ] },
-                dispatchState: { dispatched = $0 }
+                ] }
+            )
+        } catch ChromiumError.staleFrame {
+            return VaultFillResult(
+                ok: false, documentID: nil, fieldsFilled: [], submitted: false,
+                error: "Page access changed before credentials could be filled."
             )
         } catch {
-            if !dispatched || error is CancellationError || Task.isCancelled {
-                return VaultFillResult(
-                    ok: false, documentID: nil, fieldsFilled: [], submitted: false,
-                    error: "Page access changed before credentials could be filled."
-                )
-            }
-            // A synchronous form submit can interrupt the reply after the command reaches the engine.
-            if submit, webView.isLoading {
-                let fallbackFilled = [username.isEmpty ? nil : "username", password.isEmpty ? nil : "password"].compactMap { $0 }
-                return VaultFillResult(ok: true, documentID: observation(in: webView)?.documentID, fieldsFilled: fallbackFilled, submitted: true, error: nil)
-            }
-            return VaultFillResult(ok: false, documentID: nil, fieldsFilled: [], submitted: false, error: "The page did not respond to login fill.")
+            // An interrupted reply can also mean the script never ran.
+            return VaultFillResult(ok: false, documentID: nil, fieldsFilled: [], submitted: false, error: "The page did not confirm the login fill.")
         }
         guard let text = raw as? String,
             let data = text.data(using: .utf8),

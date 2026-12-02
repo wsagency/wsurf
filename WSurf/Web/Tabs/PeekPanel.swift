@@ -64,6 +64,8 @@ final class PeekPanel {
     @discardableResult
     func dismiss(using browser: BrowserModel, clock: any Clock<Duration> = ContinuousClock()) -> Bool {
         guard let held = take() else { return false }
+        held.liveView?.vaultScopeProvider = { .unavailable }
+        held.invalidateSpaceVault()
         let task = Task { [weak self, browser] in
             do {
                 try await clock.sleep(for: .milliseconds(260))

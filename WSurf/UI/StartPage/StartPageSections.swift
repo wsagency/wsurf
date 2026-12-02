@@ -136,7 +136,7 @@ struct StartPageFrequentSitesSection: View {
             isPrivate: browser.opensPrivately,
             onOpenInNewWindow: { isPrivate in
                 guard let url = URL(string: site.url) else { return }
-                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate, from: tab)
+                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate, from: tab, spaceWithoutOpener: browser.currentSpaceID)
             }
         )
     }
@@ -173,11 +173,12 @@ struct StartPageHistorySection: View {
         HistoryRow(
             entry: entry,
             action: { open(entry.url) },
+            openerID: tab?.id,
             onRemove: { browser.history.remove(entry) },
             onOpenInNewTab: { openInNewTab(entry.url, activate: $0) },
             onOpenInNewWindow: { isPrivate in
                 guard let url = URL(string: entry.url) else { return }
-                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate, from: tab)
+                coordinator.openLinkInNewWindow(url, isPrivate: isPrivate, from: tab, spaceWithoutOpener: browser.currentSpaceID)
             },
             isPrivate: browser.opensPrivately
         )

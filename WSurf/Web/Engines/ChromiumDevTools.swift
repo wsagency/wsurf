@@ -258,7 +258,6 @@ final class ChromiumDevTools {
         _ method: String,
         params baseParams: [String: Any] = [:],
         dispatchCheck: (@MainActor @Sendable () throws -> Void)? = nil,
-        dispatchState: (@MainActor @Sendable (Bool) -> Void)? = nil,
         prepareParameters: (@MainActor @Sendable () throws -> [String: Any])? = nil
     ) async throws -> [String: Any] {
         guard !closed else { throw sessionID == nil ? ChromiumError.closed : ChromiumError.staleFrame }
@@ -268,12 +267,9 @@ final class ChromiumDevTools {
             return try await root.command(method, params: baseParams, session: sessionID, dispatchCheck: { [weak self] in
                 guard let self, !self.closed else { throw ChromiumError.staleFrame }
                 try dispatchCheck?()
-            }, dispatchState: dispatchState, prepareParameters: prepareParameters)
+            }, prepareParameters: prepareParameters)
         }
-        return try await command(
-            method, params: baseParams, session: nil, dispatchCheck: dispatchCheck,
-            dispatchState: dispatchState, prepareParameters: prepareParameters
-        )
+        return try await command(method, params: baseParams, session: nil, dispatchCheck: dispatchCheck, prepareParameters: prepareParameters)
     }
 
     /// One attempt of `command(_:params:session:dispatchCheck:prepareParameters:)`.
@@ -282,7 +278,6 @@ final class ChromiumDevTools {
         params baseParams: [String: Any],
         session: String?,
         dispatchCheck: (@MainActor @Sendable () throws -> Void)?,
-        dispatchState: (@MainActor @Sendable (Bool) -> Void)?,
         prepareParameters: (@MainActor @Sendable () throws -> [String: Any])?
     ) async throws -> [String: Any] {
         guard !closed else { throw ChromiumError.closed }
@@ -343,8 +338,6 @@ final class ChromiumDevTools {
                     }
                     if accepted == 0 {
                         self.finishFailure(id: id, error: ChromiumError.unavailable("Chromium DevTools rejected the command."))
-                    } else {
-                        dispatchState?(true)
                     }
                 } catch {
                     continuation.resume(throwing: error)
@@ -464,12 +457,11 @@ final class ChromiumDevTools {
         return try await evaluate(in: frame, world: world, userGesture: userGesture, dispatchCheck: nil) { script }
     }
 
-    func evaluate(
+    private func evaluate(
         in frame: BrowserFrame?,
         world: WKContentWorld,
         userGesture: Bool,
         dispatchCheck: (@MainActor @Sendable () throws -> Void)?,
-        dispatchState: (@MainActor @Sendable (Bool) -> Void)? = nil,
         expression: @escaping @MainActor @Sendable () throws -> String
     ) async throws -> Any {
         let target = try await targetFrame(frame)
@@ -486,7 +478,7 @@ final class ChromiumDevTools {
         let response = try await command(snapshot.objectID == nil ? "Runtime.evaluate" : "Runtime.callFunctionOn", dispatchCheck: { [self] in
             guard canDispatch(to: target, snapshot) else { throw ChromiumError.staleFrame }
             try dispatchCheck?()
-        }, dispatchState: dispatchState, prepareParameters: { [self] in
+        }, prepareParameters: { [self] in
             let source = try expression()
             let options: [String: Any] = ["returnByValue": true, "awaitPromise": true, "userGesture": userGesture]
             guard let objectID = snapshot.objectID else {
@@ -515,7 +507,25 @@ final class ChromiumDevTools {
         try await evaluate(try asyncExpression(body, arguments: arguments), in: frame, world: world, userGesture: userGesture)
     }
 
-    func asyncExpression(_ body: String, arguments: [String: Any]) throws -> String {
+    /// Arguments are built, then `dispatchCheck` runs, in the same synchronous turn that sends the command.
+    /// Never claims a user gesture, so page activation is neither fabricated nor consumed.
+    func callAsync(
+        _ body: String,
+        in frame: BrowserFrame?,
+        world: WKContentWorld,
+        prepareArguments: @escaping @MainActor @Sendable () throws -> [String: Any],
+        dispatchCheck: (@MainActor @Sendable () throws -> Void)? = nil
+    ) async throws -> Any {
+        let session = session(for: frame)
+        guard session === self else {
+            return try await session.callAsync(body, in: frame, world: world, prepareArguments: prepareArguments, dispatchCheck: dispatchCheck)
+        }
+        return try await evaluate(in: frame, world: world, userGesture: false, dispatchCheck: dispatchCheck) { [self] in
+            try asyncExpression(body, arguments: prepareArguments())
+        }
+    }
+
+    private func asyncExpression(_ body: String, arguments: [String: Any]) throws -> String {
         let names = Array(arguments.keys)
         guard names.allSatisfy({ $0.range(of: #"^[A-Za-z_$][A-Za-z0-9_$]*$"#, options: .regularExpression) != nil }) else {
             throw ChromiumError.protocolFailure("Async JavaScript argument names must be valid identifiers.")
@@ -935,20 +945,15 @@ extension ChromiumDevTools {
         params baseParams: [String: Any],
         session: String?,
         dispatchCheck: (@MainActor @Sendable () throws -> Void)?,
-        dispatchState: (@MainActor @Sendable (Bool) -> Void)? = nil,
         prepareParameters: (@MainActor @Sendable () throws -> [String: Any])?
     ) async throws -> [String: Any] {
         // ponytail: polls; a wake on the main frame's commit would save up to one `commitWait`, at the cost of following navigations.
         let deadline = ContinuousClock.now + commandTimeout
         while true {
             do {
-                return try await send(
-                    method, params: baseParams, session: session, dispatchCheck: dispatchCheck,
-                    dispatchState: dispatchState, prepareParameters: prepareParameters
-                )
-            } catch let ChromiumError.protocolFailure(message) where message == Self.inactivePageRefusal {
-                dispatchState?(false)
-                guard ContinuousClock.now < deadline else { throw ChromiumError.protocolFailure(message) }
+                return try await send(method, params: baseParams, session: session, dispatchCheck: dispatchCheck,
+                                      prepareParameters: prepareParameters)
+            } catch let ChromiumError.protocolFailure(message) where message == Self.inactivePageRefusal && ContinuousClock.now < deadline {
                 try await Task.sleep(for: Self.commitWait)
             }
         }
