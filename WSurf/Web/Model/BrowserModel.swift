@@ -158,11 +158,7 @@ final class BrowserModel {
     var currentSpaceID: UUID? {
         didSet {
             if oldValue != currentSpaceID {
-                if vaultScope(in: oldValue) != vaultScope(in: currentSpaceID) {
-                    for tab in tabs where tab.spaceID == nil {
-                        tab.invalidateSpaceVault()
-                    }
-                }
+                refreshVaultScopes()
                 refreshSidebarActive()
             }
         }
@@ -611,7 +607,7 @@ final class BrowserModel {
 
     func insert(_ tab: BrowserTab, after opener: BrowserTab?) {
         // A page opened from another page stays in that page's space, even when it is not the space on screen.
-        if tab.spaceID == nil, let opener, !opener.isPinnedForProfile {
+        if tab.spaceID == nil, let opener, !opener.isPinnedForProfile, !isPinned(.tab(opener.id), in: sidebarTree) {
             copySpace(from: opener, to: tab)
         }
         let keptRun = keptRunAtTop()

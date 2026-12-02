@@ -8,6 +8,37 @@ import WSurfCore
 @testable import WSurf
 
 extension SharedSpacesTests {
+    @Test func aSyncedLegacyPinAndPinnedFolderUseTheReceivingWindowsSpace() async throws {
+        let cloud = FakeSyncCloud()
+        let studio = Mac(cloud), air = Mac(cloud)
+        defer { studio.finish(); air.finish() }
+        air.browser.adoptSpaces(from: air.store)
+        let url = try #require(URL(string: "https://legacy-pin.example.test/"))
+        let pin = ProfilePin(id: UUID(), orderKey: "A", kind: .tab, url: url.absoluteString, pinnedURL: url, requiresSpacePlacement: true)
+        let folder = ProfilePin(id: UUID(), orderKey: "B", kind: .folder, title: "Kept", isPinned: true, requiresSpacePlacement: true)
+        let nested = ProfilePin(id: UUID(), parentID: folder.id, orderKey: "A", kind: .tab, url: url.absoluteString, requiresSpacePlacement: true)
+        studio.browser.pinStore.publish([pin, folder, nested])
+        air.browser.pinStore.publish([pin, folder, nested])
+        let legacyChild = try #require(air.browser.page(for: nested.id))
+        #expect(legacyChild.pinnedURL == nil)
+        #expect(air.browser.vaultScope(for: legacyChild) == .profile(air.profile))
+        _ = try await studio.host.publishProfile(studio.profile)
+        try await studio.sync()
+        try await air.host.enable(.profiles, for: air.profile)
+        try await air.host.joinProfile(try #require(air.host.available(.profiles, for: air.profile).first), in: air.profile)
+
+        for id in [pin.id, nested.id] {
+            let tab = try #require(air.browser.page(for: id))
+            #expect(air.browser.isPinned(.tab(tab.id)) && tab.spaceID == nil)
+            #expect(air.browser.unplacedSpaceRows.contains(.tab(tab.id)))
+            #expect(air.browser.vaultScope(for: tab) == .profile(air.profile))
+            let opened = air.browser.newTab(activate: false, after: tab)
+            #expect(opened.spaceID == air.browser.currentSpaceID)
+            #expect(!air.browser.unplacedSpaceRows.contains(.tab(opened.id)))
+            #expect(air.browser.vaultScope(for: opened) == .profile(air.profile))
+        }
+    }
+
     @Test(arguments: [false, true])
     func restoringAnOlderWindowSnapshotKeepsTheOriginalSharedFavorite(windowWasClosed: Bool) async throws {
         let cloud = FakeSyncCloud()
