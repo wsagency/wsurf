@@ -167,7 +167,6 @@ final class CredentialManager {
     private static var managers: [UUID: [UUID: CredentialManager]] = [:]
     private static var stores: [UUID: ProfileVaultStore] = [:]
     static var creations: [UUID: [Creation]] = [:]
-    static var retiredProfiles: Set<UUID> = []
     private static var observers: [any NSObjectProtocol] = []
     /// One counter for every manager and creation in the process: an epoch handed to a consumer as a bare number names exactly
     /// one lease, so vault A's epoch can never select vault B's manager. Never reset before the process ends.
@@ -180,7 +179,7 @@ final class CredentialManager {
 
     /// The profile's one store. Private browsing has no vault.
     static func store(for profile: Profile) throws -> ProfileVaultStore {
-        guard !retiredProfiles.contains(profile.id) else { throw CredentialVaultError.unauthorized }
+        guard !ProfileStore.isRetired(profile.id) else { throw CredentialVaultError.unauthorized }
         guard profile.id != Profile.privateID else { throw CredentialVaultError.privateBrowsing }
         if let existing = stores[profile.id] {
             return existing
@@ -234,35 +233,36 @@ final class CredentialManager {
         for manager in managers[profileID]?.values.map({ $0 }) ?? [] {
             manager.lock(reason: reason)
         }
-        revokeCreations(profileID)
-        WebAuthnAdapter.cancel(profileID: profileID)
-        AutofillSaveCoordinator.shared.vaultAccessEnded(profileID: profileID)
-        InputHistory.shared.lock(profileID: profileID)
+        revokeProfileWork(profileID)
     }
 
-    private static func revokeCreations(_ profileID: UUID) {
+    private static func revokeProfileWork(_ profileID: UUID) {
         for creation in creations[profileID] ?? [] {
             creation.lease?.revoke()
             creation.native.cancel()
         }
-    }
-
-    /// Profile erasure: unregister, revoke every lease and creation, then drain the store before the caller deletes the directory.
-    static func retire(profileID: UUID) async {
-        retiredProfiles.insert(profileID)
-        VaultStateChanges.shared.forgetMembership(profileID)
-        let retiring = managers.removeValue(forKey: profileID)?.values.map { $0 } ?? []
-        for manager in retiring {
-            manager.isRetired = true
-            manager.lock(reason: .profileSwitch)
-        }
-        revokeCreations(profileID)
         WebAuthnAdapter.cancel(profileID: profileID)
         AutofillSaveCoordinator.shared.vaultAccessEnded(profileID: profileID)
         InputHistory.shared.lock(profileID: profileID)
-        await stores.removeValue(forKey: profileID)?.close()
     }
 
+    /// Revoke access in the same turn that publishes profile removal.
+    static func revokeRetiringProfile(_ profileID: UUID) {
+        guard ProfileStore.markRetired(profileID) else { return }
+        VaultStateChanges.shared.forgetMembership(profileID)
+        for manager in managers.removeValue(forKey: profileID)?.values ?? [:].values {
+            manager.isRetired = true
+            manager.lock(reason: .profileSwitch)
+        }
+        revokeProfileWork(profileID)
+    }
+
+    static func retire(profileID: UUID, releaseWindows: () async -> Void = {}) async {
+        revokeRetiringProfile(profileID)
+        let store = stores.removeValue(forKey: profileID)
+        await releaseWindows()
+        await store?.close()
+    }
     /// Creates a vault and returns its id. The new vault stays locked: no grant is published for it.
     static func createVault(
         profile: Profile,
@@ -286,7 +286,7 @@ final class CredentialManager {
         creations[profile.id, default: []].append(creation)
         defer { creations[profile.id]?.removeAll { $0 === creation } }
         func requireLease() throws {
-            guard !retiredProfiles.contains(profile.id) else { throw CredentialVaultError.unauthorized }
+            guard !ProfileStore.isRetired(profile.id) else { throw CredentialVaultError.unauthorized }
             try lease.checkAuthorization(at: store.now())
         }
 

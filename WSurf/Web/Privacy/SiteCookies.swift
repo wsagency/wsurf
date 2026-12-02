@@ -223,7 +223,8 @@ enum SiteCookies {
 
     static func livePage(_ context: BrowserProfileContext) -> ChromiumPage? {
         ChromiumRuntime.shared.livePages.first {
-            $0.context.contextID == context.contextID && ($0.raw != nil || $0.remote != nil)
+            $0.context.contextID == context.contextID && $0.onStandbyLost == nil && !$0.closing
+                && ($0.raw != nil || $0.remote != nil)
         }
     }
 

@@ -15,6 +15,7 @@ extension AppCoordinator {
             if let application {
                 await application.prepareToRemove(profile: profile)
             } else {
+                mcpServer.disconnect(browser: browser)
                 await leaveErasedProfile(profile)
             }
         }, scope: scope)

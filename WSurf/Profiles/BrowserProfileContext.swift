@@ -169,7 +169,7 @@ final class BrowserProfileContext {
         await contentBlocker.endPrivateSession()
         favicons.forgetSessionOnlyIcons()
         pageZoom.forgetSessionLevels()
-        await ChromiumRuntime.shared.releaseContext(contextID: contextID)
+        await ChromiumRuntime.shared.releaseContext(contextID: contextID, memoryOnly: true)
         await dataStore.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
     }
 }
