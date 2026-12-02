@@ -133,6 +133,12 @@ struct AutofillSuggestionSearchTests {
         #expect(index.matches("example.test").count == 5)
         #expect(index.matches("   ") == Array(list.indices), "a blank query shows everything")
         #expect(index.matches("zzz").isEmpty)
+
+        let graphemeList = [row("👩‍💻 dev", detail: "東京 vault"), row("ada@example.test", detail: "Work")]
+        let graphemeIndex = Search.Index(graphemeList, searchable: true)
+        #expect(graphemeIndex.matches("👩").isEmpty, "matching respects grapheme cluster boundaries")
+        #expect(graphemeIndex.matches("👩‍💻") == [0])
+        #expect(graphemeIndex.matches("東京") == [0])
     }
 
     @Test func typingInAUsernameFieldSearchesAndNeverReachesThePage() {

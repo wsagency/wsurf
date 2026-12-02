@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import AppKit
+import Darwin
 import Foundation
 
 /// Quick search over one fill dropdown's suggested rows and optional vault login index. It runs in WSurf: the
@@ -32,30 +33,74 @@ nonisolated enum AutofillSuggestionSearch {
 
     /// The folded text of every row, built once per dropdown. Positions are indexes into the dropdown's row list.
     struct Index: Sendable {
+        private struct Key: Sendable {
+            let text: String
+            let utf8: [UInt8]
+            let isPlainUTF8: Bool
+
+            init(_ text: String) {
+                self.text = text
+                let plain = Index.isPlainUTF8(text)
+                isPlainUTF8 = plain
+                utf8 = plain ? Array(text.utf8) : []
+            }
+        }
+
         let ids: [UUID]
         /// The password dropdown offers search when the person has a choice.
         let isSearchable: Bool
-        private let keys: [String]
+        private let keys: [Key]
         private let suggestedCount: Int
-        private let allLoginKeys: [String]
+        private let allLoginKeys: [Key]
 
         init(_ rows: [AutofillSuggestion], searchable: Bool, allLogins: [(row: AutofillSuggestion, key: String)] = []) {
             ids = rows.map(\.id) + allLogins.map { $0.row.id }
             suggestedCount = rows.count
             isSearchable = searchable && rows.count > 1
-            keys = isSearchable ? rows.map { AutofillSuggestionSearch.fold($0.title + "\n" + $0.detail) } : []
-            allLoginKeys = allLogins.map(\.key)
+            keys = isSearchable ? rows.map { Key(AutofillSuggestionSearch.fold($0.title + "\n" + $0.detail)) } : []
+            allLoginKeys = allLogins.map { Key($0.key) }
+        }
+
+        /// Scalars with no canonical decompositions and no multi-scalar grapheme clusters (CR is excluded so CRLF cannot form).
+        private static func isPlainUTF8<S: StringProtocol>(_ text: S) -> Bool {
+            text.unicodeScalars.allSatisfy {
+                ($0.value >= 0x20 && $0.value <= 0x7E) || $0.value == 0x0A || $0.value == 0x09 || $0.value == 0xB7
+            }
         }
 
         /// The positions whose search keys contain every word of `query`. A blank query shows the original suggestions.
         func matches(_ query: String, allLogins: Bool = false) -> [Int] {
             let words = AutofillSuggestionSearch.fold(query).split(whereSeparator: \.isWhitespace)
             guard !words.isEmpty else { return Array(0..<suggestedCount) }
-            let keys = allLogins ? allLoginKeys : keys
+            let searchKeys = allLogins ? allLoginKeys : keys
             let offset = allLogins ? suggestedCount : 0
-            return keys.indices.compactMap { position in
-                words.allSatisfy { keys[position].contains($0) } ? offset + position : nil
+            let utf8Words: [[UInt8]]? = words.allSatisfy { Self.isPlainUTF8($0) } ? words.map { Array($0.utf8) } : nil
+            var result: [Int] = []
+            for position in searchKeys.indices {
+                let key = searchKeys[position]
+                let matched: Bool
+                if key.isPlainUTF8, let utf8Words {
+                    matched = key.utf8.withUnsafeBytes { haystack in
+                        guard let base = haystack.baseAddress, !haystack.isEmpty else { return false }
+                        for needle in utf8Words {
+                            let found = needle.withUnsafeBytes { nb in
+                                guard let needleBase = nb.baseAddress, !nb.isEmpty else { return false }
+                                return memmem(base, haystack.count, needleBase, nb.count) != nil
+                            }
+                            if !found {
+                                return false
+                            }
+                        }
+                        return true
+                    }
+                } else {
+                    matched = words.allSatisfy { key.text.contains($0) }
+                }
+                if matched {
+                    result.append(offset + position)
+                }
             }
+            return result
         }
     }
 
