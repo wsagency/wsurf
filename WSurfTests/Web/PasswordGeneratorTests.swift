@@ -28,6 +28,22 @@ struct PasswordGeneratorTests {
         password.allSatisfy { (33...126).contains($0) }
     }
 
+    @Test(arguments: [1, 21, 81, 2, 22, 5, 11, 80])
+    func croatianStrengthUsesThePluralForTheBitCount(bits: Int) throws {
+        let path = try #require(Bundle.main.path(forResource: "hr", ofType: "lproj"))
+        let bundle = try #require(Bundle(path: path))
+        let unit = switch bits {
+        case 1, 21, 81:
+            "bit"
+        case 2, 22:
+            "bita"
+        default:
+            "bitova"
+        }
+        let label = PasswordGeneratorView.strengthLabel(bits: bits, bundle: bundle, locale: Locale(identifier: "hr"))
+        #expect(label == "Procijenjena snaga: \(bits) \(unit)")
+    }
+
     // MARK: U2
 
     @Test

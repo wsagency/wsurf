@@ -12207,15 +12207,45 @@
       "comment" : "Estimated entropy of a generated password, in bits.",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimated strength: %lld bits"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Estimated strength: %lld bit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Estimated strength: %lld bits"
+                }
+              }
+            }
           }
         },
         "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Procijenjena snaga: %lld bita"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Procijenjena snaga: %lld bit"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Procijenjena snaga: %lld bita"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Procijenjena snaga: %lld bitova"
+                }
+              }
+            }
           }
         }
       }
@@ -13659,6 +13689,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spremljeni račun"
+          }
+        }
+      }
+    },
+    "Saved websites" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved websites"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spremljene web-stranice"
+          }
+        }
+      }
+    },
+    "No website saved" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No website saved"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nema spremljene web-stranice"
           }
         }
       }

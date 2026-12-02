@@ -160,9 +160,13 @@ struct AutofillSuggestionSearchTests {
     }
 
     /// What the dropdown does with that effect: the text reaches the focused field through the engine's own text input.
+    enum UsernameSearch: CaseIterable {
+        case implicit, clicked, promoted
+    }
+
     @MainActor
-    @Test(.boundedWebViews, arguments: BrowserEngine.allCases, [false, true])
-    func onlyAnImplicitUsernameQueryReachesTheFocusedField(engine: BrowserEngine, clicked: Bool) async throws {
+    @Test(.boundedWebViews, arguments: BrowserEngine.allCases, UsernameSearch.allCases)
+    func onlyAnImplicitUsernameQueryReachesTheFocusedField(engine: BrowserEngine, search: UsernameSearch) async throws {
         let server = try await HTTPFixtureServer.start(routes: ["/": .html("""
             <!doctype html><input id=u autocomplete=username>
             <script>window.inputEvents = 0; u.addEventListener('input', () => inputEvents++);</script>
@@ -190,17 +194,7 @@ struct AutofillSuggestionSearchTests {
             try #require(await waitUntil { page.url == url && !page.isLoading })
             try #require(window.makeFirstResponder(page))
             _ = try await page.evaluateJavaScript("document.getElementById('u').focus(); true")
-            if clicked {
-                try sendUnmatchedQueryThroughNativeSearch(page, in: window)
-                #expect(try await page.evaluateJavaScript("u.value === '' && inputEvents === 0") as? Bool == true)
-            } else {
-                let effect = press(typing("user2x"), on: eight(), typeToSearch: true).effects.last
-                try #require(effect == .dismissAndInsert("user2x"))
-                AutofillSuggestions.insert("user2x", in: page)
-                #expect(await waitUntil {
-                    (try? await page.evaluateJavaScript("u.value === 'user2x' && inputEvents > 0")) as? Bool == true
-                }, "only typing started in the username field returns text to \(engine)")
-            }
+            try await sendUnmatchedQueryThroughNativeSearch(page, in: window, search: search)
         } catch {
             failure = error
         }
@@ -213,7 +207,9 @@ struct AutofillSuggestionSearchTests {
         }
     }
 
-    @MainActor private func sendUnmatchedQueryThroughNativeSearch(_ page: BrowserPage, in window: NSWindow) throws {
+    @MainActor private func sendUnmatchedQueryThroughNativeSearch(
+        _ page: BrowserPage, in window: NSWindow, search: UsernameSearch
+    ) async throws {
         let url = try #require(URL(string: "https://login.example.test"))
         let frame = BrowserFrame(
             id: "fixture", documentID: "fixture", url: url, isMainFrame: true,
@@ -234,19 +230,40 @@ struct AutofillSuggestionSearchTests {
         }
         try #require(suggestions.show(rows(2), request: request, in: page))
         let panel = try #require(window.childWindows?.compactMap { $0 as? AutofillSuggestionPanel }.first)
-        panel.contentView?.layoutSubtreeIfNeeded()
-        let click = CGPoint(x: 80, y: panel.frame.height - AutofillSuggestionLayout.searchRowHeight / 2)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = try #require(NSEvent.mouseEvent(
-                with: type, location: click, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
-                context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
-            ))
-            panel.sendEvent(event)
+        if search != .clicked {
+            try sendSearchKey("u", keyCode: 32, through: suggestions, in: window)
         }
+        if search != .implicit {
+            panel.contentView?.layoutSubtreeIfNeeded()
+            let click = CGPoint(x: 80, y: panel.frame.height - AutofillSuggestionLayout.searchRowHeight / 2)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try #require(NSEvent.mouseEvent(
+                    with: type, location: click, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
+                ))
+                panel.sendEvent(event)
+            }
+        }
+        try sendSearchKey("z", keyCode: 6, through: suggestions, in: window)
+        if search == .implicit {
+            #expect(await waitUntil {
+                (try? await page.evaluateJavaScript("u.value === 'uz' && inputEvents > 0")) as? Bool == true
+            })
+        } else {
+            #expect(suggestions.searchState.isExplicitSearch && suggestions.searchState.matches.isEmpty)
+            #expect(suggestions.searchState.query == (search == .promoted ? "uz" : "z"))
+            #expect(panel.parent === window, "an empty explicit search stays open")
+            #expect(try await page.evaluateJavaScript("u.value === '' && inputEvents === 0") as? Bool == true)
+        }
+    }
+
+    @MainActor private func sendSearchKey(
+        _ character: String, keyCode: UInt16, through suggestions: AutofillSuggestions, in window: NSWindow
+    ) throws {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = try #require(NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-                context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: 7
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode
             ))
             let consumed = suggestions.consumesKey(event, pageHasFocus: true)
             #expect(consumed, "native search must eat both key events")

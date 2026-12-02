@@ -65,6 +65,11 @@ final class AutofillSuggestions {
         /// Search rows are explicitly chosen. Cross-origin rows use the manual website association offer.
         var allLogins: [SearchableLogin] = []
         var crossOriginRows: Set<UUID> = []
+        var crossOriginNotices: [UUID: CrossOriginNotice] = [:]
+
+        func needsCrossOriginConsent(_ rowID: UUID) -> Bool {
+            field == .password && (siblingRows.contains(rowID) || crossOriginRows.contains(rowID))
+        }
         var confirmedCrossOriginRow: UUID?
         var generationOnly = false
         /// The rows behind "Check other logins": titles and websites only. No secret is read until one of them is chosen.
@@ -113,7 +118,15 @@ final class AutofillSuggestions {
     private var observers: [NSObjectProtocol] = []
     private var navigation: NSKeyValueObservation?
     private var loading: NSKeyValueObservation?
-    private var isFilling = false
+    private var fillingPages: Set<ObjectIdentifier> = []
+
+    var searchState: AutofillSuggestionSearch.State {
+        selection.state
+    }
+
+    func isFilling(in page: BrowserPage) -> Bool {
+        fillingPages.contains(ObjectIdentifier(page))
+    }
     /// The native field of "Code from Messages or Mail…" on screen, and the field the page just got its focus back in (`quiet`).
     var messagesCode: MessagesCodeBridge?
     var quiet: Quiet?
@@ -141,6 +154,7 @@ final class AutofillSuggestions {
     }
 
     func vaultChanged(_ manager: CredentialManager) {
+        CredentialPickerSheet.dismissConfirmations(for: manager)
         guard let page, let request = requests[ObjectIdentifier(page)],
               request.vaultScope.contains(manager), request.grants[manager.vaultID]?.generation != nil else { return }
         dismiss(in: page)
@@ -148,11 +162,12 @@ final class AutofillSuggestions {
 
     /// The panel must stop showing credentials at revocation, even for an individual vault lock.
     func vaultLocked(_ manager: CredentialManager) {
+        CredentialPickerSheet.dismissConfirmations(for: manager)
         accessGenerations[manager.profileID, default: 0] &+= 1
         for request in requests.values where request.vaultScope.contains(manager) {
             dismiss(in: request.page)
             request.allLogins = []
-            request.crossOriginRows = []
+            request.crossOriginNotices = [:]
         }
     }
 
@@ -160,9 +175,8 @@ final class AutofillSuggestions {
     /// again, through the page's own tracker, which checks the field and sends its `select` once more. A request whose panel is open
     /// or being filled is left alone; the dropdown's own unlock looks its request up again itself.
     func vaultUnlocked(profileID: UUID) {
-        guard !isFilling else { return }
         for request in requests.values
-        where request.kind == .password && request.isSettled && request.vaultScope.owner?.id == profileID
+        where !isFilling(in: request.page) && request.kind == .password && request.isSettled && request.vaultScope.owner?.id == profileID
             && request.page.vaultScope == request.vaultScope && Self.canPresent(in: request.page) {
             let page = request.page, frame = request.frame, world = request.world, bridge = request.bridge
             Task {
@@ -186,6 +200,8 @@ final class AutofillSuggestions {
             let request = requests[ObjectIdentifier(shown)]
             request?.isSettled = true
             request?.allLogins.removeAll()
+            request?.siblings.removeAll()
+            request?.crossOriginNotices.removeAll()
         }
         presentationID = UUID()
         if let panel {
@@ -221,7 +237,7 @@ final class AutofillSuggestions {
             if action == "dismiss" { requests[key] = nil }
             return
         }
-        guard action == "select", !isFilling,
+        guard action == "select", !isFilling(in: page),
               let documentID = body["documentID"] as? String, UUID(uuidString: documentID) != nil,
               let formID = body["formID"] as? String, Int(formID) ?? 0 > 0,
               let fieldID = body["fieldID"] as? String, Int(fieldID) ?? 0 > 0, !isQuiet(page, documentID: documentID, fieldID: fieldID),
@@ -421,38 +437,9 @@ extension AutofillSuggestions {
         }
     }
 
-    /// What may be delivered for the row `rowID` now: the picked credential's one secret for the request's field
-    /// (`autofillLogin`), read from the vault that owns the row at the revision the choice was shown under; the credential must
-    /// still be there, still be associated with this origin (a sibling row: with a sibling website of it), and the vault must be the
-    /// same unlock. The returned generation is the vault content generation the answer is valid for: it was available (no write in
-    /// flight) before the read and is unchanged after it, and the caller must see it unchanged again immediately before delivering.
-    private func managerAccount(
-        _ rowID: UUID, request: Request, origin: String
-    ) async throws -> (manager: CredentialManager, login: AutofillLogin, generation: UInt64) {
-        guard let row = request.rows[rowID], let manager = manager(for: request, vault: row.vaultID),
-              let grant = request.grants[row.vaultID],
-              CredentialAccountSelection.origin(for: request.frameURL) == origin,
-              let generation = manager.stableGeneration else { throw ContactAutofillError.changedPage }
-        let login: AutofillLogin
-        do {
-            login = try await manager.autofillLogin(
-                accountID: row.accountID, field: request.field == .totp ? .totp : .password, expectedRevision: grant.revision
-            )
-        } catch CredentialVaultError.staleRevision {
-            // A write since the row was shown, or the credential is gone: as before, the page changed.
-            throw ContactAutofillError.changedPage
-        }
-        guard manager.authorizationEpoch == grant.epoch, manager.stableGeneration == generation,
-              login.candidate.origins.contains(origin)
-                || (request.siblingRows.contains(rowID) && CredentialAccountSelection.isSibling(login.candidate, of: origin))
-                || (request.crossOriginRows.contains(rowID) && request.field == .password && !request.vaultScope.isRestricted) else {
-            throw ContactAutofillError.changedPage
-        }
-        return (manager, login, generation)
-    }
-
-    private func awaitRect(_ value: Any?, requestPage: BrowserPage, frame: BrowserFrame,
-                           frameURL: URL, world: WKContentWorld) async throws -> NSRect {
+    func awaitRect(
+        _ value: Any?, requestPage: BrowserPage, frame: BrowserFrame, frameURL: URL, world: WKContentWorld
+    ) async throws -> NSRect {
         guard var values = value as? [String: Double] else { throw ContactAutofillError.noField }
         if values["embedded"] == 1 {
             guard !frame.isMainFrame, let origin = SavedPassword.origin(for: frameURL),
@@ -553,9 +540,10 @@ extension AutofillSuggestions {
                 request.rows[id] = (login.vaultID, login.accountID)
                 if login.crossOrigin {
                     request.crossOriginRows.insert(id)
+                    request.crossOriginNotices[id] = login.notice
                 }
             }
-            self.fill(id, request: request, in: page, searchLogin: login)
+            self.fill(id, request: request, in: page)
         }
         window.addChildWindow(panel, ordered: .above); panel.orderFront(nil)
         AutofillDiagnostics.note(.dropdownShown, kind: request.kind, count: records.count)
@@ -752,6 +740,7 @@ extension AutofillSuggestions {
     private func showSiblings(_ request: Request, in page: BrowserPage) {
         let siblings = request.siblings
         guard !siblings.isEmpty, requests[ObjectIdentifier(page)] === request else { return }
+        let notices = request.crossOriginNotices
         dismiss()
         request.isSettled = false
         self.page = page
@@ -763,7 +752,11 @@ extension AutofillSuggestions {
                 request.isSettled = true
                 return
             }
+            request.crossOriginNotices = notices
             request.isSettled = !self.show(siblings, request: request, in: page)
+            if request.isSettled {
+                request.crossOriginNotices.removeAll()
+            }
         }
     }
 
@@ -802,18 +795,18 @@ extension AutofillSuggestions {
     /// The "Unlock Credentials…" row: the panel closes, a vault is unlocked through the ordinary unlock, and the same request is
     /// looked up again, as if its field had just been selected. A request that ended meanwhile is not looked up.
     private func unlock(_ request: Request, in page: BrowserPage) {
-        guard !isFilling, let window = page.window, let origin = SavedPassword.origin(for: request.frameURL) else { return }
-        isFilling = true; dismiss()
         let key = ObjectIdentifier(page)
+        guard let window = page.window, let origin = SavedPassword.origin(for: request.frameURL),
+              fillingPages.insert(key).inserted else { return }
+        dismiss(in: page)
+        let presentation = presentationID
         Task { [weak self, weak page] in
-            defer { self?.isFilling = false }
+            defer { self?.fillingPages.remove(key) }
             guard let self, let page, (try? await self.validate(request, in: page)) != nil else { return }
             let unlocked = await self.unlockVault(in: request.vaultScope, window: window) {
                 self.requests[key] === request && request.matchesPage && page.window === window
             }
-            guard unlocked, self.requests[key] === request, request.matchesPage else { return }
-            self.isFilling = false
-            self.dismiss()
+            guard unlocked, self.requests[key] === request, request.matchesPage, self.presentationID == presentation else { return }
             request.isSettled = false
             self.page = page
             let shown = await self.lookUp(request, origin: origin, presentation: self.presentationID, in: page)
@@ -833,7 +826,7 @@ extension AutofillSuggestions {
         }
     }
 
-    private func fill(_ id: UUID, request: Request, in page: BrowserPage, searchLogin: SearchableLogin? = nil) {
+    func fill(_ id: UUID, request: Request, in page: BrowserPage) {
         switch request.actions[id] {
         case .siblings:
             showSiblings(request, in: page)
@@ -850,14 +843,16 @@ extension AutofillSuggestions {
         case nil:
             break
         }
-        guard !isFilling else { return }
-        isFilling = true; dismiss()
+        let key = ObjectIdentifier(page)
+        guard fillingPages.insert(key).inserted else { return }
+        let notice = request.crossOriginNotices.removeValue(forKey: id)
+        dismiss(in: page)
         Task { [weak self, weak page] in
-            defer { self?.isFilling = false }
+            defer { self?.fillingPages.remove(key) }
             guard let self, let page else { return }
             do {
                 try await self.validate(request, in: page)
-                guard try await self.confirmCrossOrigin(searchLogin?.notice, rowID: id, request: request, in: page) else { return }
+                guard try await self.confirmCrossOrigin(notice, rowID: id, request: request, in: page) else { return }
                 // A login, or a card or address of the credentials vault, is not read here: it is read after the final checks below.
                 var fields: [String: Any] = [:]
                 if request.kind != .password, request.itemRows[id] == nil {
@@ -943,7 +938,7 @@ extension AutofillSuggestions {
         guard let origin = SavedPassword.origin(for: request.frameURL), let row = request.rows[id] else {
             throw ContactAutofillError.changedPage
         }
-        if request.crossOriginRows.contains(id) {
+        if request.needsCrossOriginConsent(id) {
             guard request.confirmedCrossOriginRow == id else { throw ContactAutofillError.changedPage }
             try requireAuthority(request, in: page)
         }
