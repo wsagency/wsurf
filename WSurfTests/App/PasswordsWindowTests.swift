@@ -5,6 +5,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+import WSurfCore
 
 @testable import WSurf
 import WSurfVault
@@ -92,8 +93,132 @@ struct PasswordsWindowTests {
         #expect(rig.controller.route.request == nil)
     }
 
+    private func content(
+        model: CredentialSettingsModel, selection: CredentialSelection, route: PasswordsWindow.Route
+    ) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack {
+                    CredentialSettings(model: model, selection: selection, showsHeader: false, passwordsRoute: route)
+                }
+                .environment(\.settingsScrollProxy, proxy)
+            }
+        }
+    }
+
+    @Test func aStaleSyncReviewCannotResolveAnAccountWithTheSameIDInAnotherVault() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { profile, _, vaults in
+            let first = VaultFixtures.account(username: "first")
+            let second = VaultFixtures.account(id: first.id, username: "second")
+            try await VaultManagerFixture.save([first], in: vaults[0])
+            try await VaultManagerFixture.save([second], in: vaults[1])
+            let model = CredentialSettingsModel(profile: profile)
+            await model.load()
+            let conflict = VaultSyncConflict(id: first.id, kind: .bothChanged, parts: [], local: first, incoming: second)
+            let review = CredentialSyncReview(
+                vaultID: vaults[0].vaultID, epoch: try #require(model.authorizationEpoch), conflicts: [conflict]
+            )
+            let unavailable = VaultSync(
+                host: CredentialVaultSyncHost(profiles: { [profile] }), state: .init(), persist: { _ in }, excludedProfiles: []
+            )
+
+            model.syncReview = review
+            await model.resolveSync([first.id], keepLocal: false, review: review, using: unavailable)
+            #expect(model.error != nil, "the current review reached the disconnected sync engine")
+            await model.select(vaultID: vaults[1].vaultID)
+            #expect(model.selectedVaultID == vaults[1].vaultID && model.syncReview == nil)
+            model.syncReview = review
+            await model.resolveSync([first.id], keepLocal: false, review: review, using: unavailable)
+            #expect(model.error == nil, "the stale review was refused before reaching the engine")
+            #expect(try await vaults[1].manager.snapshot().accounts.first?.username == second.username)
+        }
+    }
+
+    @Test func aRouteWithinTheOpenVaultPreservesUndoAndRedo() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked]) { profile, _, vaults in
+            let vault = vaults[0]
+            let target = VaultFixtures.account(username: "target")
+            let undone = VaultFixtures.account(username: "undo")
+            let redone = VaultFixtures.account(username: "redo")
+            try await VaultManagerFixture.save([target, undone, redone], in: vault)
+            let model = CredentialSettingsModel(profile: profile)
+            let selection = CredentialSelection(), route = PasswordsWindow.Route()
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
+                                  styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: content(model: model, selection: selection, route: route))
+            window.orderBack(nil)
+            try #require(await waitUntil { model.isLoaded })
+            try await model.moveToTrash(ids: [undone.id])
+            try await model.moveToTrash(ids: [redone.id])
+            await model.undo()
+            try #require(model.canUndo && model.canRedo)
+
+            route.request = .init(target: .init(profileID: profile.id, vaultID: vault.vaultID, credentialID: target.id))
+            try #require(await waitUntil { selection.cursor == target.id })
+            #expect(model.canUndo && model.canRedo)
+            await model.redo()
+            #expect(!model.summaries.contains { $0.id == redone.id })
+            await model.undo()
+            await model.undo()
+            #expect(Set(model.summaries.map(\.id)) == [target.id, undone.id, redone.id])
+            window.contentView = nil
+        }
+    }
+
+    @Test func aCancelledRouteDoesNotReplayWhenPasswordsRebindsItsProfile() async throws {
+        let catalog = PasswordsWindowRig()
+        defer { catalog.tearDown() }
+        let profile = catalog.catalog.add(name: "With vaults")
+        let fixture = try await VaultManagerFixture.make(profile: profile, vaults: [.unlocked, .locked])
+        do {
+            try await cancelRouteAndRebind(profile, vaults: fixture.vaults, profiles: catalog.selection)
+        } catch {
+            await VaultManagerFixture.cleanup(profile)
+            throw error
+        }
+        await VaultManagerFixture.cleanup(profile)
+    }
+
+    private func cancelRouteAndRebind(_ profile: Profile, vaults: [FixtureVault], profiles: ProfileStore) async throws {
+        let first = vaults[0], locked = vaults[1]
+        var route: PasswordsWindow.Route?
+        var boundModel: CredentialSettingsModel?
+        let controller = PasswordsWindow(profiles: { profiles }, autosaveName: nil) { shown in
+            guard shown.id == profile.id, let route else {
+                let controller = NSViewController()
+                controller.view = NSView(frame: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize))
+                return controller
+            }
+            let model = CredentialSettingsModel(profile: shown)
+            boundModel = model
+            return NSHostingController(rootView: content(model: model, selection: CredentialSelection(), route: route))
+        }
+        defer { controller.window?.close() }
+        route = controller.route
+        profiles.markCurrent(profile)
+        controller.show(target: .init(profileID: profile.id, vaultID: locked.vaultID, credentialID: UUID()))
+        let firstBinding = try #require(boundModel)
+        try #require(await waitUntil { firstBinding.selectedVaultID == locked.vaultID && !firstBinding.isUnlocked })
+        await firstBinding.select(vaultID: first.vaultID)
+        try #require(await waitUntil { firstBinding.selectedVaultID == first.vaultID && firstBinding.isLoaded })
+        #expect(await waitUntil(timeout: .seconds(2)) { controller.route.request == nil })
+
+        profiles.markCurrent(.original())
+        controller.show()
+        #expect(controller.boundProfileID == Profile.originalID)
+        profiles.markCurrent(profile)
+        controller.show()
+        let secondBinding = try #require(boundModel)
+        #expect(secondBinding !== firstBinding)
+        try #require(await waitUntil { !secondBinding.isOpening && secondBinding.selectedVaultID != nil })
+        #expect(controller.route.request == nil)
+        #expect(secondBinding.selectedVaultID == first.vaultID)
+    }
+
     enum PendingSheet: CaseIterable {
-        case none, editor, importReview, lockedDestination, unlockDestination, newInCurrentVault
+        case none, editor, importReview, syncReview, vaultDeletion, lockedDestination, unlockDestination, newInCurrentVault
     }
 
     @Test(arguments: PendingSheet.allCases)
@@ -112,14 +237,7 @@ struct PasswordsWindowTests {
             )
             window.isReleasedWhenClosed = false
             defer { window.close() }
-            window.contentView = NSHostingView(rootView: ScrollViewReader { proxy in
-                ScrollView {
-                    VStack {
-                        CredentialSettings(model: model, selection: selection, showsHeader: false, passwordsRoute: route)
-                    }
-                    .environment(\.settingsScrollProxy, proxy)
-                }
-            })
+            window.contentView = NSHostingView(rootView: content(model: model, selection: selection, route: route))
             window.orderBack(nil)
             try #require(await waitUntil { model.isLoaded && model.selectedVaultID == vaults[0].vaultID })
             switch pending {
@@ -128,6 +246,12 @@ struct PasswordsWindowTests {
             case .editor, .lockedDestination, .unlockDestination, .newInCurrentVault:
                 try await model.beginEditing(accountID: first.id)
                 model.draft?.displayName = "Unsaved name"
+            case .syncReview:
+                let conflict = VaultSyncConflict(id: first.id, kind: .bothChanged, parts: [], local: first, incoming: wanted)
+                model.syncReview = .init(vaultID: vaults[0].vaultID, epoch: try #require(model.authorizationEpoch), conflicts: [conflict])
+            case .vaultDeletion:
+                await model.requestVaultDeletion()
+                try #require(model.pendingVaultDeletion?.vaultID == vaults[0].vaultID)
             case .importReview:
                 let csv = Data("url,username,password\nhttps://import.example,import,example-only\n".utf8)
                 try await exchange.beginCSVImport(csv, into: vaults[0].manager, owner: model.owner) { _ in }
@@ -142,6 +266,12 @@ struct PasswordsWindowTests {
                 if pending == .importReview {
                     #expect(model.importReview != nil)
                     model.cancelImport()
+                } else if pending == .syncReview {
+                    #expect(model.syncReview != nil)
+                    model.closeSyncReview()
+                } else if pending == .vaultDeletion {
+                    #expect(model.pendingVaultDeletion?.vaultID == vaults[0].vaultID)
+                    model.cancelVaultDeletion()
                 } else {
                     #expect(model.draft?.displayName == "Unsaved name")
                     if pending == .lockedDestination || pending == .unlockDestination {
@@ -164,7 +294,7 @@ struct PasswordsWindowTests {
                     try await VaultManagerFixture.unlock(destination)
                 }
                 let focused = await waitUntil { model.selectedVaultID == destination.vaultID && selection.cursor == target.id }
-                #expect(focused && selection.ownsKeyboard)
+                #expect(focused && selection.ownsKeyboard && route.request == nil)
                 #expect(model.summaries.first { $0.id == selection.cursor }?.username == target.username)
             }
             window.contentView = nil

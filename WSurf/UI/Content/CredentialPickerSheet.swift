@@ -39,6 +39,12 @@ enum CredentialPickerSheet {
         }
     }
 
+    static func dismissConfirmations(in page: BrowserPage) {
+        for entry in open where entry.page === page && !entry.confirmationVaultIDs.isEmpty {
+            entry.cancel()
+        }
+    }
+
     static func dismissConfirmations(for manager: CredentialManager) {
         for entry in open
         where entry.vaultOwnerID == manager.profileID && entry.confirmationVaultIDs.contains(manager.vaultID) {

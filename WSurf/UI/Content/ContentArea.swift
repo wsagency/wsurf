@@ -55,9 +55,17 @@ struct ContentArea: View {
         .onDisappear {
             pull.stop()
         }
-        .onChange(of: browser.activeTab?.id) { _, _ in AutofillSuggestions.shared.reset() }
-        .onChange(of: coordinator.isShowingSettings) { _, _ in AutofillSuggestions.shared.reset() }
+        .onChange(of: browser.activeTab?.id) { _, _ in resetInlineAutofill() }
+        .onChange(of: coordinator.isShowingSettings) { _, _ in resetInlineAutofill() }
         .animation(Theme.Motion.settle, value: browser.activeTab?.find.isActive)
+    }
+
+    private func resetInlineAutofill() {
+        for tab in browser.tabs {
+            if let page = tab.liveView ?? tab.retiredView {
+                AutofillSuggestions.shared.reset(in: page)
+            }
+        }
     }
 
     private var pullsAWebPage: Bool {

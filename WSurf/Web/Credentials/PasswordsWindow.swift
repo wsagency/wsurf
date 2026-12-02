@@ -29,7 +29,21 @@ final class PasswordsWindow: NSObject, NSWindowDelegate {
 
     @MainActor @Observable
     final class Route {
-        var request: Request?
+        var request: Request? {
+            didSet { selectedRequestID = nil }
+        }
+        private(set) var selectedRequestID: UUID?
+
+        /// The route chooses a vault once, even if it then waits for that vault to unlock before focusing the item.
+        func startSelecting(for request: Request) {
+            guard self.request == request else { return }
+            selectedRequestID = request.id
+        }
+
+        func finish(_ request: Request) {
+            guard self.request == request else { return }
+            self.request = nil
+        }
 
         struct Request: Equatable {
             let id = UUID()
@@ -95,6 +109,9 @@ final class PasswordsWindow: NSObject, NSWindowDelegate {
         let shown = profile
         guard window.contentViewController == nil || boundProfileID != shown.id else { return }
         let frame = window.frame
+        if let request = route.request, request.target.profileID != shown.id {
+            route.finish(request)
+        }
         boundProfileID = shown.id
         if let makeContent {
             window.contentViewController = makeContent(shown)
