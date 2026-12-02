@@ -201,15 +201,13 @@ enum WebsiteData {
     }
 
     static func removeAll(context: BrowserProfileContext) async throws {
+        let runtime = ChromiumRuntime.shared
+        let plan = try runtime.preflightClearData(context: context, kinds: [.cookies, .cache], since: .distantPast)
         let records = await context.dataStore.dataRecords(ofTypes: allTypes)
         if !records.isEmpty {
             await context.dataStore.removeData(ofTypes: allTypes, for: records)
         }
-        try await ChromiumRuntime.shared.clearData(
-            context: context,
-            kinds: [.cookies, .cache],
-            since: Date(timeIntervalSince1970: 0)
-        )
+        try await runtime.clearData(context: context, plan: plan)
     }
 
     static func matches(_ entry: Entry, query: String) -> Bool {

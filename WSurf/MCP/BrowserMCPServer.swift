@@ -23,7 +23,13 @@ final class BrowserMCPServer {
     }
 
     private(set) var isEnabled = false
-    private(set) var isListening = false
+    private(set) var isListening = false {
+        didSet {
+            if oldValue != isListening {
+                onListeningChanged?(isListening)
+            }
+        }
+    }
     private(set) var isPaused = false
     private(set) var status: String?
     private(set) var sessions: [MCPBrowserSession] = []
@@ -49,6 +55,8 @@ final class BrowserMCPServer {
     @ObservationIgnored var agentWindowRegistry: MCPAgentWindowRegistry?
     /// External host bridge (`host-bridge.sock`) started and stopped alongside `browser.sock`.
     @ObservationIgnored var hostBridge: MCPAgentWindowBridge?
+    @ObservationIgnored var onListeningChanged: ((Bool) -> Void)?
+    @ObservationIgnored weak var chromiumStandby: MCPChromiumStandby?
 
     static var appDefaults: UserDefaults {
         #if DEBUG
@@ -281,12 +289,12 @@ final class BrowserMCPServer {
         id: UUID = UUID()
     ) -> MCPBrowserSession? {
         guard let browser = requested ?? target(), !browser.opensPrivately, !browser.context.profile.isPrivate,
-              available(browser) else { return nil }
+              !ProfileStore.isRetired(browser.context.profile.id), available(browser) else { return nil }
         let context = browser.context
         let adapter = context.extensions.adapter(for: browser)
         let nativeWindow = adapter?.nativeWindow
         let available = available
-        return MCPBrowserSession(
+        let session = MCPBrowserSession(
             browser: browser,
             id: id,
             trust: trustStore,
@@ -357,6 +365,8 @@ final class BrowserMCPServer {
                 return choice
             }
         )
+        session.chromiumStandby = chromiumStandby
+        return session
     }
 
     /// Creates a pre-approved MCP session bound strictly to an Agent Micro Window via `scope`.
@@ -368,6 +378,7 @@ final class BrowserMCPServer {
     ) -> MCPBrowserSession? {
         let browser = coordinator.browser
         guard !coordinator.isClosed, !browser.opensPrivately, !browser.context.profile.isPrivate,
+              !ProfileStore.isRetired(browser.context.profile.id),
               coordinator.isAgentMicro, scope.isActive()
         else {
             return nil
@@ -394,6 +405,7 @@ final class BrowserMCPServer {
             }
         )
         session.pairedClient = pairedClient
+        session.chromiumStandby = chromiumStandby
         session.agentWindowScope = scope
         session.syncAgentWindowGrants()
         return session
@@ -508,7 +520,8 @@ final class BrowserMCPServer {
     }
 
     private func call(_ params: CallTool.Parameters, connectionID: UUID) async throws -> CallTool.Result {
-        guard isEnabled, let session = connections[connectionID]?.session else { throw MCPError.connectionClosed }
+        guard isEnabled, let session = connections[connectionID]?.session,
+              !ProfileStore.isRetired(session.browser.context.profile.id) else { throw MCPError.connectionClosed }
         if let client = session.pairedClient {
             trustStore.touch(client.id)
         }
@@ -526,7 +539,8 @@ final class BrowserMCPServer {
         }
         defer { lanes.release(held) }
         // The connection may have ended, or been moved to another window, while the call waited.
-        guard isEnabled, connections[connectionID]?.session === session, session.isConnected, !Task.isCancelled else {
+        guard isEnabled, connections[connectionID]?.session === session, session.isConnected, !Task.isCancelled,
+              !ProfileStore.isRetired(session.browser.context.profile.id) else {
             throw MCPError.connectionClosed
         }
         let id = UUID()

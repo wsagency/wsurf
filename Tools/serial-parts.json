@@ -260,6 +260,8 @@
    "MCPAgentWindowBridgeTests",
    "MCPAppsFollowDefaultTests",
    "MCPBackgroundTabTests",
+   "MCPChromiumOOPStandbyTests",
+   "MCPChromiumStandbyTests",
    "MCPClientInstallerTests",
    "MCPCompareTabsTests",
    "MCPDOMEditTests",

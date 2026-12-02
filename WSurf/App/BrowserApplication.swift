@@ -159,8 +159,35 @@ final class BrowserApplication {
         )
         server.agentWindowRegistry = agentWindowRegistry
         server.hostBridge = agentWindowBridge
+        if !AppDatabase.isRunningTests {
+            let standby = ChromiumRuntime.shared.mcpStandby
+            server.chromiumStandby = standby
+            server.onListeningChanged = { [weak self, weak standby] listening in
+                guard listening, let self, !isTerminating else {
+                    standby?.stop()
+                    return
+                }
+                standby?.monitorMemoryPressure()
+                standby?.listen(isTerminating: { [weak self] in self?.isTerminating != false }) { [weak self] in
+                    self?.chromiumStandbyTarget()
+                }
+            }
+        }
         return server
     }()
+
+    private func chromiumStandbyTarget() -> MCPChromiumStandby.Key? {
+        guard !isTerminating else { return nil }
+        let mode = ChromiumOOP.latch.mode ?? .inProcess
+        let active = activeBrowsingCoordinator.flatMap { $0.profiles.isPrivate ? nil : $0 }
+        if let coordinator = active ?? externalLinkTarget,
+           !coordinator.profiles.isPrivate, !coordinator.isSwitchingProfile,
+           ProfileStore.shared.profiles.contains(where: { $0.id == coordinator.context.profile.id }) {
+            return MCPChromiumStandby.Key(context: coordinator.context, scope: coordinator.browser.vaultScope(), mode: mode)
+        }
+        let profile = ProfileStore.shared.profileToReturnTo
+        return MCPChromiumStandby.Key(context: .shared(for: profile), scope: .profile(profile), mode: mode)
+    }
 
     /// Opens an isolated Agent Micro Window for an external host without activating WSurf or stealing focus unless
     /// `open` is true. Never uses private browsing and never alters the user's current profile choice.
@@ -834,7 +861,7 @@ final class BrowserApplication {
     func clearDataOnQuitIfNeeded() async throws {
         // Preflight all persistent contexts before deleting any data or closing private pages.
         for context in usedProfiles.values where context.settings.clearsDataOnQuit {
-            try ChromiumRuntime.shared.preflightClearData(context: context, kinds: [.cookies, .cache], since: .distantPast)
+            _ = try ChromiumRuntime.shared.preflightClearData(context: context, kinds: [.cookies, .cache], since: .distantPast)
         }
         for coordinator in windows where coordinator.profiles.isPrivate {
             coordinator.closePeekImmediately()

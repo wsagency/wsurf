@@ -187,13 +187,11 @@ enum BrowsingData {
         range: Range,
         history: HistoryStore,
         tabs: [BrowserTab] = [],
-        context: BrowserProfileContext
+        context: BrowserProfileContext,
+        removeWebKitData: @MainActor (WKWebsiteDataStore, Set<String>, Date) async -> Void = { await $0.removeData(ofTypes: $1, modifiedSince: $2) }
     ) async throws {
-        try ChromiumRuntime.shared.preflightClearData(
-            context: context,
-            kinds: kinds,
-            since: range.since
-        )
+        let since = range.since
+        let chromiumPlan = try ChromiumRuntime.shared.preflightClearData(context: context, kinds: kinds, since: since)
 
         // Missed watch notices name the pages the person watched, so any clear takes them, whatever its kinds and range.
         context.pageWatches?.dismissMissed()
@@ -203,8 +201,8 @@ enum BrowsingData {
                 history.clear()
                 context.tabArchive.clear()
             } else {
-                history.removeEntries(since: range.since)
-                context.tabArchive.removeEntries(since: range.since)
+                history.removeEntries(since: since)
+                context.tabArchive.removeEntries(since: since)
             }
             context.conversationLog.clearAll()
             context.pageWatches?.forgetPageText()
@@ -219,14 +217,14 @@ enum BrowsingData {
         }
 
         if kinds.contains(.cache) {
-            context.favicons.clear(modifiedSince: range.since)
+            context.favicons.clear(modifiedSince: since)
         }
 
         let types = kinds.reduce(into: Set<String>()) { $0.formUnion($1.dataTypes) }
         if !types.isEmpty {
-            await context.dataStore.removeData(ofTypes: types, modifiedSince: range.since)
+            await removeWebKitData(context.dataStore, types, since)
         }
-        try await ChromiumRuntime.shared.clearData(context: context, kinds: kinds, since: range.since)
+        try await ChromiumRuntime.shared.clearData(context: context, plan: chromiumPlan)
     }
 
     static func siteCount(context: BrowserProfileContext) async throws -> Int {

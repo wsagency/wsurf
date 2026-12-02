@@ -36,7 +36,20 @@ final class ServiceHost {
     private var accessibilityConnection: xpc_connection_t?
     /// The browsers whose tree is on: the ones a new or lost accessibility connection switches off.
     private var accessibilityBrowsers: Set<Int64> = []
-    private var contexts: [String: UnsafeMutablePointer<cef_request_context_t>] = [:]
+    private struct RequestContext {
+        let raw: UnsafeMutablePointer<cef_request_context_t>
+        let cachePath: String?
+    }
+
+    private var contexts: [String: RequestContext] = [:]
+    private var releasingCachePaths: Set<String> = []
+    private var releasingMemoryContexts: Set<String> = []
+    private let cookieFlushes = CefRemoteRequests<Bool>(defaultTimeout: 1.5)
+    #if WSURF_SERVICE_DEBUG_OPS
+    private var holdNextCookieFlush = false
+    /// A held browser's value records whether the host has asked it to close yet.
+    private var heldBrowserCloses: [Int64: Bool] = [:]
+    #endif
     /// The open browsers by id (WSurf assigns the ids), and the DEBUG stubs, which count as open browsers too so that the
     /// lifecycle can be tested without CEF.
     private var browsers: [Int64: RemoteBrowser] = [:]
@@ -143,6 +156,15 @@ final class ServiceHost {
         case CefRemote.Op.createContext:
             guard isHost(peer, for: message) else { return }
             createContext(message, from: peer)
+        case CefRemote.Op.releaseDiskContexts:
+            guard isHost(peer, for: message) else { return }
+            releaseDiskContexts(message, from: peer)
+        case CefRemote.Op.releaseMemoryContext:
+            guard isHost(peer, for: message) else { return }
+            releaseMemoryContext(message, from: peer)
+        case CefRemote.Op.flushContextCookies:
+            guard isHost(peer, for: message) else { return }
+            flushContextCookies(message, from: peer)
         case CefRemote.Op.createBrowser:
             guard isHost(peer, for: message) else { return }
             createBrowser(message, from: peer)
@@ -299,6 +321,10 @@ final class ServiceHost {
             failure = "a context needs an id"
         } else if !path.isEmpty && resolved == nil {
             failure = "the cache path must be inside the root cache path"
+        } else if releasingMemoryContexts.contains(identifier) {
+            failure = "the context is being released"
+        } else if let resolved, releasingCachePaths.contains(resolved) {
+            failure = "the context is being released"
         } else if contexts[identifier] == nil {
             var settings = cef_request_context_settings_t()
             settings.size = MemoryLayout<cef_request_context_settings_t>.stride
@@ -309,7 +335,7 @@ final class ServiceHost {
             }
             defer { ccef_string_clear(&settings.cache_path) }
             if let context = cef_request_context_create_context(&settings, nil) {
-                contexts[identifier] = context
+                contexts[identifier] = RequestContext(raw: context, cachePath: resolved)
                 note("context: \(path.isEmpty ? "in memory" : "disk")")
             } else {
                 failure = "CEF could not create the context"
@@ -318,6 +344,104 @@ final class ServiceHost {
         reply(to: message, on: peer) { answer in
             answer.set(CefRemote.Key.success, failure == nil)
             if let failure { answer.set(CefRemote.Key.error, failure) }
+        }
+    }
+
+    private func releaseDiskContexts(_ message: CefRemoteMessage, from peer: xpc_connection_t) {
+        let root = CefRuntime.shared.configuration?.rootCachePath?.path ?? ""
+        let path = message.string(CefRemote.Key.cachePath)
+        guard !path.isEmpty, let resolved = Self.resolvedInside(path, root: root) else {
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, false) }
+            return
+        }
+        let matching = Set(contexts.keys.filter { contexts[$0]?.cachePath == resolved })
+        guard !browsers.values.contains(where: { matching.contains($0.contextID) }),
+              releasingCachePaths.insert(resolved).inserted else {
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, false) }
+            return
+        }
+        Task { @MainActor in
+            defer { releasingCachePaths.remove(resolved) }
+            let flushes = matching.map { id in Task { @MainActor in await flushCookies(contextID: id) } }
+            var flushed = true
+            for flush in flushes {
+                if await flush.value == false { flushed = false }
+            }
+            guard flushed else {
+                reply(to: message, on: peer) { $0.set(CefRemote.Key.success, false) }
+                return
+            }
+            for id in matching {
+                if let context = contexts.removeValue(forKey: id) {
+                    Native.release(UnsafeMutableRawPointer(context.raw))
+                }
+            }
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, true) }
+        }
+    }
+
+    private func flushContextCookies(_ message: CefRemoteMessage, from peer: xpc_connection_t) {
+        let id = message.string(CefRemote.Key.context)
+        Task { @MainActor in
+            let success = await flushCookies(contextID: id)
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, success) }
+        }
+    }
+
+    private func releaseMemoryContext(_ message: CefRemoteMessage, from peer: xpc_connection_t) {
+        let id = message.string(CefRemote.Key.context)
+        guard !id.isEmpty, contexts[id]?.cachePath == nil else {
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, false) }
+            return
+        }
+        if contexts[id] != nil {
+            releasingMemoryContexts.insert(id)
+            finishMemoryRelease(for: id)
+        }
+        // Acknowledge ownership of deferred teardown even if the client's close already timed out.
+        reply(to: message, on: peer) { $0.set(CefRemote.Key.success, true) }
+    }
+
+    private func finishMemoryRelease(for id: String) {
+        guard releasingMemoryContexts.contains(id), !browsers.values.contains(where: { $0.contextID == id }) else { return }
+        releasingMemoryContexts.remove(id)
+        if let context = contexts.removeValue(forKey: id) {
+            Native.release(UnsafeMutableRawPointer(context.raw))
+        }
+    }
+
+    private final class CookieFlush {
+        let requests: CefRemoteRequests<Bool>
+        let id: Int64
+
+        init(requests: CefRemoteRequests<Bool>, id: Int64) {
+            self.requests = requests
+            self.id = id
+        }
+    }
+
+    private func flushCookies(contextID: String) async -> Bool {
+        guard let context = contexts[contextID]?.raw,
+              let manager = context.pointee.get_cookie_manager?(context, nil) else { return false }
+        defer { Native.release(UnsafeMutableRawPointer(manager)) }
+        guard let flush = manager.pointee.flush_store else { return false }
+        flushCount += 1
+        return await withCheckedContinuation { continuation in
+            let id = cookieFlushes.begin { continuation.resume(returning: $0 == .value(true)) }
+            #if WSURF_SERVICE_DEBUG_OPS
+            if holdNextCookieFlush {
+                holdNextCookieFlush = false
+                return
+            }
+            #endif
+            let callback = Native.allocate(cef_completion_callback_t.self, owner: CookieFlush(requests: cookieFlushes, id: id))
+            callback.pointee.on_complete = { pointer in
+                guard let owner = Native.owner(CookieFlush.self, pointer.map(UnsafeMutableRawPointer.init)) else { return }
+                owner.requests.reply(owner.id, true)
+            }
+            if flush(manager, callback) != 1 {
+                cookieFlushes.reply(id, false)
+            }
         }
     }
 
@@ -474,6 +598,10 @@ final class ServiceHost {
             duplicate = true
         } else if !contextID.isEmpty && contexts[contextID] == nil {
             failure = "unknown context"
+        } else if releasingMemoryContexts.contains(contextID) {
+            failure = "the context is being released"
+        } else if let path = contexts[contextID]?.cachePath, releasingCachePaths.contains(path) {
+            failure = "the context is being released"
         } else if url.isEmpty {
             failure = "a browser needs a URL"
         }
@@ -485,7 +613,7 @@ final class ServiceHost {
             #if WSURF_SERVICE_DEBUG_OPS
             debug = message.string(CefRemote.Key.debugCreate)
             #endif
-            if !browser.create(url: url, context: contextID.isEmpty ? nil : contexts[contextID], debug: debug) {
+            if !browser.create(url: url, context: contexts[contextID]?.raw, debug: debug) {
                 // The browser, its client and its handlers go with this reference: nothing else holds the browser.
                 browsers[identifier] = nil
                 browsersChanged()
@@ -506,7 +634,11 @@ final class ServiceHost {
 
     /// A browser reached the end of its life (`on_before_close`, or it never was made): WSurf is told, and the host lets it go.
     func browserDidClose(_ id: Int64) {
-        guard browsers.removeValue(forKey: id) != nil else { return }
+        guard let browser = browsers.removeValue(forKey: id) else { return }
+        #if WSURF_SERVICE_DEBUG_OPS
+        heldBrowserCloses[id] = nil
+        #endif
+        finishMemoryRelease(for: browser.contextID)
         accessibilityBrowsers.remove(id)
         send(CefRemoteMessage(CefRemote.Event.browserClosed, browser: id))
         browsersChanged()
@@ -534,6 +666,12 @@ final class ServiceHost {
 
     private func closeBrowser(_ id: Int64) {
         if let browser = browsers[id] {
+            #if WSURF_SERVICE_DEBUG_OPS
+            if !exiting, heldBrowserCloses[id] != nil {
+                heldBrowserCloses[id] = true
+                return
+            }
+            #endif
             // The answer is `browser.closed`, sent when CEF has closed it (`browserDidClose`).
             browser.requestClose()
             return
@@ -632,7 +770,7 @@ final class ServiceHost {
     /// Asks Chromium to write every cookie store to disk; it finishes on its own threads.
     private func flushCookies() {
         for context in contexts.values {
-            if let manager = context.pointee.get_cookie_manager?(context, nil) {
+            if let manager = context.raw.pointee.get_cookie_manager?(context.raw, nil) {
                 flushCount += 1
                 _ = manager.pointee.flush_store?(manager, nil)
                 Native.release(UnsafeMutableRawPointer(manager))
@@ -650,11 +788,14 @@ final class ServiceHost {
             MainActor.assumeIsolated {
                 let host = ServiceHost.shared
                 for context in host.contexts.values {
-                    Native.release(UnsafeMutableRawPointer(context))
+                    Native.release(UnsafeMutableRawPointer(context.raw))
                 }
                 host.contexts.removeAll()
                 if CefRuntime.shared.isInitialized {
                     CefRuntime.shared.shutdown()
+                }
+                if let root = host.acceptedHello?.root {
+                    CefProfileErasure.replay(root: URL(filePath: root, directoryHint: .isDirectory))
                 }
                 note("exit")
                 host.endTransaction()
@@ -766,6 +907,22 @@ final class ServiceHost {
             let known = browsers[message.browser]
             known?.holdHistoryReads(Int(message.int(CefRemote.Key.count)), delay: message.double(CefRemote.Key.value))
             reply(to: message, on: peer) { $0.set(CefRemote.Key.success, known != nil) }
+        case CefRemote.Op.debugHoldCookieFlush:
+            guard isHost(peer, for: message) else { return true }
+            note(DebugOps.debugHoldCookieFlush)
+            holdNextCookieFlush = true
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, true) }
+        case CefRemote.Op.debugHoldBrowserClose:
+            guard isHost(peer, for: message) else { return true }
+            note(DebugOps.debugHoldBrowserClose)
+            let id = message.browser
+            let exists = browsers[id] != nil
+            if message.bool(CefRemote.Key.flag), exists {
+                heldBrowserCloses[id] = false
+            } else if heldBrowserCloses.removeValue(forKey: id) == true {
+                closeBrowser(id)
+            }
+            reply(to: message, on: peer) { $0.set(CefRemote.Key.success, exists) }
         case CefRemote.Op.debugMemoryPressure:
             note(DebugOps.debugMemoryPressure)
             // An exit the handler decides on runs later (the linger's onExit hops to the main queue), so the answer still goes.

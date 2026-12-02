@@ -14,19 +14,26 @@ final class MemoryPressureMonitor {
     }
 
     var onPressure: ((Level) -> Void)?
+    var onNormal: (() -> Void)?
 
     private var source: (any DispatchSourceMemoryPressure)?
 
     func start() {
         guard source == nil else { return }
         let source = DispatchSource.makeMemoryPressureSource(
-            eventMask: [.warning, .critical],
+            eventMask: onNormal == nil ? [.warning, .critical] : [.normal, .warning, .critical],
             queue: .main
         )
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, let data = self.source?.data else { return }
-                self.onPressure?(data.contains(.critical) ? .critical : .warning)
+                if data.contains(.critical) {
+                    self.onPressure?(.critical)
+                } else if data.contains(.warning) {
+                    self.onPressure?(.warning)
+                } else if data.contains(.normal) {
+                    self.onNormal?()
+                }
             }
         }
         source.resume()
