@@ -75,6 +75,7 @@ extension CredentialSettingsModel {
     /// Passwords show only while the editor is verified (`historyShowsPasswords`).
     func revealHistorySecrets() async throws {
         guard let live, let history = live.history else { throw CredentialVaultError.invalidData }
+        let generation = revealGeneration
         let editor = live.editor
         let holdsPasswords = history.versions.contains { $0.account.password != nil } || live.draft?.password?.isEmpty == false
         let asksForPasswords = holdsPasswords && !live.editorIsVerified
@@ -88,9 +89,11 @@ extension CredentialSettingsModel {
                 String(localized: "show or copy a saved password or verification code")
             }
             guard try await verifyOwner(reason) == live.epoch else { throw CredentialVaultError.unauthorized }
+            guard generation == revealGeneration else { return }
             try markVerified(editor, epoch: live.epoch)
         }
         let (epoch, _) = try await authorizedSnapshot(epoch: live.epoch)
+        guard generation == revealGeneration else { return }
         try update(epoch) {
             guard $0.editor == editor else { return }
             $0.history?.revealsSecrets = true

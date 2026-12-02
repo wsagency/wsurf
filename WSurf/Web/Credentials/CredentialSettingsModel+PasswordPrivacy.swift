@@ -30,6 +30,42 @@ extension CredentialSettingsModel {
         return epoch
     }
 
+    /// Asks for Touch ID first, every time, then reads.
+    func revealPassword(accountID: UUID) async throws {
+        let generation = revealGeneration
+        let epoch = try await verifyOwner(String(localized: "show a saved password"))
+        guard generation == revealGeneration else { return }
+        let (_, snapshot) = try await authorizedSnapshot(epoch: epoch)
+        guard generation == revealGeneration else { return }
+        guard let password = snapshot.accounts.first(where: { $0.id == accountID })?.password else {
+            throw CredentialVaultError.invalidData
+        }
+        try update(epoch) { $0.revealedPassword = RevealedPassword(accountID: accountID, value: password) }
+    }
+
+    func revealUsername(accountID: UUID) async throws {
+        let generation = revealGeneration
+        let (epoch, snapshot) = try await authorizedSnapshot()
+        guard generation == revealGeneration else { return }
+        guard let account = snapshot.accounts.first(where: { $0.id == accountID }), !account.username.isEmpty else {
+            throw CredentialVaultError.invalidData
+        }
+        try update(epoch) { $0.revealedUsername = RevealedUsername(accountID: accountID, value: account.username) }
+    }
+
+    /// Asks for Touch ID first, every time, then reads.
+    func showTOTP(accountID: UUID) async throws {
+        let generation = revealGeneration
+        let epoch = try await verifyOwner(String(localized: "show a verification code"))
+        guard generation == revealGeneration else { return }
+        let (_, snapshot) = try await authorizedSnapshot(epoch: epoch)
+        guard generation == revealGeneration else { return }
+        guard let generator = snapshot.accounts.first(where: { $0.id == accountID })?.totp else {
+            throw CredentialVaultError.invalidData
+        }
+        try update(epoch) { $0.shownTOTP = (accountID, generator) }
+    }
+
     /// `verifyOwner` for a copy of a stored password or code from the list, which a recent confirmation covers: when this model has a
     /// `copyGrace` and the vault is still under the unlock its window began under, nothing is asked. A confirmation that does ask
     /// begins the window. The one reader of the window: Show, export, health, cards and the editor use `verifyOwner` and ask as before.

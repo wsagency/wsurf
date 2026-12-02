@@ -175,8 +175,8 @@ struct CredentialSettingsLoadKey: Equatable {
 struct PasswordsRoutePresentation: ViewModifier {
     let anchor: CredentialWindowAnchor
     let loadKey: CredentialSettingsLoadKey
-    let vaultID: UUID?
-    let vaultChanged: (UUID?) -> Void
+    let vaultSelection: UInt64
+    let vaultChanged: () -> Void
     let load: () async -> Void
     @State private var endedSheets = 0
 
@@ -187,7 +187,7 @@ struct PasswordsRoutePresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: vaultID) { _, id in vaultChanged(id) }
+            .onChange(of: vaultSelection) { vaultChanged() }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { note in
                 if loadKey.request != nil, let window = anchor.window, note.object as? NSWindow === window {
                     endedSheets += 1
@@ -216,8 +216,9 @@ extension CredentialSettings {
         run { await model.select(vaultID: vaultID) }
     }
 
-    func passwordVaultChanged(to vaultID: UUID?) {
-        guard let request = passwordRequest, passwordsRoute?.selectedRequestID == request.id, vaultID != request.target.vaultID else { return }
+    func passwordVaultChanged() {
+        guard let request = passwordRequest, passwordsRoute?.selectedRequestID == request.id,
+              model.selectedVaultID != request.target.vaultID else { return }
         finishPasswordRoute(request)
     }
 

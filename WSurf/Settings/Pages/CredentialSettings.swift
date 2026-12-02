@@ -66,11 +66,13 @@ struct CredentialSettings: View {
     init(
         model: CredentialSettingsModel, list: CredentialListState = CredentialListState(),
         selection: CredentialSelection = CredentialSelection(), context: BrowserProfileContext? = nil, highlight: String? = nil,
-        showsHeader: Bool = true, passwordsRoute: PasswordsWindow.Route? = nil
+        showsHeader: Bool = true, passwordsRoute: PasswordsWindow.Route? = nil,
+        initialBackupImport: VaultBackupImportRequest? = nil
     ) {
         _model = State(initialValue: model)
         _list = State(initialValue: list)
         _selection = State(initialValue: selection)
+        _backupImport = State(initialValue: initialBackupImport)
         self.context = context
         self.highlight = highlight
         self.showsHeader = showsHeader
@@ -116,7 +118,7 @@ struct CredentialSettings: View {
         }
         .modifier(PasswordsRoutePresentation(
             anchor: anchor, loadKey: .init(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked),
-            vaultID: model.selectedVaultID, vaultChanged: passwordVaultChanged, load: loadAndFocusPassword
+            vaultSelection: model.vaultSelectionGeneration, vaultChanged: passwordVaultChanged, load: loadAndFocusPassword
         ))
         .task {
             if model.spaceVaultID == nil {
