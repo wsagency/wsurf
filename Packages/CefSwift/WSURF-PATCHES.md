@@ -107,8 +107,9 @@ D4-7 (`plans/d4-phase2-plan.md`). The service's windowless browsers now put thei
 - Patch 3 (D4-40, accessibility transport): `Sources/CefKit/CefRemote+Accessibility.swift` (`axHello`, `ax.enable`, `ax.tree`, `ax.location` and `CefRemoteAccessibilityPolicy`, the rule for when the tree is on; protocol version 2), the service's `AccessibilityJSON.swift` and `RemoteBrowser+Accessibility.swift` (CEF's accessibility handler, made when CEF asks for it, and `set_accessibility_state`), the side-connection kind in `ServiceHost.attachSideConnection`, and on the WSurf side `ChromiumRemote+Accessibility.swift` (the fourth connection, decoded on a queue of its own) and `WSurfTests/Web/ChromiumOOPAccessibilityTransportTests.swift`.
 
 - Patch 3 (MCP standby profile lifecycle): protocol version 4 adds `context.flushCookies` and `context.releaseDisk`.
-  `ServiceHost` serves them on the authenticated control connection. Disk release refuses active browsers, flushes
-  the matching contexts, releases them and then acknowledges the request.
+  `ServiceHost` serves them on the authenticated control connection. The app flushes when the last real tab closes.
+  Disk release refuses active browsers and retains the contexts if a bounded cookie flush fails, so a later request can
+  retry. A fresh service replays erasure markers against the profile catalog before starting CEF.
 
 ## Updating CefSwift
 

@@ -231,6 +231,9 @@ final class ChromiumRemote {
     }
 
     private var contexts: [UUID: RequestContext] = [:]
+    private var creatingDiskContexts: [String: Int] = [:]
+    private var drainingDiskContexts: [String: CheckedContinuation<Void, Never>] = [:]
+    private var releasingDiskPaths: Set<String> = []
     private var speculativeHello = false
     #if DEBUG
     var suppressNextHelloForTesting = false
@@ -370,6 +373,7 @@ final class ChromiumRemote {
     /// Closes the connections: the service sees its control connection end and leaves. Browsers are told it ended.
     func disconnect() {
         generation += 1
+        instance += 1
         let lost = takeEverythingDown()
         needsHello = true
         relaunching = false
@@ -505,6 +509,7 @@ final class ChromiumRemote {
     /// The hello failed for good (until `userReload`): the connections are given up, and the service, which has no host, leaves.
     private func fail(_ failure: Failure) {
         generation += 1
+        instance += 1
         let lost = takeEverythingDown()
         needsHello = true
         relaunching = false
@@ -729,10 +734,15 @@ final class ChromiumRemote {
     /// replaces the send itself, for a test that scripts the replies.
     func requestTracked(
         _ message: CefRemoteMessage, timeout: TimeInterval? = nil, speculatively: Bool = false,
+        maySend: () -> Bool = { true },
         sending: (@MainActor (CefRemoteMessage) async -> Attempt)? = nil
     ) async -> Attempt {
-        let send: @MainActor (CefRemoteMessage) async -> Attempt = sending ?? { [self] in
-            await requestOnce($0, timeout: timeout, speculatively: speculatively)
+        func send(_ message: CefRemoteMessage) async -> Attempt {
+            guard !Task.isCancelled, maySend() else { return (.interrupted, instance) }
+            if let sending {
+                return await sending(message)
+            }
+            return await requestOnce(message, timeout: timeout, speculatively: speculatively, maySend: maySend)
         }
         let first = await send(message)
         // A sent message is not changed: the retry goes out as a copy, made only when it is needed.
@@ -747,10 +757,11 @@ final class ChromiumRemote {
         noteLeavingRefusal()
         // The old instance ends within a few seconds (its own exit backstop), and the replacement is asked for then. Bounded by
         // the hello's timeout, which is what a replacement may take.
-        guard await waitUntil(helloTimeout, { instance != first.instance }) else {
+        guard await waitUntil(helloTimeout, { instance != first.instance || Task.isCancelled || !maySend() }) else {
             refusedAsLeaving = false
             return first
         }
+        guard sending != nil || control != nil else { return (.interrupted, instance) }
         return await send(spare)
     }
 
@@ -775,12 +786,20 @@ final class ChromiumRemote {
         return true
     }
 
-    private func requestOnce(_ message: CefRemoteMessage, timeout: TimeInterval?, speculatively: Bool = false) async -> Attempt {
+    private func requestOnce(
+        _ message: CefRemoteMessage, timeout: TimeInterval?, speculatively: Bool = false, maySend: () -> Bool = { true }
+    ) async -> Attempt {
         guard prepareToSend(speculatively: speculatively), let control else { return (.interrupted, instance) }
         let table = requests
         let sentTo = instance
         let wait = Self.effectiveTimeout(timeout, defaultTimeout: table.defaultTimeout, isRunning: isRunning, helloTimeout: helloTimeout)
-        let answered = await table.request(timeout: wait) { id in
+        // Register and send in this actor turn. A context creation's eligibility check must stay ordered with the send.
+        let answered = await withCheckedContinuation { continuation in
+            guard maySend() else {
+                continuation.resume(returning: CefRemoteReply<CefRemoteMessage>.interrupted)
+                return
+            }
+            let id = table.begin(timeout: wait) { continuation.resume(returning: $0) }
             message.set(CefRemote.Key.identifier, id)
             xpc_connection_send_message_with_reply(control, message.object, DispatchQueue.main) { answer in
                 // An error object is left to the connection's event (`serviceEnded`), as in the hello.
@@ -839,39 +858,75 @@ final class ChromiumRemote {
     /// of the root). True when the service has it. The service compares the cache path with the root it was given (the hello's,
     /// which is canonical), so a path built from a root that has an alias in it (`/var` for `/private/var`) is made canonical here
     /// first, the way the hello's root is. A path that is not the root or under it is refused here, before anything is made.
-    func ensureContext(id: UUID, cacheDirectory: URL?, speculatively: Bool = false) async -> Bool {
-        if contexts[id] != nil {
-            return true
-        }
+    func ensureContext(
+        id: UUID, cacheDirectory: URL?, speculatively: Bool = false, mayCreate: () -> Bool = { true },
+        sending: (@MainActor (CefRemoteMessage) async -> Attempt)? = nil
+    ) async -> Bool {
+        guard !Task.isCancelled, mayCreate() else { return false }
         let message = CefRemoteMessage(CefRemote.Op.createContext)
         message.set(CefRemote.Key.context, id.uuidString)
+        let path: String?
         if let cacheDirectory {
             guard let rootURL = try? Self.prepareRoot(root()), let wanted = Self.canonicalPath(of: cacheDirectory),
                   Self.isInside(wanted, root: rootURL)
             else { return false }
             // The folder is not made here: the service checks the path against its root and then makes it.
+            path = wanted.path
             message.set(CefRemote.Key.cachePath, wanted.path)
+        } else {
+            path = nil
         }
-        let (answer, answeredBy) = await requestTracked(message, speculatively: speculatively)
+        func eligible() -> Bool {
+            !Task.isCancelled && mayCreate() && path.map { !releasingDiskPaths.contains($0) } != false
+        }
+        guard eligible() else { return false }
+        if contexts[id] != nil {
+            return true
+        }
+        if let path {
+            creatingDiskContexts[path, default: 0] += 1
+        }
+        defer {
+            if let path, let count = creatingDiskContexts[path] {
+                creatingDiskContexts[path] = count == 1 ? nil : count - 1
+                if count == 1 {
+                    drainingDiskContexts.removeValue(forKey: path)?.resume()
+                }
+            }
+        }
+        let (answer, answeredBy) = await requestTracked(message, speculatively: speculatively, maySend: eligible, sending: sending)
         guard case let .value(reply) = answer, reply.bool(CefRemote.Key.success), answeredBy == instance else {
             return false
         }
-        let path = message.string(CefRemote.Key.cachePath)
-        contexts[id] = RequestContext(cachePath: path.isEmpty ? nil : path)
-        return true
+        contexts[id] = RequestContext(cachePath: path)
+        return !Task.isCancelled && eligible()
     }
 
     /// Release by path because a service can own several context IDs for the same profile.
-    func releaseDiskContexts(at directory: URL) async -> Bool {
+    func releaseDiskContexts(at directory: URL, sending: (@MainActor (CefRemoteMessage) async -> Attempt)? = nil) async -> Bool {
+        guard let path = Self.canonicalPath(of: directory)?.path, releasingDiskPaths.insert(path).inserted else { return false }
+        defer { releasingDiskPaths.remove(path) }
+        if creatingDiskContexts[path] != nil {
+            await withCheckedContinuation { drainingDiskContexts[path] = $0 }
+        }
         guard isServiceExpected || FileManager.default.fileExists(atPath: directory.path) else { return true }
-        guard let path = Self.canonicalPath(of: directory)?.path else { return false }
         let message = CefRemoteMessage(CefRemote.Op.releaseDiskContexts)
         message.set(CefRemote.Key.cachePath, path)
         // A failed or interrupted reply leaves the erasure pending, with the files still intact.
-        let (answer, answeredBy) = await requestOnce(message, timeout: nil)
+        let (answer, answeredBy) = if let sending { await sending(message) } else { await requestOnce(message, timeout: nil) }
         guard case let .value(reply) = answer, reply.bool(CefRemote.Key.success), answeredBy == instance else { return false }
         contexts = contexts.filter { $0.value.cachePath != path }
         return true
+    }
+
+    /// Ask only the service instance that owns the context. A last-tab flush must never launch a replacement service.
+    func flushContextCookies(id: UUID) async -> Bool {
+        guard isRunning, contexts[id] != nil else { return false }
+        let message = CefRemoteMessage(CefRemote.Op.flushContextCookies)
+        message.set(CefRemote.Key.context, id.uuidString)
+        let (answer, answeredBy) = await requestOnce(message, timeout: nil)
+        guard case let .value(reply) = answer, answeredBy == instance else { return false }
+        return reply.bool(CefRemote.Key.success)
     }
 
     // MARK: Browsers

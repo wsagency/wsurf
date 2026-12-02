@@ -28,6 +28,7 @@ enum DebugOps {
     static let debugStubBrowser = "debug.stubBrowser: a stub browser is registered"
     static let debugHangExit = "debug.hangExit: the main thread blocks after the exit begins"
     static let debugHoldHistory = "debug.holdHistory: the browser's history reads are held back"
+    static let debugHoldCookieFlush = "debug.holdCookieFlush: the next cookie flush does not answer"
     // Creation flags (`CefRemote.DebugCreate`)
     static let fail = "create flag fail: the creation fails before CEF"
     static let hold = "create flag hold: CEF is never asked for the browser"

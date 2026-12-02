@@ -62,8 +62,9 @@ final class ChromiumRuntime {
     private init() {
         let directory = AppDatabase.ownsSession
             ? AppDatabase.supportDirectory.appendingPathComponent("Chromium", isDirectory: true)
-            : FileManager.default.temporaryDirectory.appendingPathComponent("wsurf-chromium-\(UUID().uuidString)", isDirectory: true)
-        rootDirectory = directory
+            : FileManager.default.temporaryDirectory.appendingPathComponent("wsurf-run-\(UUID().uuidString)", isDirectory: true)
+                .appendingPathComponent("Chromium", isDirectory: true)
+        rootDirectory = directory.resolvingSymlinksInPath()
     }
 
     var isInitialized: Bool {
@@ -480,14 +481,18 @@ final class ChromiumRuntime {
         pages.add(page)
     }
 
-    func unregister(_ page: ChromiumPage) {
+    func unregister(_ page: ChromiumPage, remote: ChromiumRemote?) {
         pages.remove(page)
         // Chromium writes its cookie store to disk on a timer, so what a page set in its last seconds can be lost once the
         // profile's last page is gone (a crash, a force quit). Quit flushes every context in `shutdown`.
         let id = page.context.contextID
         if !hasShutdown, page.onStandbyLost == nil,
            !pages.allObjects.contains(where: { $0.context.contextID == id && $0.onStandbyLost == nil }) {
-            flushCookieStore(contextID: id)
+            if let remote {
+                Task { await remote.flushContextCookies(id: id) }
+            } else {
+                flushCookieStore(contextID: id)
+            }
         }
     }
 
@@ -588,7 +593,7 @@ final class ChromiumRuntime {
         CefRuntime.shared.shutdown()
         removeErasedProfiles()
         if !AppDatabase.ownsSession {
-            try? FileManager.default.removeItem(at: rootDirectory)
+            try? FileManager.default.removeItem(at: rootDirectory.deletingLastPathComponent())
         }
     }
 }

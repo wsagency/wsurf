@@ -91,11 +91,15 @@ struct MCPChromiumOOPStandbyTests {
 
     @Test func erasureReleasesOnlyTheMatchingDiskContextsWhileTheServiceLives() async throws {
         let first = newContext()
-        let second = newContext()
+        let file = runtime.rootDirectory.deletingLastPathComponent().appending(path: CefProfileErasure.catalogName)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let second = BrowserProfileContext(profile: ProfileStore(file: file).add(name: "Surviving profile"))
+        defer { try? FileManager.default.removeItem(at: file) }
+        let directory = runtime.cacheDirectory(profileID: first.profile.id)
+        let marker = CefProfileErasure.markerDirectory(root: runtime.rootDirectory).appending(path: first.profile.id.uuidString)
         try await withStandby(first) { _, page in
             try await runtime.withHiddenPage(context: second) { other in
                 let before = try #require(await stats())
-                let directory = runtime.cacheDirectory(profileID: first.profile.id)
                 #expect(!(await remote.releaseDiskContexts(at: directory)), "the service refuses release while a browser owns the context")
                 #expect(FileManager.default.fileExists(atPath: directory.path))
 
@@ -109,7 +113,99 @@ struct MCPChromiumOOPStandbyTests {
                 #expect(!FileManager.default.fileExists(atPath: directory.path))
             }
         }
+        let servicePID = remote.servicePID
+        try #require(servicePID > 0)
+        try #require(FileManager.default.fileExists(atPath: marker.path))
+        remote.disconnect()
+        try #require(await waitUntil { kill(servicePID, 0) != 0 })
+        #expect(!FileManager.default.fileExists(atPath: marker.path), "the clean shutdown replays the marker")
+        // Simulate a shutdown that stopped after Chromium wrote a file back and before cleanup could run.
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try Data().write(to: directory.appending(path: "late-write"))
+        try Data().write(to: marker)
+        let secondDirectory = runtime.cacheDirectory(profileID: second.profile.id)
+        let survivingFile = secondDirectory.appending(path: "surviving-data")
+        try Data("preserved".utf8).write(to: survivingFile)
+        let liveMarker = marker.deletingLastPathComponent().appending(path: second.profile.id.uuidString)
+        try Data().write(to: liveMarker)
+        try await runtime.withHiddenPage(context: second) { browser in
+            #expect(remote.servicePID != servicePID)
+            #expect(!FileManager.default.fileExists(atPath: directory.path))
+            #expect(!FileManager.default.fileExists(atPath: marker.path))
+            #expect(try String(contentsOf: survivingFile, encoding: .utf8) == "preserved")
+            #expect(!FileManager.default.fileExists(atPath: liveMarker.path))
+            _ = try await browser.command("Browser.getVersion")
+        }
         try await runtime.erase(profile: second.profile)
+    }
+
+    @Test func closingTheLastRealServiceTabFlushesCookiesWhileTheStandbyStaysOpen() async throws {
+        let context = newContext()
+        let fixture = try await HTTPFixtureServer.start(routes: ["/": .html("<title>Last real tab</title>")])
+        try await withStandby(context) { _, standby in
+            let before = try #require(await stats()).int(CefRemote.Key.flushes)
+            let browser = BrowserModel(context: context, database: .temporary())
+            defer { browser.closeAllTabs(saving: false) }
+            let session = MCPBrowserSession(browser: browser, available: { true }, openConsent: { _, _ in true })
+            let url = try fixture.url("/")
+            let opened = await session.openNewTab(url.absoluteString)
+            try #require(opened.isError != true)
+            let tab = try #require(browser.tabs.first)
+            try #require(await waitUntil { tab.liveView?.title == "Last real tab" })
+            let page = try #require(tab.liveView?.chromium)
+            let seeded = try await page.command("Network.setCookie", params: [
+                "name": "standbyFlush", "value": "kept", "url": url.absoluteString, "expires": Date().timeIntervalSince1970 + 3600,
+            ])
+            try #require(seeded["success"] as? Bool == true)
+            browser.closeAllTabs(saving: false)
+            await tab.waitForRetirement()
+            try #require(await waitUntil(timeout: .seconds(3)) { await stats()?.int(CefRemote.Key.flushes) == before + 1 })
+            #expect(await waitUntil { (try? ChromiumProfileDataTests().storedCookieNames(context.profile).contains("standbyFlush")) == true })
+            #expect(!standby.isClosed)
+        }
+        try await runtime.erase(profile: context.profile)
+    }
+
+    @Test func aTimedOutCookieFlushLeavesTheContextAvailableForAnotherRelease() async throws {
+        let first = newContext()
+        let second = newContext()
+        try await withStandby(first) { _, _ in }
+        try await runtime.withHiddenPage(context: second) { other in
+            let before = try #require(await stats())
+            try await holdNextCookieFlush()
+            let directory = runtime.cacheDirectory(profileID: first.profile.id)
+            #expect(!(await remote.releaseDiskContexts(at: directory)))
+            #expect(await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts))
+            #expect(await remote.releaseDiskContexts(at: directory))
+            #expect(await stats()?.int(CefRemote.Key.contexts) == before.int(CefRemote.Key.contexts) - 1)
+            #expect(await stats()?.int(CefRemote.Key.pid) == before.int(CefRemote.Key.pid))
+            _ = try await other.command("Browser.getVersion")
+        }
+        try await runtime.erase(profile: first.profile)
+        try await runtime.erase(profile: second.profile)
+    }
+
+    @Test func aFailedChromiumFlushStillRemovesWebKitCookiesHistoryAndPermissions() async throws {
+        let context = newContext()
+        try await withStandby(context) { _, _ in
+            let cookie = try #require(HTTPCookie(properties: [
+                .name: "webkit-fixture", .value: "kept", .domain: "example.test", .path: "/",
+            ]))
+            await context.dataStore.httpCookieStore.setCookie(cookie)
+            try #require(await context.dataStore.httpCookieStore.allCookies().contains { $0.name == cookie.name })
+            try #require(context.history.record(url: "https://example.test/", title: "Retired visit") != nil)
+            context.sitePermissions.setEngine(.chromium, for: "https://example.test")
+            try #require(!context.sitePermissions.engineOrigins.isEmpty)
+            try await holdNextCookieFlush()
+            let failure = await #expect(throws: ChromiumError.self) {
+                try await BrowsingData.clear([.cookies, .cache, .history], range: .everything, history: context.history, context: context)
+            }
+            #expect(failure?.errorDescription == String(localized: "Chromium cookies could not be saved."))
+            #expect(await context.dataStore.httpCookieStore.allCookies().isEmpty)
+            #expect(context.history.visits.isEmpty)
+            #expect(context.sitePermissions.engineOrigins.isEmpty)
+        }
+        try await runtime.erase(profile: context.profile)
     }
 
     @Test func aFailedPostClaimPreparationCanRecreateTheServiceBrowser() async throws {
@@ -167,5 +263,13 @@ struct MCPChromiumOOPStandbyTests {
     private func stats() async -> CefRemoteMessage? {
         guard case let .value(answer) = await remote.request(CefRemoteMessage(CefRemote.Op.debugStats)) else { return nil }
         return answer
+    }
+
+    private func holdNextCookieFlush() async throws {
+        guard case let .value(answer) = await remote.request(CefRemoteMessage(CefRemote.Op.debugHoldCookieFlush)) else {
+            Issue.record("The service did not answer the cookie-flush test control")
+            return
+        }
+        try #require(answer.bool(CefRemote.Key.success))
     }
 }

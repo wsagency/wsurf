@@ -214,10 +214,12 @@ final class ChromiumRemoteBrowser: ChromiumRemoteBrowserHandle {
         let cache = context.profile.isPrivate ? nil : ChromiumRuntime.shared.cacheDirectory(profileID: context.profile.id)
         let failure = ChromiumError.unavailable(String(localized: "Chromium could not open this tab."))
         let runtime = ChromiumRuntime.shared
-        guard runtime.canOpenContext(context),
-              await connection.ensureContext(id: context.contextID, cacheDirectory: cache, speculatively: isStandby) else { throw failure }
+        let opened = await connection.ensureContext(id: context.contextID, cacheDirectory: cache, speculatively: isStandby, mayCreate: {
+            !self.closeRequested && !self.isClosed && runtime.canOpenContext(context) && mayCreate?() != false
+        })
+        guard opened else { throw failure }
         // A close asked for while the context was being made goes first: the browser is never made (and so cannot be left behind).
-        guard !closeRequested, !isClosed, runtime.canOpenContext(context), mayCreate?() != false else { throw ChromiumError.closed }
+        guard !Task.isCancelled, !closeRequested, !isClosed, runtime.canOpenContext(context), mayCreate?() != false else { throw ChromiumError.closed }
         let message = CefRemoteMessage(CefRemote.Op.createBrowser, browser: id)
         message.set(CefRemote.Key.context, context.contextID.uuidString)
         message.set(CefRemote.Key.url, "about:blank")

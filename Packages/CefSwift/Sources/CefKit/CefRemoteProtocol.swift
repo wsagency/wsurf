@@ -268,6 +268,7 @@ public enum CefRemote {
         /// whose renderer went away would (the F8 case: the service must give up on it and go on); with one, they are answered after
         /// that many seconds (a slow read, which a collapse must wait for: F5). Has a reply.
         @_alwaysEmitIntoClient public static var debugHoldHistory: String { "debug.holdHistory" }
+        @_alwaysEmitIntoClient public static var debugHoldCookieFlush: String { "debug.holdCookieFlush" }
     }
 
     /// Events from the service to WSurf.

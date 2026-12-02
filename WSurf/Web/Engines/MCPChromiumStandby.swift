@@ -316,6 +316,10 @@ extension ChromiumPage {
         navigationDecision = nil
         remote?.isStandby = false
         guard raw != nil || remote != nil else { return }
+        startClaimedPreparation()
+    }
+
+    func startClaimedPreparation() {
         preparation = Task { [weak self, weak browser = remote] in
             guard let self else { throw ChromiumError.closed }
             do {
@@ -323,6 +327,9 @@ extension ChromiumPage {
             } catch {
                 if let browser {
                     abandonRemoteBrowser(browser)
+                } else if !closing, !isClosed {
+                    // DevTools keeps successful registrations and can retry the failed preparation on the next load.
+                    preparation = nil
                 }
                 throw error
             }
