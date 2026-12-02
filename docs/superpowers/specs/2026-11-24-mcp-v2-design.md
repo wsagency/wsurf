@@ -192,8 +192,8 @@ per-tab call lanes with a 4-call FIFO and a global lane for sheets and focus; `-
 until memory returns to normal. Stopping MCP, retiring the profile or vault owner, quitting, and renderer or service loss
 all discard the standby. Profile removal revokes access before waiting for a browser to close. WSurf drains pending
 requests to create the retiring profile's context before asking the Chromium service to release it. The service bounds
-cookie flushes and acknowledges disk-context release before WSurf deletes the directory. Closing a private session releases
-its acknowledged in-memory context even if a regular standby keeps the service alive. The service reconciles erasure and
+cookie flushes and acknowledges disk-context release before WSurf deletes the directory. The service accepts private-session
+retirement and releases its in-memory context after the last browser closes, even if a regular standby keeps it alive. It reconciles erasure and
 pending-adoption markers with the durable profile catalog before opening Chromium's storage and after a clean shutdown.
 Both idle timers respect memory pressure. See MCP.md.
 

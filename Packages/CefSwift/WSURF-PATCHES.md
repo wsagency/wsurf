@@ -112,6 +112,7 @@ D4-7 (`plans/d4-phase2-plan.md`). The service's windowless browsers now put thei
   retry. A fresh service replays erasure markers against the profile catalog before starting CEF.
   Protocol version 5 adds `context.releaseMemory` for private-session teardown. Before CEF starts, the service waits
   briefly for the erasure lock, then returns a retryable hello refusal if it is still held.
+  Protocol version 6 lets the service acknowledge deferred private-session teardown and free the context after the last browser closes.
 
 ## Updating CefSwift
 
