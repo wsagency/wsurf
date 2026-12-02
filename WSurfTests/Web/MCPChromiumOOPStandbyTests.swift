@@ -292,15 +292,43 @@ struct MCPChromiumOOPStandbyTests {
                     _ = try await page.command(method, params: params)
                 }
             }
-            let cookiesFailed = failingMethod == "Network.clearBrowserCookies"
-            let message = cookiesFailed
-                ? String(localized: "Chromium cookies could not be cleared.")
-                : String(localized: "Chromium cache could not be cleared.")
-            #expect(failure?.errorDescription == message)
+            if case let .protocolFailure(detail)? = failure {
+                #expect(detail == "Injected clear failure")
+            } else {
+                Issue.record("Expected the original protocol failure, got \(String(describing: failure))")
+            }
             #expect(commands == ["Network.clearBrowserCookies", "Network.clearBrowserCache", "Storage.clearDataForOrigin"])
             let reply = try await live.command("Storage.getCookies")
             let cookies = try #require(reply["cookies"] as? [[String: Any]])
             #expect(!cookies.contains { $0["name"] as? String == "independent-clear" })
+            #expect(await stats()?.int(CefRemote.Key.flushes) == before + 1)
+        }
+        try await runtime.erase(profile: context.profile)
+    }
+
+    @Test func aCancelledClearFlushesCookiesWhileTheOtherBrowserStaysOpen() async throws {
+        try enableService()
+        let context = newContext()
+        try await runtime.withHiddenPage(context: context) { live in
+            let seeded = try await live.command("Network.setCookie", params: [
+                "name": "cancelled-clear", "value": "remove", "url": "https://example.test/",
+            ])
+            try #require(seeded["success"] as? Bool == true)
+            let before = try #require(await stats()).int(CefRemote.Key.flushes)
+            let clear = Task {
+                try await runtime.clearData(context: context, plan: .allTime([.cookies, .cache])) { page, method, params in
+                    if method == "Network.clearBrowserCache" {
+                        withUnsafeCurrentTask { $0?.cancel() }
+                        try Task.checkCancellation()
+                    }
+                    _ = try await page.command(method, params: params)
+                }
+            }
+            await #expect(throws: CancellationError.self) { try await clear.value }
+            #expect(!live.isClosed)
+            let reply = try await live.command("Storage.getCookies")
+            let cookies = try #require(reply["cookies"] as? [[String: Any]])
+            #expect(!cookies.contains { $0["name"] as? String == "cancelled-clear" })
             #expect(await stats()?.int(CefRemote.Key.flushes) == before + 1)
         }
         try await runtime.erase(profile: context.profile)

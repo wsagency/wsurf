@@ -331,31 +331,42 @@ extension ChromiumRuntime {
         let clearsCookies = kinds.contains(.cookies)
         let clearsCache = kinds.contains(.cache)
         let outOfProcess = ChromiumOOP.resolveMode() == .outOfProcess
-        var failures: [String] = []
+        var firstError: (any Error)?
+        var cancelled = false
         var cookiesNeedFlush = false
+
+        func record(_ error: any Error) {
+            if firstError == nil {
+                firstError = error
+            }
+            cancelled = cancelled || error is CancellationError
+        }
+
         @discardableResult
-        func attempt(_ message: String, _ clear: () async throws -> Void) async throws -> Bool {
-            try Task.checkCancellation()
+        func attempt(_ clear: () async throws -> Void) async -> Bool {
+            guard !cancelled else { return false }
             do {
+                try Task.checkCancellation()
                 try await clear()
                 return true
-            } catch is CancellationError {
-                throw CancellationError()
             } catch {
-                if !failures.contains(message) {
-                    failures.append(message)
-                }
+                record(error)
                 return false
             }
         }
-        if clearsCookies && !outOfProcess {
+
+        func finishCookieClear(_ flush: @escaping @MainActor () async throws -> Void) async {
             do {
-                try await clearCookies(context: context)
-                cookiesNeedFlush = true
-            } catch is CancellationError {
-                throw CancellationError()
+                // Await the flush even when the clear's caller cancelled after a deletion.
+                try await Task { try await flush() }.value
             } catch {
-                failures.append(error.localizedDescription)
+                record(error)
+            }
+        }
+
+        if clearsCookies && !outOfProcess {
+            cookiesNeedFlush = await attempt {
+                try await clearCookies(context: context)
             }
         }
         let originalCatalog = originCatalog(for: context)
@@ -372,49 +383,53 @@ extension ChromiumRuntime {
         }()
         let storageKeys = frameStorageKeys(in: originalCatalog, where: { _, _ in true })
         if clearsCache || (clearsCookies && outOfProcess) || !origins.isEmpty || !storageKeys.isEmpty {
-            try await attempt(String(localized: "Chromium could not open this profile to clear browsing data.")) {
+            await attempt {
                 try await withHiddenPage(context: context) { page in
                     @MainActor func send(_ method: String, _ params: [String: Any] = [:]) async throws {
                         guard !page.isClosed, !page.closing, !page.runsRemotely || page.remote != nil else { throw ChromiumError.closed }
                         try await command(page, method, params)
                     }
                     if clearsCookies && outOfProcess {
-                        cookiesNeedFlush = try await attempt(String(localized: "Chromium cookies could not be cleared.")) {
+                        cookiesNeedFlush = await attempt {
                             try await send("Network.clearBrowserCookies")
                         }
                     }
                     if clearsCache {
-                        try await attempt(String(localized: "Chromium cache could not be cleared.")) {
+                        await attempt {
                             try await send("Network.clearBrowserCache")
                         }
                     }
-                    let storageFailure = String(localized: "Chromium site storage could not be cleared.")
                     for origin in origins {
-                        let cleared = try await attempt(storageFailure) {
+                        let cleared = await attempt {
                             try await send("Storage.clearDataForOrigin", ["origin": origin, "storageTypes": storageTypes])
                         }
                         cookiesNeedFlush = cookiesNeedFlush || (cleared && clearsCookies)
                     }
                     for key in storageKeys {
-                        let cleared = try await attempt(storageFailure) {
+                        let cleared = await attempt {
                             try await send("Storage.clearDataForStorageKey", ["storageKey": key, "storageTypes": storageTypes])
                         }
                         cookiesNeedFlush = cookiesNeedFlush || (cleared && clearsCookies)
                     }
                     if cookiesNeedFlush && outOfProcess {
-                        try await attempt(String(localized: "Chromium cookies could not be saved.")) {
-                            guard await page.remoteConnection.flushContextCookies(id: context.contextID) else { throw ChromiumError.closed }
+                        await finishCookieClear {
+                            guard await page.remoteConnection.flushContextCookies(id: context.contextID) else {
+                                throw ChromiumError.unavailable(String(localized: "Chromium cookies could not be saved."))
+                            }
                         }
                     }
                 }
             }
         }
         if cookiesNeedFlush && !outOfProcess {
-            try await attempt(String(localized: "Chromium cookies could not be saved.")) {
-                try await flushClearedCookies(context: context)
+            await finishCookieClear {
+                try await self.flushClearedCookies(context: context)
             }
         }
-        guard failures.isEmpty else { throw ChromiumError.unavailable(failures.joined(separator: "\n")) }
+        if let firstError {
+            throw firstError
+        }
+        try Task.checkCancellation()
         if kinds.contains(.cookies), kinds.contains(.cache) {
             var catalog = originCatalog(for: context)
             for origin in origins where catalog.origins[origin] == originalCatalog.origins[origin] {
@@ -496,14 +511,9 @@ extension ChromiumRuntime {
     private func flushClearedCookies(context: BrowserProfileContext) async throws {
         let manager = try cookieManager(for: context)
         defer { ChromiumInterop.release(UnsafeMutableRawPointer(manager)) }
-        guard let flushStore = manager.pointee.flush_store else {
-            throw ChromiumError.unavailable(String(localized: "Chromium cookies could not be saved."))
-        }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let callbackOwner = ChromiumCompletion(continuation)
-            let callback = callbackOwner.pointer()
-            let accepted = flushStore(manager, callback)
-            if accepted == 0 {
+            let accepted = requestCookieStoreFlush(manager) { ChromiumCompletion(continuation).pointer() }
+            if !accepted {
                 continuation.resume(throwing: ChromiumError.unavailable(String(localized: "Chromium cookies could not be saved.")))
             }
         }
