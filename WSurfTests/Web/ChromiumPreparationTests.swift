@@ -67,17 +67,31 @@ struct ChromiumPreparationTests {
         try #require(flock(lock, LOCK_EX | LOCK_NB) == 0)
 
         var starts = 0
-        let started = ContinuousClock.now
+        var recordedWaits: [Duration] = []
+        let expectedWait = early ? Duration.zero : CefProfileErasure.startupLockWait
         let refusal = #expect(throws: ChromiumError.self) {
-            try runtime.ensureInitialized(nativeIsInitialized: false, early: early) { _ in starts += 1 }
+            try runtime.ensureInitialized(
+                nativeIsInitialized: false,
+                early: early,
+                replayErasures: { wait in
+                    recordedWaits.append(wait)
+                    return runtime.removeErasedProfiles(waitForLock: wait)
+                }
+            ) { _ in starts += 1 }
         }
-        if early {
-            #expect(started.duration(to: .now) < .milliseconds(500), "speculative startup makes a single lock attempt")
-        }
+        #expect(recordedWaits == [expectedWait])
         #expect(refusal?.errorDescription == String(localized: "Chromium profile erasure is busy. Try again."))
         #expect(starts == 0)
         try #require(flock(lock, LOCK_UN) == 0)
-        try runtime.ensureInitialized(nativeIsInitialized: false, early: early) { _ in starts += 1 }
+        try runtime.ensureInitialized(
+            nativeIsInitialized: false,
+            early: early,
+            replayErasures: { wait in
+                recordedWaits.append(wait)
+                return runtime.removeErasedProfiles(waitForLock: wait)
+            }
+        ) { _ in starts += 1 }
+        #expect(recordedWaits == [expectedWait, expectedWait])
         #expect(starts == 1)
     }
 
