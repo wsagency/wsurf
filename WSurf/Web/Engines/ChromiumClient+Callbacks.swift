@@ -695,10 +695,8 @@ extension ChromiumClient {
                 }
             } ? 1 : 0
         }
-        handler.pointee.on_context_menu_dismissed = { handlerSelf, browser, frame in
-            if let client = ChromiumClient.owner(handlerSelf.map(UnsafeMutableRawPointer.init)) {
-                MainActor.assumeIsolated { client.pickCredentialMenu = nil }
-            }
+        // AppKit can stop tracking before CEF delivers the chosen command.
+        handler.pointee.on_context_menu_dismissed = { _, browser, frame in
             ChromiumClient.releaseBrowser(browser)
             ChromiumClient.releaseFrame(frame)
         }
