@@ -27,10 +27,9 @@ struct CredentialSettings: View {
     @State var selection: CredentialSelection
     @State private var work: Task<Void, Never>?
     @State var exportContext: CredentialExportContext?
-    /// The backup sheets and the decrypted backup between its password sheet and its review (`CredentialSettings+Backup`).
+    /// The file export and password sheets (`CredentialSettings+Backup`).
     @State var backupExport: VaultBackupExportContext?
     @State var backupImport: VaultBackupImportRequest?
-    @State var pendingBackup: PendingBackup?
     /// The profile's autofill switches, Input History and the move of the cards and addresses saved on this Mac, which share the page
     /// with the vault. `nil` in the page's tests, which see the vault alone.
     private let context: BrowserProfileContext?
@@ -133,7 +132,6 @@ struct CredentialSettings: View {
             exportContext = nil
             backupExport = nil
             backupImport = nil
-            pendingBackup = nil
             merge.clear()
             model.cancelImport()
             model.close()
@@ -189,7 +187,6 @@ struct CredentialSettings: View {
             exportContext = nil
             backupExport = nil
             backupImport = nil
-            pendingBackup = nil
             showsTrash = false
             list.reset()
             selection.reset()

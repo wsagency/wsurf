@@ -4,6 +4,13 @@
 import Foundation
 import WSurfVault
 
+/// A decrypted backup waiting for the import review to finish staging.
+struct PendingBackup {
+    let id = UUID()
+    let backup: VaultBackup
+    let epoch: UInt64
+}
+
 /// Full backups of the vault (`VaultBackup`): written as a `.wsurfvault` file under a backup password or as plain JSON, and read back
 /// into the import review. Writing one always asks for Touch ID first: every kind of secret leaves the vault.
 extension CredentialSettingsModel {
@@ -89,6 +96,18 @@ extension CredentialSettingsModel {
             return failing(.discarded(.csvFile))
         }
         return .backup(backup)
+    }
+
+    /// Keep the route blocked until the review owns the import or staging has ended.
+    func stagePendingBackup(_ pending: PendingBackup) async {
+        guard pendingBackup?.id == pending.id else { return }
+        defer {
+            if pendingBackup?.id == pending.id {
+                pendingBackup = nil
+            }
+        }
+        guard authorizationEpoch == pending.epoch else { return }
+        await beginBackupImport(pending.backup, epoch: pending.epoch)
     }
 
     /// Stages `backup` for the same review a CSV file gets. `epoch` is the authorization the page had BEFORE its open panel: a lock or

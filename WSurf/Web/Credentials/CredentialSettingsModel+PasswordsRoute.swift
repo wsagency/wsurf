@@ -16,7 +16,18 @@ extension CredentialSettingsModel {
             }
             return true
         } catch {
-            if isCurrent(), self.manager === manager, vaultSelectionGeneration == selection, authorizationEpoch == current.epoch {
+            guard self.manager === manager, vaultSelectionGeneration == selection,
+                  authorizationEpoch == current.epoch || authorizationEpoch == nil else { return false }
+            if noteClosed(error) {
+                return false
+            }
+            switch error {
+            case CredentialVaultError.unauthorized, CredentialVaultError.expired:
+                dropLoadedVault()
+            default:
+                break
+            }
+            if isCurrent() {
                 self.error = Self.message(for: error)
             }
             return false
