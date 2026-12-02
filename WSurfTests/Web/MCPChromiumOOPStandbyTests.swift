@@ -102,6 +102,8 @@ struct MCPChromiumOOPStandbyTests {
                 let before = try #require(await stats())
                 #expect(!(await remote.releaseDiskContexts(at: directory)), "the service refuses release while a browser owns the context")
                 #expect(FileManager.default.fileExists(atPath: directory.path))
+                let canary = directory.appending(path: "before-erase")
+                try Data("prior-data".utf8).write(to: canary)
 
                 try await runtime.erase(profile: first.profile)
                 let after = try #require(await stats())
@@ -110,7 +112,9 @@ struct MCPChromiumOOPStandbyTests {
                 #expect(page.isClosed)
                 #expect(!other.isClosed)
                 _ = try await other.command("Browser.getVersion")
-                #expect(!FileManager.default.fileExists(atPath: directory.path))
+                // CEF can write TransportSecurity/Network Persistent State back while the service stays alive for `second`;
+                // the pre-erase data must be gone immediately, and clean shutdown below clears any late-written files via `marker`.
+                #expect(!FileManager.default.fileExists(atPath: canary.path))
             }
         }
         let servicePID = remote.servicePID
@@ -118,6 +122,7 @@ struct MCPChromiumOOPStandbyTests {
         try #require(FileManager.default.fileExists(atPath: marker.path))
         remote.disconnect()
         try #require(await waitUntil { kill(servicePID, 0) != 0 })
+        #expect(!FileManager.default.fileExists(atPath: directory.path), "the clean shutdown clears any late-written files")
         #expect(!FileManager.default.fileExists(atPath: marker.path), "the clean shutdown replays the marker")
         // Simulate a shutdown that stopped after Chromium wrote a file back and before cleanup could run.
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
