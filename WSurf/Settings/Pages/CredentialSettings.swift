@@ -36,6 +36,7 @@ struct CredentialSettings: View {
     /// The Settings search result or deep link the page was opened for (`AutofillDestination`).
     private let highlight: String?
     private let passwordsRoute: PasswordsWindow.Route?
+    @State var selectedPasswordRequest: UUID?
     @State var completedPasswordRequest: UUID?
     @State var passwordListTarget: PasswordsWindow.Route.Request?
     @Environment(\.settingsScrollProxy) var scrollProxy
@@ -112,6 +113,7 @@ struct CredentialSettings: View {
                 open(.vault(.all))
             }
         }
+        .onChange(of: model.selectedVaultID) { _, vaultID in passwordVaultChanged(to: vaultID) }
         .task(id: CredentialSettingsLoadKey(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked)) {
             await loadAndFocusPassword()
         }

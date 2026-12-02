@@ -327,8 +327,8 @@ final class CredentialSettingsModel {
 
     // MARK: Loading and editing
 
-    func load() async {
-        guard isAvailable else { return }
+    func load(preservingOpenSheets: Bool = false) async {
+        guard isAvailable, !preservingOpenSheets || (draft == nil && importReview == nil) else { return }
         // A load the page cancelled (its authorization changed under it) is followed by another one, so only a load that ran to its
         // end has seen the vault.
         defer {
@@ -347,7 +347,7 @@ final class CredentialSettingsModel {
         do {
             let snapshot = try await manager.snapshot()
             // Task cancellation is per UI task; the epoch check is the separate, global authorization check.
-            guard !Task.isCancelled, authorizationEpoch == epoch else { return }
+            guard !Task.isCancelled, authorizationEpoch == epoch, !preservingOpenSheets || (draft == nil && importReview == nil) else { return }
             session = CredentialVaultSession(epoch: epoch, snapshot: snapshot)
             error = nil
             vaultExists = true
@@ -355,7 +355,7 @@ final class CredentialSettingsModel {
             healthKey = nil
             scheduleHealthIfNeeded()
         } catch {
-            guard !Task.isCancelled, authorizationEpoch == epoch else { return }
+            guard !Task.isCancelled, authorizationEpoch == epoch, !preservingOpenSheets || (draft == nil && importReview == nil) else { return }
             session = nil
             self.error = noteClosed(error) ? nil : Self.message(for: error)
         }

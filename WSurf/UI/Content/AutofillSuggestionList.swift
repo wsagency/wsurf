@@ -62,7 +62,8 @@ struct AutofillSuggestionList: View {
         VStack(alignment: .leading, spacing: 0) {
             if searchable, searchAll == nil {
                 AutofillSuggestionSearchRow(
-                    query: state.query, isSearching: state.isSearching, count: suggestions.count, begin: beginSearch
+                    query: state.query, isSearching: state.isSearching, isExplicitSearch: state.isExplicitSearch,
+                    count: suggestions.count, begin: beginSearch
                 )
                 Divider()
             }
@@ -94,7 +95,7 @@ struct AutofillSuggestionList: View {
             if let searchAll {
                 Divider()
                 AutofillSuggestionSearchRow(
-                    query: state.query, isSearching: state.isSearching,
+                    query: state.query, isSearching: state.isSearching, isExplicitSearch: state.isExplicitSearch,
                     count: suggestedCount, searchesAll: state.searchesAllLogins || !state.isSearching, begin: searchAll
                 )
             }
@@ -123,17 +124,18 @@ struct AutofillSuggestionList: View {
     }
 }
 
-/// The search row starts a search on click, then shows the query and a
-/// caret. The page's field keeps the keyboard focus the whole time: what is typed is read by WSurf and never sent to the page.
+/// Clicking the row makes the search explicit, including after typing has started a search. The page's field keeps focus,
+/// and WSurf intercepts keys for an explicit query without sending them to the page.
 private struct AutofillSuggestionSearchRow: View {
     let query: String
     let isSearching: Bool
+    let isExplicitSearch: Bool
     let count: Int
     var searchesAll = false
     let begin: () -> Void
 
     var body: some View {
-        if isSearching {
+        if isExplicitSearch {
             row
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isSearchField)
@@ -143,6 +145,7 @@ private struct AutofillSuggestionSearchRow: View {
             Button(action: begin) { row }
                 .buttonStyle(.plain).focusable(false)
                 .accessibilityLabel(Text(verbatim: prompt))
+                .accessibilityValue(query)
                 .accessibilityHint("Select, then type to filter the list. What you type is not sent to the page.")
         }
     }
@@ -215,10 +218,11 @@ struct CrossOriginFillConfirmation: View {
     let finish: @MainActor (Bool?) -> Void
 
     static func present(
-        notice: AutofillSuggestions.CrossOriginNotice, receivingHost: String, lookalike: String?, in window: NSWindow, page: BrowserPage
+        notice: AutofillSuggestions.CrossOriginNotice, receivingHost: String, lookalike: String?, in window: NSWindow, page: BrowserPage,
+        vaultIDs: Set<UUID>
     ) async -> Bool {
         await CredentialPickerSheet.show(
-            size: NSSize(width: 460, height: 245), profileID: page.context.profile.id, page: page, in: window
+            size: NSSize(width: 460, height: 285), profileID: page.context.profile.id, page: page, in: window, confirmationVaultIDs: vaultIDs
         ) { finish in
             CrossOriginFillConfirmation(notice: notice, receivingHost: receivingHost, lookalike: lookalike, finish: finish)
         } ?? false
@@ -243,6 +247,16 @@ struct CrossOriginFillConfirmation: View {
                             }
                         }
                     }
+                    LabeledContent("Saved websites") {
+                        if notice.savedHosts.isEmpty {
+                            Text("No website saved").foregroundStyle(.secondary)
+                        } else {
+                            Text(verbatim: notice.savedHosts.joined(separator: "\n"))
+                                .monospaced()
+                                .multilineTextAlignment(.trailing)
+                                .textSelection(.enabled)
+                        }
+                    }
                     if let lookalike {
                         Text("This website looks similar to \(lookalike). Check the receiving address before filling.")
                             .foregroundStyle(.secondary)
@@ -258,6 +272,6 @@ struct CrossOriginFillConfirmation: View {
             }
         }
         .padding(16)
-        .frame(width: 460, height: 245)
+        .frame(width: 460, height: 285)
     }
 }

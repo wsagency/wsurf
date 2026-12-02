@@ -93,7 +93,7 @@ struct PasswordsWindowTests {
     }
 
     enum PendingSheet: CaseIterable {
-        case none, editor, importReview
+        case none, editor, importReview, lockedDestination, unlockDestination, newInCurrentVault
     }
 
     @Test(arguments: PendingSheet.allCases)
@@ -125,7 +125,7 @@ struct PasswordsWindowTests {
             switch pending {
             case .none:
                 break
-            case .editor:
+            case .editor, .lockedDestination, .unlockDestination, .newInCurrentVault:
                 try await model.beginEditing(accountID: first.id)
                 model.draft?.displayName = "Unsaved name"
             case .importReview:
@@ -133,21 +133,40 @@ struct PasswordsWindowTests {
                 try await exchange.beginCSVImport(csv, into: vaults[0].manager, owner: model.owner) { _ in }
                 try #require(model.importReview != nil)
             }
-            route.request = .init(target: .init(profileID: profile.id, vaultID: vaults[1].vaultID, credentialID: wanted.id))
+            let destination = pending == .newInCurrentVault ? vaults[0] : vaults[1]
+            let target = pending == .newInCurrentVault ? VaultFixtures.account(username: "newly saved") : wanted
+            route.request = .init(target: .init(profileID: profile.id, vaultID: destination.vaultID, credentialID: target.id))
             if pending != .none {
                 try await Task.sleep(for: .milliseconds(150))
                 #expect(model.selectedVaultID == vaults[0].vaultID)
-                if pending == .editor {
-                    #expect(model.draft?.displayName == "Unsaved name")
-                    model.cancelEditing()
-                } else {
+                if pending == .importReview {
                     #expect(model.importReview != nil)
                     model.cancelImport()
+                } else {
+                    #expect(model.draft?.displayName == "Unsaved name")
+                    if pending == .lockedDestination || pending == .unlockDestination {
+                        destination.manager.lock(reason: .manual)
+                    } else if pending == .newInCurrentVault {
+                        try await VaultManagerFixture.save([first, target], in: destination)
+                        #expect(!model.summaries.contains { $0.id == target.id })
+                    }
+                    model.cancelEditing()
                 }
             }
-            let focused = await waitUntil { model.selectedVaultID == vaults[1].vaultID && selection.cursor == wanted.id }
-            #expect(focused && selection.ownsKeyboard)
-            #expect(model.summaries.first { $0.id == selection.cursor }?.username == "wanted")
+            if pending == .lockedDestination {
+                try #require(await waitUntil { model.selectedVaultID == destination.vaultID && !model.isUnlocked })
+                await model.select(vaultID: vaults[0].vaultID)
+                try await Task.sleep(for: .milliseconds(150))
+                #expect(model.selectedVaultID == vaults[0].vaultID && model.isLoaded)
+            } else {
+                if pending == .unlockDestination {
+                    try #require(await waitUntil { model.selectedVaultID == destination.vaultID && !model.isUnlocked })
+                    try await VaultManagerFixture.unlock(destination)
+                }
+                let focused = await waitUntil { model.selectedVaultID == destination.vaultID && selection.cursor == target.id }
+                #expect(focused && selection.ownsKeyboard)
+                #expect(model.summaries.first { $0.id == selection.cursor }?.username == target.username)
+            }
             window.contentView = nil
         }
     }

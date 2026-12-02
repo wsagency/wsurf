@@ -254,12 +254,19 @@ struct PasswordGeneratorView: View {
 
     // MARK: - What the sheet says
 
+    nonisolated static func strengthLabel(
+        bits: Int, bundle: Bundle = .main, locale: Locale? = nil
+    ) -> String {
+        let locale = locale ?? Locale(identifier: bundle.preferredLocalizations.first ?? Locale.current.identifier)
+        return String(localized: "Estimated strength: \(bits) bits", bundle: bundle, locale: locale)
+    }
+
     /// Under the password: whether it follows the website's rules, or how short the field keeps it.
     private var status: String? {
         guard let password else { return nil }
         if proposal == nil {
             let bits = Int(PasswordGenerator.estimatedBits(format, count: password.count, rules: field.rules))
-            return String(localized: "Estimated strength: \(bits) bits")
+            return Self.strengthLabel(bits: bits)
         }
         var lines: [String] = []
         if format == .websiteRules {

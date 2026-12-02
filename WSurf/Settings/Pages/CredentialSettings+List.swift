@@ -177,17 +177,38 @@ extension CredentialSettings {
         passwordRequest != nil && (model.draft != nil || model.importReview != nil)
     }
 
+    func passwordVaultChanged(to vaultID: UUID?) {
+        guard let request = passwordRequest, selectedPasswordRequest == request.id, vaultID != request.target.vaultID else { return }
+        completedPasswordRequest = request.id
+        passwordListTarget = nil
+    }
+
     func loadAndFocusPassword() async {
-        let request = passwordRequest
         guard !passwordRouteBlocked else { return }
-        if !model.isLoaded || request == nil {
+        guard let request = passwordRequest, request.id != completedPasswordRequest else {
+            if !model.isLoaded || passwordRequest == nil {
+                await model.load()
+            }
+            return
+        }
+        if model.selectedVaultID == nil {
             await model.load()
+            guard !Task.isCancelled, !passwordRouteBlocked, passwordRequest == request else { return }
         }
-        guard !Task.isCancelled, !passwordRouteBlocked, passwordRequest == request, let request, request.id != completedPasswordRequest else { return }
-        if model.selectedVaultID != request.target.vaultID {
-            await model.select(vaultID: request.target.vaultID)
+        let targetVault = request.target.vaultID
+        if selectedPasswordRequest == request.id, model.selectedVaultID != targetVault {
+            passwordVaultChanged(to: model.selectedVaultID)
+            return
         }
-        guard !Task.isCancelled, !passwordRouteBlocked, passwordRequest == request, model.selectedVaultID == request.target.vaultID else { return }
+        selectedPasswordRequest = request.id
+        passwordListTarget = nil
+        if model.selectedVaultID != targetVault {
+            await model.select(vaultID: targetVault)
+        } else {
+            await model.load(preservingOpenSheets: true)
+        }
+        guard !Task.isCancelled, !passwordRouteBlocked, passwordRequest == request,
+              completedPasswordRequest != request.id, model.selectedVaultID == targetVault else { return }
         open(.vault(.all))
         list.query = ""
         selection.clear()
@@ -201,7 +222,7 @@ extension CredentialSettings {
 
     /// Called once the list has laid out the target vault's rows.
     func focusPasswordRow(_ request: PasswordsWindow.Route.Request) {
-        guard passwordListTarget == request, model.selectedVaultID == request.target.vaultID,
+        guard passwordListTarget == request, passwordRequest == request, model.selectedVaultID == request.target.vaultID,
               selection.order.contains(request.target.credentialID) else { return }
         selection.takeKeyboard(cursor: request.target.credentialID)
         scrollProxy?.scrollTo(request.target.credentialID, anchor: .center)

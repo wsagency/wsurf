@@ -20,6 +20,36 @@ extension AutofillSuggestions {
         }
     }
 
+    /// What may be delivered for the row `rowID` now: the picked credential's one secret for the request's field
+    /// (`autofillLogin`), read from the vault that owns the row at the revision the choice was shown under; the credential must
+    /// still be there, still be associated with this origin (a sibling row: with a sibling website of it), and the vault must be the
+    /// same unlock. The returned generation is the vault content generation the answer is valid for: it was available (no write in
+    /// flight) before the read and is unchanged after it, and the caller must see it unchanged again immediately before delivering.
+    func managerAccount(
+        _ rowID: UUID, request: Request, origin: String
+    ) async throws -> (manager: CredentialManager, login: AutofillLogin, generation: UInt64) {
+        guard let row = request.rows[rowID], let manager = manager(for: request, vault: row.vaultID),
+              let grant = request.grants[row.vaultID],
+              CredentialAccountSelection.origin(for: request.frameURL) == origin,
+              let generation = manager.stableGeneration else { throw ContactAutofillError.changedPage }
+        let login: AutofillLogin
+        do {
+            login = try await manager.autofillLogin(
+                accountID: row.accountID, field: request.field == .totp ? .totp : .password, expectedRevision: grant.revision
+            )
+        } catch CredentialVaultError.staleRevision {
+            // A write since the row was shown, or the credential is gone: as before, the page changed.
+            throw ContactAutofillError.changedPage
+        }
+        guard manager.authorizationEpoch == grant.epoch, manager.stableGeneration == generation,
+              login.candidate.origins.contains(origin)
+                || (request.siblingRows.contains(rowID) && CredentialAccountSelection.isSibling(login.candidate, of: origin))
+                || (request.crossOriginRows.contains(rowID) && request.field == .password && !request.vaultScope.isRestricted) else {
+            throw ContactAutofillError.changedPage
+        }
+        return (manager, login, generation)
+    }
+
     /// A card or contact still in the old Keychain lists (until their move into the vault is confirmed), read before `fill`'s final
     /// checks. The card list asks for Touch ID itself.
     func keychainFields(_ id: UUID, request: Request) async throws -> [String: Any] {
@@ -43,7 +73,7 @@ extension AutofillSuggestions {
         let context = request.context
         request.grants = [:]; request.rows = [:]; request.siblingRows = []; request.siblings = []; request.actions = [:]
         request.isLocked = false
-        request.allLogins = []; request.crossOriginRows = []; request.confirmedCrossOriginRow = nil
+        request.allLogins = []; request.crossOriginRows = []; request.crossOriginNotices = [:]; request.confirmedCrossOriginRow = nil
         guard !request.generationOnly, !context.profile.isPrivate, request.matchesPage,
               CredentialAccountSelection.origin(for: request.frameURL) == origin else { return nil }
         // Vaults in ordinal order; a vault the listing does not know (or a locked one) is never read.
@@ -118,22 +148,9 @@ extension AutofillSuggestions {
         if !result.isEmpty {
             return anotherIsLocked ? result + Self.unlockRow(for: request, origin: origin) : result
         }
-        var siblings: [AutofillSuggestion] = []
-        for read in reads {
-            for (account, website) in CredentialAccountSelection.siblings(
-                in: read.candidates.candidates, origin: origin, entered: request.enteredUsername, field: request.field
-            ) {
-                let rowID = UUID()
-                request.rows[rowID] = (read.manager.vaultID, account.id)
-                request.siblingRows.insert(rowID)
-                // A sibling row says which website the account is saved for, that it is a code, and with several vaults open, which vault.
-                let code = request.field == .totp ? String(localized: "Verification code") : nil
-                let detail = [String(website.dropFirst("https://".count)), code, reads.count > 1 ? read.label : nil]
-                    .compactMap { $0 }.joined(separator: " · ")
-                siblings.append(AutofillSuggestion(
-                    id: rowID, title: CredentialAccountSelection.title(account, origin: website), detail: detail, origin: origin
-                ))
-            }
+        let siblings = reads.flatMap {
+            siblingSuggestions($0.candidates.candidates, vaultID: $0.manager.vaultID, label: reads.count > 1 ? $0.label : nil,
+                               origin: origin, request: request)
         }
         guard case .siblings(let site) = CredentialDropdown.plan(
             exact: result.count, siblings: siblings.count, origin: origin, field: request.field
@@ -143,6 +160,27 @@ extension AutofillSuggestions {
         request.actions[rowID] = .siblings
         let row = AutofillSuggestion(id: rowID, title: String(localized: "Check other logins for *.\(site)"), detail: "", origin: origin)
         return anotherIsLocked ? [row] + Self.unlockRow(for: request, origin: origin) : [row]
+    }
+
+    func siblingSuggestions(
+        _ candidates: [AutofillCandidate], vaultID: UUID, label: String?, origin: String, request: Request
+    ) -> [AutofillSuggestion] {
+        CredentialAccountSelection.siblings(in: candidates, origin: origin, entered: request.enteredUsername, field: request.field).map { account, website in
+            let rowID = UUID()
+            request.rows[rowID] = (vaultID, account.id)
+            request.siblingRows.insert(rowID)
+            let code = request.field == .totp ? String(localized: "Verification code") : nil
+            let detail = [WebsiteLookalike.displayHost(of: website), code, label].compactMap { $0 }.joined(separator: " · ")
+            let title = CredentialAccountSelection.title(account, origin: website).displaySafe
+            if request.field == .password {
+                let name = account.displayName?.displaySafe ?? ""
+                request.crossOriginNotices[rowID] = CrossOriginNotice(
+                    account: name.isEmpty ? title : name, detail: !account.usernameIsConcealed && name != title && !name.isEmpty ? title : "",
+                    savedOrigins: account.origins
+                )
+            }
+            return AutofillSuggestion(id: rowID, title: title, detail: detail, origin: origin)
+        }
     }
 
     nonisolated struct SearchableLogin {
@@ -155,8 +193,10 @@ extension AutofillSuggestions {
         var crossOrigin: Bool {
             siteRank != 0
         }
+        let username: String
+
         var notice: CrossOriginNotice {
-            CrossOriginNotice(account: row.title, detail: row.detail, savedOrigins: savedOrigins)
+            CrossOriginNotice(account: row.title, detail: username == row.title ? "" : username, savedOrigins: savedOrigins)
         }
 
         static func precedes(_ lhs: Self, _ rhs: Self) -> Bool {
@@ -190,7 +230,10 @@ extension AutofillSuggestions {
             } else {
                 rank = 2
             }
-            return SearchableLogin(row: suggestion, key: key, accountID: account.id, vaultID: vaultID, siteRank: rank, savedOrigins: account.origins)
+            return SearchableLogin(
+                row: suggestion, key: key, accountID: account.id, vaultID: vaultID, siteRank: rank,
+                savedOrigins: account.origins, username: account.username.displaySafe
+            )
         }
     }
 
@@ -198,6 +241,10 @@ extension AutofillSuggestions {
         let account: String
         let detail: String
         let savedOrigins: [String]
+
+        var savedHosts: [String] {
+            savedOrigins.compactMap(WebsiteLookalike.displayHost(of:))
+        }
     }
 
     /// Consent applies to one row of this live request. Recheck the real frame and its field after the user answers.
@@ -206,10 +253,10 @@ extension AutofillSuggestions {
         present: ((CrossOriginNotice, String, String?) async -> Bool)? = nil,
         validateTarget: (() async throws -> Void)? = nil
     ) async throws -> Bool {
-        guard request.crossOriginRows.contains(rowID) else { return true }
+        guard request.needsCrossOriginConsent(rowID) else { return true }
         guard let notice, let row = request.rows[rowID],
               let grant = request.grants[row.vaultID], let generation = grant.generation,
-              let origin = SavedPassword.origin(for: request.frameURL),
+              let origin = SavedPassword.origin(for: request.frameURL), !notice.savedOrigins.contains(origin),
               let receivingHost = WebsiteLookalike.displayHost(of: origin), let window = page.window else { return false }
         try requireAuthority(request, in: page)
         let lookalike = WebsiteLookalike.imitated(by: origin, among: notice.savedOrigins)
@@ -218,7 +265,8 @@ extension AutofillSuggestions {
             accepted = await present(notice, receivingHost, lookalike)
         } else {
             accepted = await CrossOriginFillConfirmation.present(
-                notice: notice, receivingHost: receivingHost, lookalike: lookalike, in: window, page: page
+                notice: notice, receivingHost: receivingHost, lookalike: lookalike, in: window, page: page,
+                vaultIDs: Set(request.grants.keys)
             )
         }
         guard accepted else { return false }
