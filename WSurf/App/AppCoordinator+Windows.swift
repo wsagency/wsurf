@@ -67,6 +67,10 @@ extension AppCoordinator {
 
     func configureWindowCallbacks() {
         browser.vaultProfileCatalog = profiles
+        browser.onSpaceChanged = { [weak self] in
+            guard let self, let space = peek.tab?.spaceID, space != browser.currentSpaceID else { return }
+            closePeekImmediately()
+        }
         let extensionTabClosed = browser.onTabClosed
         browser.onTabClosed = { [weak self] tab in
             extensionTabClosed?(tab)

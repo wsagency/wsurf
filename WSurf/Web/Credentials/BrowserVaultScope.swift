@@ -104,7 +104,7 @@ extension BrowserModel {
     private func vaultScope(forSpace space: Space) -> BrowserVaultScope {
         guard let reference = space.vault else { return .profile(context.profile) }
         let profiles = vaultProfileCatalog ?? .shared
-        guard let owner = profiles.verifiedProfiles?.first(where: { $0.id == reference.profileID && !$0.isPrivate }),
+        guard let owner = profiles.profilesForVaultRouting?.first(where: { $0.id == reference.profileID && !$0.isPrivate }),
               VaultStateChanges.shared.containsVault(reference.vaultID, in: owner)
         else { return .unavailable }
         return .selected(owner: owner, vaultID: reference.vaultID)
@@ -136,7 +136,7 @@ extension BrowserTab {
         }
     }
 
-    private func invalidateSpaceVault() {
+    func invalidateSpaceVault() {
         guard let page = liveView else { return }
         autofillSave.resetDismissalsForNavigation()
         autofillSave.invalidateVaultContext(in: page)

@@ -889,20 +889,25 @@ extension PageDriver {
             return JSON.stringify({ ok: true, document: R.documentID, filled, submitted });
             """)
         let raw: Any?
+        var dispatched = false
         do {
             raw = try await webView.callAsyncJavaScript(
                 body,
-                arguments: [
-                    "uVal": username,
-                    "pVal": password,
-                    "shouldSubmit": submit,
-                    "expectedOrigin": expectedOrigin,
-                ],
                 in: nil,
-                contentWorld: PageAutomationGuard.world
+                contentWorld: PageAutomationGuard.world,
+                prepareArguments: { [
+                    "uVal": username, "pVal": password, "shouldSubmit": submit, "expectedOrigin": expectedOrigin,
+                ] },
+                dispatchState: { dispatched = $0 }
             )
         } catch {
-            // A synchronous form submit triggered by `shouldSubmit` can interrupt the JS reply as navigation starts.
+            if !dispatched || error is CancellationError || Task.isCancelled {
+                return VaultFillResult(
+                    ok: false, documentID: nil, fieldsFilled: [], submitted: false,
+                    error: "Page access changed before credentials could be filled."
+                )
+            }
+            // A synchronous form submit can interrupt the reply after the command reaches the engine.
             if submit, webView.isLoading {
                 let fallbackFilled = [username.isEmpty ? nil : "username", password.isEmpty ? nil : "password"].compactMap { $0 }
                 return VaultFillResult(ok: true, documentID: observation(in: webView)?.documentID, fieldsFilled: fallbackFilled, submitted: true, error: nil)

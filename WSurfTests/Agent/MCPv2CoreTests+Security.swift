@@ -12,6 +12,32 @@ import WebKit
 extension MCPv2CoreTests {
     // MARK: 7. Security Review Hardening Coverage
 
+    @Test(arguments: [BrowserEngine.webKit, .chromium])
+    func aGuardRefusalWhileLoadingDoesNotReportSignIn(engine: BrowserEngine) async throws {
+        try await withRig(ownerPath: "/login", ownerEngine: engine) { rig in
+            let page = rig.owner.page
+            let url = try #require(page.url)
+            var checks = 0
+            let guardScope = PageAutomationGuard(documentURL: url.absoluteString, snapshot: nil, validate: {
+                checks += 1
+                if checks == 1 {
+                    // Model an unrelated provisional navigation starting between the first authorization and dispatch.
+                    page.isLoading = true
+                    return true
+                }
+                return false
+            })
+            let result = await PageAutomationGuard.$current.withValue(guardScope) {
+                await PageDriver.fillVaultLogin(
+                    username: "fixture", password: Self.vaultPassword, submit: true, expectedOrigin: SitePermissions.origin(for: url), in: page
+                )
+            }
+            #expect(checks > 1)
+            #expect(!result.ok && !result.submitted && result.fieldsFilled.isEmpty)
+            #expect(try await page.evaluateJavaScript("document.getElementById('pw').value") as? String == "")
+        }
+    }
+
     @Test func aLegacyPinsBlindFillRefusesAfterSwitchingAwayAndBack() async throws {
         try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { owner, _, vaults in
             try await withRig(ownerPath: "/login") { rig in

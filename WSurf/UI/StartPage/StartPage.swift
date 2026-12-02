@@ -8,6 +8,7 @@ import SwiftUI
 struct StartPage: View {
     let browser: BrowserModel
     let coordinator: AppCoordinator
+    let tab: BrowserTab?
 
     nonisolated static let verticalInset: CGFloat = 56
 
@@ -19,6 +20,7 @@ struct StartPage: View {
                 StartPageOverview(
                     browser: browser,
                     coordinator: coordinator,
+                    tab: tab,
                     availableHeight: availableHeight
                 )
                 .frame(maxWidth: 780)
@@ -48,6 +50,7 @@ struct StartPage: View {
 private struct StartPageOverview: View {
     let browser: BrowserModel
     let coordinator: AppCoordinator
+    let tab: BrowserTab?
     let availableHeight: CGFloat
 
     var body: some View {
@@ -69,7 +72,8 @@ private struct StartPageOverview: View {
                 StartPageSections(
                     sections: sections,
                     browser: browser,
-                    coordinator: coordinator
+                    coordinator: coordinator,
+                    tab: tab
                 )
             }
         }

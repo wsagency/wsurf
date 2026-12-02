@@ -12,6 +12,73 @@ import WebKit
 @MainActor
 @Suite(.serialized, .boundedWebViews)
 struct LinkWindowTests {
+    enum NativeLinkSurface: CaseIterable, Sendable {
+        case frequentSites, startHistory, history
+    }
+
+    @Test(arguments: NativeLinkSurface.allCases, [false, true])
+    func nativeLinkWindowActionsUseTheirOwnPanesSpace(surface: NativeLinkSurface, inSplit: Bool) async throws {
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let catalog = ProfileStore(file: directory.appending(path: "profiles.json"))
+        let home = Space(id: UUID(), name: "Home", symbol: "house", color: .blue)
+        let profile = try catalog.addProfile(forFirstSpace: home)
+        let app = BrowserApplication(profileCatalog: catalog)
+        let result = Result<Void, Error> {
+            try verifyNativeLinkWindowAction(surface, inSplit: inSplit, app: app, profile: profile, home: home)
+        }
+        app.windows.forEach { $0.closeWindow() }
+        await catalog.remove(profile)
+        try result.get()
+    }
+
+    private func verifyNativeLinkWindowAction(
+        _ surface: NativeLinkSurface, inSplit: Bool, app: BrowserApplication, profile: Profile, home: Space
+    ) throws {
+        let source = app.newWindow(profile: profile, show: false)
+        let browser = source.browser
+        let store = try #require(source.context.spaces)
+        let other = store.add(name: "Other")
+        source.refreshSpaces()
+        let owner: BrowserTab
+        if inSplit {
+            let active = try #require(browser.activeTab)
+            owner = browser.newTab(activate: false)
+            browser.split(active, with: owner, axis: .sideBySide)
+            browser.unplacedSpaceRows.insert(.tab(owner.id))
+            owner.spaceID = nil
+            browser.activate(active)
+            try #require(browser.activeSplit?.contains(owner.id) == true)
+        } else {
+            browser.switchSpace(to: other.id)
+            owner = try #require(browser.activeTab)
+            browser.switchSpace(to: home.id)
+            try #require(owner.spaceID == other.id)
+        }
+        try #require(browser.activeTab !== owner)
+        let entry = HistoryStore.Entry(url: "https://native-link.example.test/", title: "Test", visitCount: 2, lastVisit: .now)
+        switch surface {
+        case .frequentSites:
+            let site = StartPageSite(url: entry.url, host: "native-link.example.test", visits: 2)
+            let section = StartPageFrequentSitesSection(sites: [site], browser: browser, coordinator: source, tab: owner, settings: source.settings)
+            section.tile(site).onOpenInNewWindow(false)
+        case .startHistory:
+            let section = StartPageHistorySection(entries: [entry], browser: browser, coordinator: source, tab: owner)
+            let open = try #require(section.row(entry).onOpenInNewWindow)
+            open(false)
+        case .history:
+            let history = HistoryView(browser: browser, coordinator: source, tab: owner)
+            let line = HistoryView.Line(row: .init(id: entry.id, entry: entry, visitIDs: [], trail: nil), indent: 0)
+            let open = try #require(history.row(line).onOpenInNewWindow)
+            open(false)
+        }
+        let opened = try #require(app.windows.last)
+        let child = try #require(opened.browser.activeTab)
+        #expect(opened !== source && opened.browser.currentSpaceID == (inSplit ? home.id : other.id))
+        #expect(child.spaceID == (inSplit ? nil : other.id))
+        #expect(opened.browser.unplacedSpaceRows.contains(.tab(child.id)) == inSplit)
+    }
+
     private func withProfile(_ action: (BrowserApplication, Profile) throws -> Void) async throws {
         let app = BrowserApplication()
         let catalog = ProfileStore.shared

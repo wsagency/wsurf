@@ -146,6 +146,7 @@ final class BrowserModel {
     var onOpenInPeek: ((BrowserTab?, URL, CGPoint) -> Void)?
     @ObservationIgnored let peekTabs = NSMapTable<NSUUID, BrowserTab>.strongToWeakObjects()
     var onOpenInNewWindow: ((BrowserTab, URL, Bool) -> Void)?
+    var onSpaceChanged: (() -> Void)?
     var onSummarizeLink: ((BrowserTab?, URL, CGPoint) -> Void)?
     var onPictureReturnExpected: ((BrowserTab) -> Void)?
 
@@ -159,6 +160,7 @@ final class BrowserModel {
     var currentSpaceID: UUID? {
         didSet {
             if oldValue != currentSpaceID {
+                onSpaceChanged?()
                 refreshVaultScopes()
                 refreshSidebarActive()
             }
@@ -681,6 +683,7 @@ final class BrowserModel {
 
     func dismissPeekTab(_ tab: BrowserTab) {
         peekTabs.removeObject(forKey: tab.id as NSUUID)
+        tab.invalidateSpaceVault()
         tab.detach()
         unplacedSpaceRows.remove(.tab(tab.id))
     }
