@@ -582,6 +582,11 @@ extension BrowserTab {
         CredentialPicker.shared.pick(in: view, menu: menu, allowed: credentialPickerPolicy(for: view))
     }
 
+    private func generatePassword(in view: BrowserPage?, menu: CredentialPicker.Menu) {
+        guard let view, liveView === view else { return }
+        PasswordGeneratorFlow.shared.generate(in: view, menu: menu, allowed: credentialPickerPolicy(for: view))
+    }
+
     /// What the engine's context menu asks and calls for Pick Credential…: whether the tab offers it, why not (for a disabled item),
     /// and what choosing it does.
     private func installCredentialPicker(on tabView: TabWebView, in view: BrowserPage) {
@@ -594,6 +599,7 @@ extension BrowserTab {
             return credentialPickerRefusal(in: view)
         }
         tabView.onPickCredential = { [weak self, weak view] menu in self?.pickCredential(in: view, menu: menu) }
+        tabView.onGeneratePassword = { [weak self, weak view] menu in self?.generatePassword(in: view, menu: menu) }
     }
 
     private func installCredentialPicker(on chromium: ChromiumPage, in view: BrowserPage) {
@@ -606,6 +612,7 @@ extension BrowserTab {
             return credentialPickerRefusal(in: view)
         }
         chromium.onPickCredential = { [weak self, weak view] menu in self?.pickCredential(in: view, menu: menu) }
+        chromium.onGeneratePassword = { [weak self, weak view] menu in self?.generatePassword(in: view, menu: menu) }
     }
 
     /// The tab's policy for `view`, asked again before every step of the picker.

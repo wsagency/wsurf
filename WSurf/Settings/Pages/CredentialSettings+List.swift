@@ -126,6 +126,7 @@ private struct CredentialListKey: Equatable {
     /// The revision whose password health flags the summaries carry: their arrival recounts the Weak and Reused chips.
     let health: UInt64?
     let bySite: Bool
+    let passwordRequest: UUID?
 }
 
 extension CredentialListFilter {
@@ -138,7 +139,7 @@ extension CredentialListFilter {
         case .passkeys:
             "Passkeys"
         case .codes:
-            "Verification codes"
+            "Codes"
         case .notes:
             "Notes"
         case .identities:
@@ -166,6 +167,36 @@ extension CredentialListFilter {
 // MARK: - Credentials tab
 
 extension CredentialSettings {
+    func loadAndFocusPassword() async {
+        let request = passwordRequest
+        if !model.isLoaded || request == nil {
+            await model.load()
+        }
+        guard !Task.isCancelled, let request, request.id != completedPasswordRequest else { return }
+        if model.selectedVaultID != request.target.vaultID {
+            await model.select(vaultID: request.target.vaultID)
+        }
+        guard !Task.isCancelled, passwordRequest == request, model.selectedVaultID == request.target.vaultID else { return }
+        open(.vault(.all))
+        list.query = ""
+        selection.clear()
+        if model.isLoaded {
+            completedPasswordRequest = request.id
+            if model.summaries.contains(where: { $0.id == request.target.credentialID }) {
+                passwordListTarget = request
+            }
+        }
+    }
+
+    /// Called once the list has laid out the target vault's rows.
+    func focusPasswordRow(_ request: PasswordsWindow.Route.Request) {
+        guard passwordListTarget == request, model.selectedVaultID == request.target.vaultID,
+              selection.order.contains(request.target.credentialID) else { return }
+        selection.takeKeyboard(cursor: request.target.credentialID)
+        scrollProxy?.scrollTo(request.target.credentialID, anchor: .center)
+        passwordListTarget = nil
+    }
+
     /// What the vault holds, for an unlocked vault: anything waiting for the user first, then the list or the Trash.
     @ViewBuilder
     var credentialsTab: some View {
@@ -174,7 +205,10 @@ extension CredentialSettings {
         if showsTrash {
             trashSection
         } else {
-            CredentialListView(model: model, list: list, selection: selection, run: run, switcher: listSwitch)
+            CredentialListView(
+                model: model, list: list, selection: selection, run: run, switcher: listSwitch,
+                passwordTarget: passwordListTarget, focusPassword: focusPasswordRow
+            )
         }
     }
 
@@ -235,16 +269,26 @@ struct CredentialListView<Switcher: View>: View {
     let run: (@escaping () async throws -> Void) -> Void
     /// The Active and Trash switch, which the Trash section shows too.
     let switcher: Switcher
+    var passwordTarget: PasswordsWindow.Route.Request?
+    var focusPassword: ((PasswordsWindow.Route.Request) -> Void)?
     /// The merge suggestions and the merge sheet of this list.
     @State private var merge = CredentialMergeState()
     /// What the rows call, one object for all of them: the rows are not given new closures on every pass of this view, so a row whose
     /// credential has not changed is not drawn again.
     @State private var rowActions = CredentialRowActions()
+    @State private var generatorEpoch: UInt64?
+
+    private var showsGenerator: Binding<Bool> {
+        Binding(
+            get: { generatorEpoch != nil && generatorEpoch == model.authorizationEpoch && model.isLoaded },
+            set: { if !$0 { generatorEpoch = nil } }
+        )
+    }
 
     private var key: CredentialListKey {
         CredentialListKey(
             vault: model.selectedVaultID, epoch: model.authorizationEpoch, revision: model.revision, health: model.healthRevision,
-            bySite: list.bySite
+            bySite: list.bySite, passwordRequest: passwordTarget?.id
         )
     }
 
@@ -295,8 +339,24 @@ struct CredentialListView<Switcher: View>: View {
             // The list hands the selection the rows it shows each time it narrows them, a keystroke included.
             list.didNarrow = { [selection] ids in selection.show(ids) }
             list.refresh(model.summaries)
+            if let passwordTarget {
+                focusPassword?(passwordTarget)
+            }
         }
         .task(id: CredentialMergeState.Key(model)) { await merge.refresh(model) }
+        .onChange(of: model.authorizationEpoch) { generatorEpoch = nil }
+        .sheet(isPresented: showsGenerator) {
+            if let epoch = generatorEpoch, let vaultID = model.selectedVaultID {
+                PasswordGeneratorView(
+                    copy: { password in
+                        guard model.authorizationEpoch == epoch, model.selectedVaultID == vaultID else { return false }
+                        model.clipboard.copy(password.revealed, from: .vault(profile: model.profile.id, vault: vaultID))
+                        return true
+                    },
+                    close: { generatorEpoch = nil }
+                )
+            }
+        }
         // A merge changes the vault while its sheet is open: what was selected has been merged, so the selection ends.
         .onChange(of: model.revision) {
             if merge.route != nil {
@@ -484,6 +544,9 @@ struct CredentialListView<Switcher: View>: View {
             .help("Add a login, or choose what to add from the menu")
             .accessibilityLabel("Add Credential")
             .disabled(model.isBusy)
+            Button("Generate Password") { generatorEpoch = model.authorizationEpoch }
+                .fixedSize()
+                .disabled(model.isBusy)
             ToolbarChip(symbol: "lock", label: "Lock Credentials", showsLabel: false) { model.lock() }
         }
     }

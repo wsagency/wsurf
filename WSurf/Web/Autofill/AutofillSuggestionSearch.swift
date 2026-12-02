@@ -4,7 +4,7 @@
 import AppKit
 import Foundation
 
-/// Quick search over the rows of one fill dropdown. It runs in WSurf, over the rows that were already read for this origin: the
+/// Quick search over one fill dropdown's suggested rows and optional vault login index. It runs in WSurf: the
 /// page never sees the query or the other rows, and nothing here reads a vault or touches the page. The dropdown's key monitor
 /// turns each key into a `KeyInput`; `reduce` says what happens to it. Bounded: the rows are indexed once when the dropdown
 /// opens, a keystroke is one pass over those keys, and the query is capped.
@@ -29,18 +29,26 @@ nonisolated enum AutofillSuggestionSearch {
         /// The password dropdown offers search when the person has a choice.
         let isSearchable: Bool
         private let keys: [String]
+        private let suggestedCount: Int
+        private let allLoginKeys: [String]
 
-        init(_ rows: [AutofillSuggestion], searchable: Bool) {
-            ids = rows.map(\.id)
+        init(_ rows: [AutofillSuggestion], searchable: Bool, allLogins: [(row: AutofillSuggestion, key: String)] = []) {
+            ids = rows.map(\.id) + allLogins.map { $0.row.id }
+            suggestedCount = rows.count
             isSearchable = searchable && rows.count > 1
             keys = isSearchable ? rows.map { AutofillSuggestionSearch.fold($0.title + "\n" + $0.detail) } : []
+            allLoginKeys = allLogins.map(\.key)
         }
 
-        /// The positions of the rows whose title and detail contain every word of `query`, in list order. A blank query matches all.
-        func matches(_ query: String) -> [Int] {
+        /// The positions whose search keys contain every word of `query`. A blank query shows the original suggestions.
+        func matches(_ query: String, allLogins: Bool = false) -> [Int] {
             let words = AutofillSuggestionSearch.fold(query).split(whereSeparator: \.isWhitespace)
-            guard !words.isEmpty else { return Array(ids.indices) }
-            return keys.indices.filter { position in words.allSatisfy { keys[position].contains($0) } }
+            guard !words.isEmpty else { return Array(0..<suggestedCount) }
+            let keys = allLogins ? allLoginKeys : keys
+            let offset = allLogins ? suggestedCount : 0
+            return keys.indices.compactMap { position in
+                words.allSatisfy { keys[position].contains($0) } ? offset + position : nil
+            }
         }
     }
 
@@ -48,6 +56,7 @@ nonisolated enum AutofillSuggestionSearch {
     struct State: Equatable {
         fileprivate(set) var query = ""
         fileprivate(set) var isSearching = false
+        private(set) var searchesAllLogins = false
         /// The row the arrow keys reached. Always one of `matches`.
         fileprivate(set) var keyboard: Int?
         /// The positions of the rows to draw, in list order.
@@ -62,9 +71,15 @@ nonisolated enum AutofillSuggestionSearch {
             isSearching = true
         }
 
+        mutating func beginSearchingAllLogins(in index: Index) {
+            searchesAllLogins = true
+            beginSearching()
+            setQuery(query, in: index)
+        }
+
         fileprivate mutating func setQuery(_ query: String, in index: Index) {
             self.query = query
-            matches = index.matches(query)
+            matches = index.matches(query, allLogins: searchesAllLogins)
             keyboard = query.isEmpty ? nil : matches.first
         }
     }
@@ -95,8 +110,8 @@ nonisolated enum AutofillSuggestionSearch {
     /// Typing starts a search by itself only when `typeToSearch` holds (the focused field is a username field). In any other field
     /// a search starts with the click on the search row, so characters typed for a password are never taken as a query. While
     /// searching, characters and Backspace edit the query and never reach the page; Escape clears the query, then closes; the
-    /// arrows and Return use only the rows that match. Input is never swallowed: in a username field, a character that leaves no
-    /// matching row closes the dropdown and the query becomes the field's text, and Return that picks no row reaches the page.
+    /// arrows and Return use only the rows that match. Implicit username search can hand an unmatched query back to the field.
+    /// The explicit all-logins search never hands its query back.
     static func reduce(_ state: State, _ key: KeyInput, index: Index, typeToSearch: Bool) -> (State, Effect) {
         var state = state
         switch key {
@@ -108,36 +123,36 @@ nonisolated enum AutofillSuggestionSearch {
             state.keyboard = state.matches[next]
             return (state, .consume)
         case .enter:
-            guard let position = state.keyboard else { return (state, .dismissAndPass) }
+            guard let position = state.keyboard else { return (state, state.searchesAllLogins ? .consume : .dismissAndPass) }
             return (state, .choose(index.ids[position]))
         case .escape:
             guard state.isSearching, !state.query.isEmpty else { return (state, .dismiss) }
             state.setQuery("", in: index)
             return (state, .consume)
         case .backspace:
-            guard state.isSearching, !state.query.isEmpty else { return (state, .dismissAndPass) }
+            guard state.isSearching, !state.query.isEmpty else { return (state, state.searchesAllLogins ? .consume : .dismissAndPass) }
             state.setQuery(String(state.query.dropLast()), in: index)
             return (state, .consume)
         case .character(let text):
-            guard index.isSearchable, state.isSearching || typeToSearch else { return (state, .dismissAndPass) }
+            guard state.searchesAllLogins || (index.isSearchable && (state.isSearching || typeToSearch)) else { return (state, .dismissAndPass) }
             state.isSearching = true
             if state.query.count < queryLimit {
-                state.setQuery(state.query + text, in: index)
+                state.setQuery(String((state.query + text).prefix(queryLimit)), in: index)
             }
             // In a username field the typing was meant for the field once it names no saved account.
-            if typeToSearch, state.matches.isEmpty {
+            if typeToSearch, !state.searchesAllLogins, state.matches.isEmpty {
                 return (state, .dismissAndInsert(state.query))
             }
             return (state, .consume)
         case .other:
-            return (state, .dismissAndPass)
+            return (state, state.searchesAllLogins ? .consume : .dismissAndPass)
         }
     }
 }
 
 nonisolated extension AutofillSuggestionSearch.KeyInput {
     /// A key-down as the dropdown sees it. Function keys report private-use characters and Tab reports a control character: neither is text.
-    init(_ event: NSEvent) {
+    init(_ event: NSEvent, acceptsComposedText: Bool = false) {
         switch event.keyCode {
         case 125:
             self = .down
@@ -151,7 +166,7 @@ nonisolated extension AutofillSuggestionSearch.KeyInput {
             self = .backspace
         default:
             let isText = event.characters.map { text in
-                text.count == 1 && text.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }
+                (acceptsComposedText ? !text.isEmpty : text.count == 1) && text.unicodeScalars.allSatisfy { !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }
             } ?? false
             self = isText ? .character(event.characters ?? "") : .other
         }

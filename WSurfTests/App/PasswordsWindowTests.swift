@@ -3,9 +3,11 @@
 
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import WSurf
+import WSurfVault
 
 /// A Passwords window with a stand-in for its content, over a profile catalog of its own: showing the real content would build the
 /// credentials page, which opens a vault.
@@ -70,6 +72,56 @@ struct PasswordsWindowTests {
         #expect(PasswordsWindowRig.openWindowCount == 1)
         #expect(rig.builtProfileIDs.count == 1, "a second show keeps the content, so an open editor is not dropped")
         #expect(first.title == "Passwords")
+    }
+
+    @Test func targetedShowsKeepTheWindowAndReplaceTheExactVaultAndCredential() throws {
+        let rig = PasswordsWindowRig()
+        defer { rig.tearDown() }
+        rig.controller.show()
+        let window = try #require(rig.controller.window)
+        let first = PasswordsWindow.Target(profileID: rig.controller.profile.id, vaultID: UUID(), credentialID: UUID())
+        rig.controller.show(target: first)
+        let request = try #require(rig.controller.route.request)
+        #expect(request.target == first)
+        let second = PasswordsWindow.Target(profileID: first.profileID, vaultID: UUID(), credentialID: first.credentialID)
+        rig.controller.show(target: second)
+        #expect(rig.controller.route.request?.target == second)
+        #expect(rig.controller.route.request?.id != request.id)
+        #expect(rig.controller.window === window && rig.builtProfileIDs.count == 1)
+        window.close()
+        #expect(rig.controller.route.request == nil)
+    }
+
+    @Test func targetingASecondVaultMovesTheListCursorToTheRequestedRow() async throws {
+        try await VaultManagerFixture.with(vaults: [.unlocked, .unlocked]) { profile, _, vaults in
+            let first = VaultFixtures.account(username: "first")
+            let wanted = VaultFixtures.account(id: first.id, username: "wanted")
+            try await VaultManagerFixture.save([first], in: vaults[0])
+            try await VaultManagerFixture.save([VaultFixtures.account(username: "other"), wanted], in: vaults[1])
+            let model = CredentialSettingsModel(profile: profile)
+            let selection = CredentialSelection(), route = PasswordsWindow.Route()
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: PasswordsWindow.defaultContentSize),
+                styleMask: [.titled], backing: .buffered, defer: false
+            )
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.contentView = NSHostingView(rootView: ScrollViewReader { proxy in
+                ScrollView {
+                    VStack {
+                        CredentialSettings(model: model, selection: selection, showsHeader: false, passwordsRoute: route)
+                    }
+                    .environment(\.settingsScrollProxy, proxy)
+                }
+            })
+            window.orderBack(nil)
+            try #require(await waitUntil { model.isLoaded && model.selectedVaultID == vaults[0].vaultID })
+            route.request = .init(target: .init(profileID: profile.id, vaultID: vaults[1].vaultID, credentialID: wanted.id))
+            let focused = await waitUntil { model.selectedVaultID == vaults[1].vaultID && selection.cursor == wanted.id }
+            #expect(focused && selection.ownsKeyboard)
+            #expect(model.summaries.first { $0.id == selection.cursor }?.username == "wanted")
+            window.contentView = nil
+        }
     }
 
     @Test func closingDropsTheContentAndTheNextShowBuildsANewOne() throws {

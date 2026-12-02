@@ -101,6 +101,13 @@ struct CredentialMergeSheet: View {
                         }
                     }
                     Text(verbatim: detail(of: item)).font(Theme.Font.label).foregroundStyle(.secondary)
+                    let dates = item.dates.caption(style: .editor)
+                    if !dates.isEmpty {
+                        Text(verbatim: dates)
+                            .font(Theme.Font.label)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let revealed = model.revealedPassword, revealed.accountID == item.id {
                         Text(verbatim: revealed.value)
                             .font(.system(.body, design: .monospaced))
@@ -225,10 +232,6 @@ struct CredentialMergeSheet: View {
         }
         if let host = item.origins.lazy.compactMap({ URL(string: $0)?.host }).first {
             parts.append(host)
-        }
-        let dates = item.dates.caption(style: .list)
-        if !dates.isEmpty {
-            parts.append(dates)
         }
         return parts.joined(separator: " · ")
     }

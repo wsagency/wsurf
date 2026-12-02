@@ -81,7 +81,7 @@ final class CredentialPicker {
     }
 
     enum Answer: Equatable {
-        case row(UUID), unlock
+        case row(UUID), unlock, generatePassword
         /// A code the person picked from macOS's own list in the sheet's native field (Messages or Mail), or typed there. It fills the
         /// right-clicked field, or its split boxes, the way a vault code does, and is kept nowhere.
         case code(String)
@@ -174,7 +174,7 @@ final class CredentialPicker {
 
     /// What `noteContext` and `pickFocused` share: the script's report, taken in the frame the engine says sent it.
     @discardableResult
-    private func note(_ report: Any?, in page: BrowserPage, frame: BrowserFrame) -> Bool {
+    func note(_ report: Any?, in page: BrowserPage, frame: BrowserFrame) -> Bool {
         targets = targets.filter { $0.value.page != nil }
         guard let body = report as? [String: Any],
               let token = body["token"] as? String, UUID(uuidString: token) != nil,
@@ -334,6 +334,9 @@ final class CredentialPicker {
                 unlocking = true
             case .code(let code):
                 return await fill(code: code, target: target, in: page, isCurrent: isCurrent)
+            case .generatePassword:
+                await PasswordGeneratorFlow.shared.runAndReport(target, in: page, window: window, allowed: allowed)
+                return .nothing
             }
         }
     }
@@ -409,7 +412,7 @@ final class CredentialPicker {
         guard let host = WebsiteLookalike.displayHost(of: target.origin) else { return nil }
         return await CredentialPickerSheet.present(
             rows: reading.rows, host: host, canUnlock: reading.hasLockedVault, offersCode: target.googleUsername == nil && Self.offersMessagesCode(for: target.field),
-            profileID: target.context.profile.id, page: target.page, in: window
+            offersGenerator: true, profileID: target.context.profile.id, page: target.page, in: window
         )
     }
 

@@ -10,6 +10,10 @@ import Testing
 /// Searching, filtering and counting the Credentials tab's list: pure values built from summaries, so no vault is read and no
 /// secret is involved. Everything here is synthetic.
 struct CredentialListFilterTests {
+    @Test func verificationCodesUseTheCompactChipTitle() {
+        #expect(CredentialListFilter.codes.title.key == "Codes")
+    }
+
     private func account(
         title: String? = nil, username: String = "user1@example.test", password: String? = "pw-secret-1", origins: [String] = ["https://one.example.test"]
     ) -> CredentialAccount {

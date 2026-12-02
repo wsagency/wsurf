@@ -81,7 +81,9 @@ nonisolated enum PasswordsMenuAction: Equatable, Sendable {
     case copyUsername
     case copyPassword
     case copyCode
+    case copyWebsite
     case openWebsite
+    case openInPasswords
 
     static func offered(for summary: CredentialSummary) -> [Self] {
         var actions: [Self] = []
@@ -94,8 +96,14 @@ nonisolated enum PasswordsMenuAction: Equatable, Sendable {
         if summary.hasTOTP {
             actions.append(.copyCode)
         }
-        if summary.website != nil {
+        if CredentialSettingsModel.canOpenWebsite(summary.website) {
             actions.append(.openWebsite)
+            if !summary.origins.isEmpty {
+                actions.append(.copyWebsite)
+            }
+        }
+        if !actions.isEmpty {
+            actions.append(.openInPasswords)
         }
         return actions
     }
@@ -114,8 +122,12 @@ nonisolated enum PasswordsMenuAction: Equatable, Sendable {
             String(localized: "Copy Password")
         case .copyCode:
             String(localized: "Copy Verification Code")
+        case .copyWebsite:
+            String(localized: "Copy Website")
         case .openWebsite:
             String(localized: "Open Website")
+        case .openInPasswords:
+            String(localized: "Open in Passwords")
         }
     }
 }

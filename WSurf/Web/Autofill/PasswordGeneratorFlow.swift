@@ -152,11 +152,9 @@ final class PasswordGeneratorFlow {
 
     // MARK: - The menu item
 
-    /// The menu item: a password for the right-clicked field. `allowed` is the tab's policy, asked again before every step;
-    /// `setUpVault` opens Settings for a profile with no vault yet.
+    /// The menu item: a password for the right-clicked field. `allowed` is the tab's policy, asked again before every step.
     func generate(
-        in page: BrowserPage, menu: CredentialPicker.Menu, allowed: @escaping @MainActor @Sendable () -> Bool,
-        setUpVault: @escaping @MainActor () -> Void
+        in page: BrowserPage, menu: CredentialPicker.Menu, allowed: @escaping @MainActor @Sendable () -> Bool
     ) {
         let picker = CredentialPicker.shared, key = ObjectIdentifier(page)
         guard !picker.picking.contains(key), let target = picker.target(for: page, menu: menu), let window = page.window,
@@ -175,10 +173,51 @@ final class PasswordGeneratorFlow {
                 NSSound.beep()
                 return
             }
-            let outcome = await self.run(target, in: page, window: window, allowed: allowed)
-            CredentialPicker.shared.picking.remove(key)
-            if case .failed(let failure) = outcome, page.window === window {
-                await Self.report(failure, in: window, setUpVault: setUpVault)
+            defer { picker.picking.remove(key) }
+            await runAndReport(target, in: page, window: window, allowed: allowed)
+        }
+    }
+
+    /// The inline panel already knows the focused frame and field. Convert only that live field to the picker's native target.
+    func generate(
+        from request: AutofillSuggestions.Request, in page: BrowserPage, window: NSWindow,
+        accessIsCurrent: @escaping @MainActor @Sendable () -> Bool
+    ) {
+        let picker = CredentialPicker.shared, key = ObjectIdentifier(page)
+        guard picker.picking.insert(key).inserted else { return }
+        Task { [weak page] in
+            defer { picker.picking.remove(key) }
+            guard let page, (try? await AutofillSuggestions.shared.validate(request, in: page, requiresFocus: true)) != nil else { return }
+            let report = try? await page.callAsyncJavaScript(
+                """
+                const model = globalThis.__wsurfAutofillForms;
+                const field = globalThis.__wsurfAutofillSuggestions?.active();
+                if (model?.documentID !== documentID || !field || model.id(field) !== fieldID || model.group(field)?.id !== formID) return null;
+                return globalThis.__wsurfPasswords?.focusedContext() ?? null;
+                """,
+                arguments: ["documentID": request.documentID, "fieldID": request.fieldID, "formID": request.formID],
+                in: request.frame, contentWorld: PasswordAutofill.world
+            )
+            guard accessIsCurrent(), (try? AutofillSuggestions.shared.requireAuthority(request, in: page)) != nil,
+                  picker.note(report, in: page, frame: request.frame),
+                  let target = picker.target(for: page, menu: .init(opened: .now)) else { return }
+            await runAndReport(target, in: page, window: window, allowed: { [weak page] in
+                guard let page else { return false }
+                return !AutofillSuggestions.isAgentControlled(page)
+            })
+        }
+    }
+
+    /// The menu and picker share the same target. On a field that cannot accept a new password, let the person copy one.
+    func runAndReport(
+        _ target: CredentialPicker.Target, in page: BrowserPage, window: NSWindow, allowed: @escaping @MainActor @Sendable () -> Bool
+    ) async {
+        let outcome = await run(target, in: page, window: window, allowed: allowed, allowsCopyOnly: true)
+        if case .failed(let failure) = outcome, page.window === window {
+            await Self.report(failure, in: window) { [weak page] in
+                if let page {
+                    BrowserApplication.shared.coordinator(for: page)?.openSettings(.autofill)
+                }
             }
         }
     }
@@ -188,7 +227,8 @@ final class PasswordGeneratorFlow {
     /// The field's facts, a vault, the sheet, then save and fill. Every suspension is followed by the picker's check: the page, its
     /// window, its profile and the right-click are still the ones it started from, and the policy still offers the item.
     func run(
-        _ target: CredentialPicker.Target, in page: BrowserPage, window: NSWindow, allowed: @escaping @MainActor @Sendable () -> Bool
+        _ target: CredentialPicker.Target, in page: BrowserPage, window: NSWindow, allowed: @escaping @MainActor @Sendable () -> Bool,
+        allowsCopyOnly: Bool = false
     ) async -> Outcome {
         let scope = target.vaultScope
         let isCurrent = CredentialPicker.shared.currentCheck(for: target, in: page, window: window, allowed: allowed)
@@ -197,6 +237,9 @@ final class PasswordGeneratorFlow {
         guard isCurrent() else { return .nothing }
         guard let field else { return .failed(.noField) }
         switch field.kind {
+        case .notPassword where allowsCopyOnly, .currentPassword where allowsCopyOnly:
+            await PasswordGeneratorSheet.presentStandalone(in: window, page: page, isCurrent: isCurrent)
+            return .nothing
         case .notPassword:
             AutofillDiagnostics.note(.generatorRefused, kind: .password)
             return .failed(.notPasswordField)

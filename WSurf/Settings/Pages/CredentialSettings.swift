@@ -35,6 +35,20 @@ struct CredentialSettings: View {
     private let context: BrowserProfileContext?
     /// The Settings search result or deep link the page was opened for (`AutofillDestination`).
     private let highlight: String?
+    private let passwordsRoute: PasswordsWindow.Route?
+    @State var completedPasswordRequest: UUID?
+    @State var passwordListTarget: PasswordsWindow.Route.Request?
+    @Environment(\.settingsScrollProxy) var scrollProxy
+
+    private struct LoadKey: Equatable {
+        let epoch: UInt64?
+        let request: UUID?
+    }
+
+    var passwordRequest: PasswordsWindow.Route.Request? {
+        guard let request = passwordsRoute?.request, request.target.profileID == model.profile.id else { return nil }
+        return request
+    }
 
     /// False in the Passwords window, which has a title bar of its own. The window anchor stays either way.
     let showsHeader: Bool
@@ -42,20 +56,20 @@ struct CredentialSettings: View {
     /// `openWebsite` opens an address in a new tab of the window that shows this page.
     init(
         context: BrowserProfileContext, highlight: String?, showsHeader: Bool = true, copyGrace: CopyGrace? = nil,
-        vaultScope: BrowserVaultScope? = nil,
+        vaultScope: BrowserVaultScope? = nil, passwordsRoute: PasswordsWindow.Route? = nil,
         openWebsite: @escaping @MainActor (URL) -> Void
     ) {
         let model = CredentialSettingsModel(scope: vaultScope ?? .profile(context.profile))
         model.websiteOpener = openWebsite
         model.copyGrace = copyGrace
-        self.init(model: model, context: context, highlight: highlight, showsHeader: showsHeader)
+        self.init(model: model, context: context, highlight: highlight, showsHeader: showsHeader, passwordsRoute: passwordsRoute)
     }
 
     /// Test seam: a page over a model that already has its own manager, and the list state and selection a test can drive.
     init(
         model: CredentialSettingsModel, list: CredentialListState = CredentialListState(),
         selection: CredentialSelection = CredentialSelection(), context: BrowserProfileContext? = nil, highlight: String? = nil,
-        showsHeader: Bool = true
+        showsHeader: Bool = true, passwordsRoute: PasswordsWindow.Route? = nil
     ) {
         _model = State(initialValue: model)
         _list = State(initialValue: list)
@@ -63,6 +77,7 @@ struct CredentialSettings: View {
         self.context = context
         self.highlight = highlight
         self.showsHeader = showsHeader
+        self.passwordsRoute = passwordsRoute
     }
 
     var body: some View {
@@ -102,7 +117,9 @@ struct CredentialSettings: View {
                 open(.vault(.all))
             }
         }
-        .task(id: model.authorizationEpoch) { await model.load() }
+        .task(id: LoadKey(epoch: model.authorizationEpoch, request: passwordRequest?.id)) {
+            await loadAndFocusPassword()
+        }
         .task {
             if model.spaceVaultID == nil {
                 await model.legacy.refresh()
@@ -179,6 +196,7 @@ struct CredentialSettings: View {
             showsTrash = false
             list.reset()
             selection.reset()
+            passwordListTarget = nil
             model.legacy.endSession()
         }
         .onChange(of: model.selectedVaultID) {
@@ -319,7 +337,7 @@ struct CredentialSettings: View {
 
     /// Opens the tab and section a Settings search result, a deep link or a queued import names. Leaving the Trash deletes what was
     /// marked there, as its Active switch does.
-    private func open(_ destination: AutofillDestination) {
+    func open(_ destination: AutofillDestination) {
         if showsTrash {
             leaveTrash()
             selection.reset()

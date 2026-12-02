@@ -6,10 +6,12 @@ import SwiftUI
 /// What the Passwords window shows: the credentials page of Settings › Autofill without its header, in a scroll view of its own.
 struct PasswordsWindowContent: View {
     let profile: Profile
+    let route: PasswordsWindow.Route
     private let context: BrowserProfileContext
 
-    init(profile: Profile) {
+    init(profile: Profile, route: PasswordsWindow.Route = .init()) {
         self.profile = profile
+        self.route = route
         context = BrowserProfileContext.shared(for: profile)
     }
 
@@ -17,7 +19,7 @@ struct PasswordsWindowContent: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: SettingsMetrics.sectionSpacing) {
-                    CredentialSettings(context: context, highlight: nil, showsHeader: false, copyGrace: .shared) { url in
+                    CredentialSettings(context: context, highlight: nil, showsHeader: false, copyGrace: .shared, passwordsRoute: route) { url in
                         openInBrowser { $0.browser.newTab(url: url, activate: true, after: $0.browser.activeTab, byPerson: true) }
                     }
                 }

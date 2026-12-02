@@ -166,17 +166,17 @@ struct PasswordsMenuListTests {
 
     @Test func aRowOffersOnlyWhatItHoldsAndNeverShowsAValue() {
         let login = summary("https://example.test", username: "ada", password: "pw")
-        #expect(PasswordsMenuAction.offered(for: login) == [.copyUsername, .copyPassword, .openWebsite])
+        #expect(PasswordsMenuAction.offered(for: login) == [.copyUsername, .copyPassword, .openWebsite, .copyWebsite, .openInPasswords])
         #expect(PasswordsMenuAction.primary(for: login) == .copyPassword)
 
         let noPassword = summary("https://example.test", username: "ada", password: nil)
-        #expect(PasswordsMenuAction.offered(for: noPassword) == [.copyUsername, .openWebsite])
+        #expect(PasswordsMenuAction.offered(for: noPassword) == [.copyUsername, .openWebsite, .copyWebsite, .openInPasswords])
         #expect(PasswordsMenuAction.primary(for: noPassword) == .copyUsername)
 
         var code = VaultFixtures.account(username: "", password: nil)
         code.totp = TOTPGenerator(secret: Data("12345678901234567890".utf8), algorithm: .sha1, period: 30, digits: 6, issuer: "Example", userName: "ada")
         let codeOnly = CredentialSummary(code)
-        #expect(PasswordsMenuAction.offered(for: codeOnly) == [.copyCode, .openWebsite])
+        #expect(PasswordsMenuAction.offered(for: codeOnly) == [.copyCode, .openWebsite, .copyWebsite, .openInPasswords])
         #expect(PasswordsMenuAction.primary(for: codeOnly) == nil)
 
         // A concealed username can still be copied; it is never drawn.
@@ -185,6 +185,8 @@ struct PasswordsMenuListTests {
             username: CredentialEditableFieldMetadata(fieldType: .concealedString), password: nil
         )
         #expect(PasswordsMenuAction.offered(for: CredentialSummary(hidden)).contains(.copyUsername))
+        #expect(PasswordsMenuAction.offered(for: login).map(\.title).contains("Open in Passwords"))
+        #expect(!PasswordsMenuAction.offered(for: summary("javascript:alert(1)")).contains(.openWebsite))
 
         let titles = [PasswordsMenuAction.copyUsername, .copyPassword, .copyCode, .openWebsite].map(\.title)
         #expect(titles == ["Copy Username", "Copy Password", "Copy Verification Code", "Open Website"])
