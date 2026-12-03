@@ -28,7 +28,7 @@
       "paths": ["WSurf/Web/Engines/MCPChromiumStandby.swift", "WSurf/Web/Engines/ChromiumPrewarm.swift"],
       "suites": ["MCPChromiumStandbyTests", "MCPChromiumOOPStandbyTests", "ChromiumPrewarmTests", "MCPv2CoreTests", "MCPAgentMicroWindowTests", "ChromiumProfileDataTests"]
     },
-    {"paths": ["*.md", "branding/*", "docs/*", "wsurf.app/*", "wrangler.jsonc", "LICENSE*", "NOTICE", ".gitignore", ".omp/*"], "suites": []},
+    {"paths": ["*.md", "branding/*", "docs/*", "wsurf.app/*", "worker/*", "wrangler.jsonc", "LICENSE*", "NOTICE", ".gitignore", ".omp/*"], "suites": []},
     {"paths": ["Tools/*", ".github/*", ".swiftlint.yml", "WSurf*.xctestplan", "WSurf/AppIcon.icon/*", "WSurfTests/Helpers/*"], "suites": []},
     {
       "paths": ["WSurf/App/*", "WSurf/main.swift", "WSurf/Onboarding/*", "WSurf/Profiles/*", "WSurf/UI/Chrome/*", "WSurf/UI/Shell/*", "WSurf/UI/Content/*"],
