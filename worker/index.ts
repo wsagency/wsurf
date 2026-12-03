@@ -67,7 +67,11 @@ function readSnapshots(releases: GitHubRelease[]): Snapshot[] {
     const dmg = stable ? dmgs.find((asset) => {
       const url = URL.parse(asset.browser_download_url);
       if (!url || url.origin !== "https://github.com" || url.username || url.password || url.search || url.hash) return false;
-      return decodeURIComponent(url.pathname) === `/wsagency/wsurf/releases/download/${tag}/${asset.name}`;
+      try {
+        return decodeURIComponent(url.pathname) === `/wsagency/wsurf/releases/download/${tag}/${asset.name}`;
+      } catch {
+        return false;
+      }
     }) : undefined;
     const zips = release.assets.filter((asset) => asset.name.endsWith(".zip"));
     if (!dmgs.length && !zips.length) return [];
@@ -323,12 +327,18 @@ function escapeHTML(value: string): string {
   })[character]!);
 }
 
-function homepage(asset: Response, data: DownloadStatsData | null): Response {
+function pageHeaders(asset: Response, cacheControl: string): Headers {
   const headers = new Headers(asset.headers);
   headers.delete("ETag");
   headers.delete("Last-Modified");
   headers.set("Content-Security-Policy", CSP);
-  headers.set("Cache-Control", "no-store");
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Cache-Control", cacheControl);
+  return headers;
+}
+
+function homepage(asset: Response, data: DownloadStatsData | null): Response {
+  const headers = pageHeaders(asset, "no-store");
   const page = new Response(asset.body, { status: asset.status, headers });
   const latest = data?.latest;
   if (!latest || !asset.ok) return page;
@@ -350,7 +360,10 @@ function homepage(asset: Response, data: DownloadStatsData | null): Response {
     .transform(page);
 }
 
-function statsPage(asset: Response, data: DownloadStatsData): Response {
+function statsPage(asset: Response, data: DownloadStatsData | null): Response {
+  if (!data || !asset.ok) {
+    return new Response(asset.body, { status: asset.status, headers: pageHeaders(asset, "no-store") });
+  }
   const { latest, totals, daily, versions } = data;
   const max = Math.max(1, ...daily.map(({ downloads }) => downloads));
   const bars = daily.map(({ downloads }, index) => {
@@ -363,11 +376,7 @@ function statsPage(asset: Response, data: DownloadStatsData): Response {
     const day = publishedAt.slice(0, 10);
     return `<tr><th scope="row">${escapeHTML(tag)}</th><td><time datetime="${day}">${day}</time></td><td>${formatNumber(downloads)}</td><td>${formatNumber(sparkleUpdates)}</td></tr>`;
   }).join("");
-  const headers = new Headers(asset.headers);
-  headers.delete("ETag");
-  headers.delete("Last-Modified");
-  headers.set("Content-Security-Policy", CSP);
-  headers.set("Cache-Control", "public, max-age=60");
+  const headers = pageHeaders(asset, "public, max-age=60");
   return new HTMLRewriter()
     .on("[data-ws-total]", { element(element) { element.setInnerContent(formatNumber(totals.downloads)); } })
     .on("[data-ws-today]", { element(element) { element.setInnerContent(formatNumber(daily.at(-1)!.downloads)); } })
@@ -391,7 +400,7 @@ const worker = {
     const path = new URL(request.url).pathname;
     const isDownload = path === "/download" || path.startsWith("/download/");
     const isHome = path === "/" || path === "/index.html";
-    const isStatsPage = path === "/downloads" || path === "/downloads/";
+    const isStatsPage = path === "/downloads" || path === "/downloads/" || path === "/downloads/index.html";
     const isAPI = path === "/api/downloads";
     if (!isDownload && !isHome && !isStatsPage && !isAPI) return env.ASSETS.fetch(request);
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -401,7 +410,7 @@ const worker = {
     const stats = env.DOWNLOAD_STATS.getByName("global");
     if (isDownload) {
       const target = new URL("https://stats.internal/download");
-      if (path !== "/download") {
+      if (path !== "/download" && path !== "/download/") {
         const encodedTag = path.slice("/download/".length);
         if (!encodedTag || encodedTag.includes("/")) return redirect(RELEASES);
         try {
@@ -411,18 +420,36 @@ const worker = {
         }
       }
       // Only a tag and the count decision cross the Durable Object boundary.
-      const result = await stats.fetch(target, { method: mayCount(request) ? "POST" : "GET" });
-      const { location } = await result.json<{ location: string }>();
-      return redirect(location);
+      try {
+        const result = await stats.fetch(target, { method: mayCount(request) ? "POST" : "GET" });
+        if (!result.ok) return redirect(RELEASES);
+        const { location } = await result.json<{ location: string }>();
+        return redirect(location || RELEASES);
+      } catch {
+        return redirect(RELEASES);
+      }
     }
 
-    const result = await stats.fetch("https://stats.internal/stats");
-    const data = await result.json<DownloadStatsData>();
+    let data: DownloadStatsData | null = null;
+    try {
+      const result = await stats.fetch("https://stats.internal/stats");
+      if (result.ok) data = await result.json<DownloadStatsData>();
+    } catch {
+      data = null;
+    }
     let response: Response;
     if (isAPI) {
-      response = Response.json(data, { headers: {
-        "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=60",
-      } });
+      response = data === null
+        ? Response.json({ error: "temporarily_unavailable" }, { status: 503, headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+        } })
+        : Response.json(data, { headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+          "X-Content-Type-Options": "nosniff",
+        } });
     } else {
       const asset = await env.ASSETS.fetch(new Request(new URL(isHome ? "/" : "/downloads/", request.url)));
       response = isHome ? homepage(asset, data) : statsPage(asset, data);
