@@ -94,7 +94,7 @@ def main():
             entry["guide"] = guide.relative_to(KIT).as_posix()
         components[preview.parent.name] = entry
     walkthroughs = {}
-    for name in ("spaces", "micro"):
+    for name in ("hero", "spaces", "micro"):
         files = {"film": f"../media/demos/{name}.mp4", "poster": f"../media/demos/{name}.jpg"}
         for path in files.values():
             if not (KIT / path).is_file():
