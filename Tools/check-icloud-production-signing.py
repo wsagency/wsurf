@@ -103,8 +103,12 @@ def check_host_profile(profile):
     return prefix
 
 
-def production_entitlements(base, profile):
+def production_entitlements(base, profile, exchange_profile=None):
+    if MANAGED_PASSKEY in base:
+        raise ValueError(f"{HOST} base entitlements must omit {MANAGED_PASSKEY}")
     check_host_profile(profile)
+    if exchange_profile is not None:
+        profile_prefix(exchange_profile, EXCHANGE)
     return {**base, **CLOUD}
 
 
@@ -161,13 +165,20 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     prepare = commands.add_parser("prepare", help="write the Production host entitlements to standard output")
     prepare.add_argument("profile", type=Path)
+    prepare.add_argument("--credential-exchange-profile", type=Path, default=None)
     inspect = commands.add_parser("verify", help="verify Developer ID profiles, signatures and signed entitlements")
     inspect.add_argument("app", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "prepare":
             base = plistlib.loads(BASE.read_bytes())
-            sys.stdout.buffer.write(plistlib.dumps(production_entitlements(base, read_profile(args.profile))))
+            exchange_profile = (
+                read_profile(args.credential_exchange_profile)
+                if args.credential_exchange_profile is not None
+                else None
+            )
+            entitlements = production_entitlements(base, read_profile(args.profile), exchange_profile)
+            sys.stdout.buffer.write(plistlib.dumps(entitlements))
         else:
             verify(args.app)
             print("Verified Developer ID signing for iCloud.io.wsagency.wsurf (Production).")
