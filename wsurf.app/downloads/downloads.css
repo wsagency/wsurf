@@ -1,0 +1,96 @@
+.downloads-page {
+  padding-block: var(--space-48) var(--space-96);
+}
+
+.downloads-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-16);
+  margin-top: var(--space-32);
+}
+
+.downloads-grid .home-btn {
+  align-self: flex-start;
+}
+
+.download-number {
+  color: var(--ink);
+  font: var(--text-heading);
+  font-size: clamp(24px, 4vw, 36px);
+  font-variant-numeric: tabular-nums;
+}
+
+.download-version {
+  color: var(--ink);
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+.downloads-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-16) var(--space-24);
+  margin: 0;
+  color: var(--muted);
+  font: var(--text-small);
+}
+
+.downloads-recent dd {
+  margin: var(--space-4) 0 0;
+}
+
+.downloads-section,
+.downloads-note {
+  margin-top: var(--space-48);
+}
+
+.download-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  shape-rendering: crispEdges;
+}
+
+.download-chart__bar { fill: var(--accent-text); }
+.download-chart__empty { fill: var(--line); }
+
+.download-chart-labels {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font: var(--text-small);
+}
+
+.downloads-table {
+  width: 100%;
+  margin-top: var(--space-16);
+  border-collapse: collapse;
+  color: var(--ink);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.downloads-table caption {
+  padding-block: var(--space-8);
+  text-align: left;
+  font: var(--text-label);
+}
+
+.downloads-table :is(th, td) {
+  padding: var(--space-8);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.downloads-table td {
+  color: var(--muted);
+}
+
+.downloads-table tbody tr:nth-child(odd) {
+  background: var(--surface);
+}
+
+.downloads-page [hidden] {
+  display: none;
+}
