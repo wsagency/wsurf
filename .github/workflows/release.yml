@@ -217,7 +217,8 @@ jobs:
       - name: Archive
         run: |
           PROFILE="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$APP.provisionprofile"
-          python3 Tools/check-icloud-production-signing.py prepare "$PROFILE" > "$RUNNER_TEMP/WSurf-Production.entitlements"
+          EXCHANGE_PROFILE="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$APP-CredentialExchange.provisionprofile"
+          python3 Tools/check-icloud-production-signing.py prepare "$PROFILE" --credential-exchange-profile "$EXCHANGE_PROFILE" > "$RUNNER_TEMP/WSurf-Production.entitlements"
           xcodebuild archive \
             -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
             -destination 'generic/platform=macOS' \
@@ -249,6 +250,7 @@ jobs:
             <key>teamID</key><string>$TEAM_ID</string>
             <key>signingStyle</key><string>manual</string>
             <key>signingCertificate</key><string>Developer ID Application</string>
+            <key>iCloudContainerEnvironment</key><string>Production</string>
             <key>provisioningProfiles</key>
             <dict>
               <key>io.wsagency.wsurf</key><string>$PROFILE_NAME</string>

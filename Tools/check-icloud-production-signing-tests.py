@@ -228,6 +228,37 @@ class ProductionSigningTests(unittest.TestCase):
                     leaves = " or ".join(f'certificate leaf = H"{fingerprint}"' for fingerprint in fingerprints[bundle])
                     self.assertTrue(requirement.endswith(f" and ({leaves})"), requirement)
 
+    def test_prepare_validates_credential_exchange_profile_and_rejects_managed_passkey_in_base(self):
+        output = BytesIO()
+        profiles = {
+            Path("host.provisionprofile"): self.host,
+            Path("exchange.provisionprofile"): self.exchange,
+        }
+        with (
+            patch("sys.argv", [str(CHECKER), "prepare", "host.provisionprofile", "--credential-exchange-profile", "exchange.provisionprofile"]),
+            patch("sys.stdout") as stdout,
+            patch("subprocess.check_output", side_effect=lambda command, **_: plistlib.dumps(profiles[command[-1]])),
+        ):
+            stdout.buffer = output
+            self.checker["main"]()
+        self.assertEqual(plistlib.loads(output.getvalue()), {**self.base, **CLOUD})
+
+        expired_exchange = {**self.exchange, "ExpirationDate": datetime.datetime(2000, 1, 1)}
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.checker["production_entitlements"](self.base, self.host, expired_exchange)
+
+        base_with_passkey = {**self.base, MANAGED_PASSKEY: True}
+        with self.assertRaisesRegex(ValueError, MANAGED_PASSKEY):
+            self.checker["production_entitlements"](base_with_passkey, self.host)
+
+    def test_release_and_tip_workflows_export_with_production_icloud_environment_and_verify_both_profiles(self):
+        for name in (".github/workflows/release.yml", ".github/workflows/tip.yml"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            with self.subTest(workflow=name):
+                self.assertIn("<key>iCloudContainerEnvironment</key><string>Production</string>", text)
+                self.assertIn('python3 Tools/check-icloud-production-signing.py prepare "$PROFILE" --credential-exchange-profile "$EXCHANGE_PROFILE"', text)
+                self.assertIn('python3 Tools/check-icloud-production-signing.py verify "build/export/$APP.app"', text)
+
 
 if __name__ == "__main__":
     unittest.main()
