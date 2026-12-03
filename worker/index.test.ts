@@ -223,6 +223,7 @@ test("public JSON has the advertised keys and 30 contiguous UTC dates", async ()
   const response = await send("/api/downloads");
   expect(response.headers.get("Content-Type")).toBe("application/json; charset=utf-8");
   expect(response.headers.get("Cache-Control")).toBe("public, max-age=60");
+  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   const data = await response.json();
   expect(data).toEqual({
     latest: {
@@ -240,10 +241,11 @@ test("public JSON has the advertised keys and 30 contiguous UTC dates", async ()
 
 test("stats HTML provides a labelled SVG, daily table and release CTA", async () => {
   await send("/download");
-  for (const path of ["/downloads", "/downloads/"]) {
+  for (const path of ["/downloads", "/downloads/", "/downloads/index.html"]) {
     const response = await send(path);
     const html = await response.text();
     expect(response.headers.get("Content-Security-Policy")).toBe(csp);
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(html).toContain('<svg class="download-chart"');
     expect(html).toContain('<title id="chart-title">Daily DMG downloads, last 30 days</title>');
     expect(html.match(/<rect /g)).toHaveLength(30);
@@ -259,6 +261,7 @@ test("homepage preserves the source and build links, and upgrades after the firs
   const before = await send("/");
   const fallback = await before.text();
   expect(before.headers.get("Content-Security-Policy")).toBe(csp);
+  expect(before.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(fallback).toContain("In development. No verified public signed release yet.");
   expect(fallback).toMatch(/ws-button--primary[^>]*href="https:\/\/github.com\/wsagency\/wsurf">See the source/);
   expect(await (await send("/downloads/")).text()).toContain("No public signed release yet");
@@ -269,6 +272,7 @@ test("homepage preserves the source and build links, and upgrades after the firs
     const response = await send(path, { headers: { "If-None-Match": '"static"' } });
     const html = await response.text();
     expect(response.headers.get("Content-Security-Policy")).toBe(csp);
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(response.headers.get("ETag")).toBeNull();
     expect(html).toMatch(/ws-button--primary[^>]*href="\/download">Download WSurf v0\.2\.5/);
     expect(html).toMatch(/ws-button--secondary[^>]*>See the source on GitHub/);
@@ -277,4 +281,52 @@ test("homepage preserves the source and build links, and upgrades after the firs
     expect(html).toMatch(/href="\/downloads\/">1 download<\/a> · <a href="\/downloads\/">Daily stats/);
     expect(html).not.toContain("No verified public signed release yet");
   }
+});
+
+test("trailing slash on /download/ redirects to latest DMG and counts once", async () => {
+  const response = await send("/download/");
+  expect(response.status).toBe(302);
+  expect(response.headers.get("Location")).toBe(`${repo}/download/v0.2.5/WSurf-v0.2.5.dmg`);
+  expect((await stats()).totals.downloads).toBe(1);
+});
+
+test("malformed percent-encoding in asset URL is ignored without breaking sync", async () => {
+  const broken = release("v0.2.6", "2026-12-03T10:30:00Z", 5);
+  broken.assets[0].browser_download_url = `${repo}/download/v0.2.6/WSurf-%E0%A4%A.dmg`;
+  releases = [broken, release("v0.2.5", "2026-12-03T10:00:00Z", 2)];
+  await sync();
+  const data = await stats();
+  expect(data.latest.tag).toBe("v0.2.5");
+  expect(data.versions.map(({ tag }: { tag: string }) => tag)).toEqual(["v0.2.6", "v0.2.5"]);
+});
+
+test("routes degrade gracefully when the Durable Object throws", async () => {
+  const brokenEnv = {
+    ...env,
+    DOWNLOAD_STATS: { getByName: () => ({ fetch: async () => { throw new Error("DO unavailable"); } }) },
+  } as unknown as Parameters<typeof site.fetch>[1];
+
+  const dl = await site.fetch(new Request(`${origin}/download`), brokenEnv);
+  expect(dl.status).toBe(302);
+  expect(dl.headers.get("Location")).toBe(repo);
+  expect(dl.headers.get("Cache-Control")).toBe("no-store");
+
+  const home = await site.fetch(new Request(`${origin}/`), brokenEnv);
+  expect(home.status).toBe(200);
+  expect(home.headers.get("Content-Security-Policy")).toBe(csp);
+  expect(home.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(await home.text()).toContain("In development. No verified public signed release yet.");
+
+  const statsHtml = await site.fetch(new Request(`${origin}/downloads/`), brokenEnv);
+  expect(statsHtml.status).toBe(200);
+  expect(statsHtml.headers.get("Content-Security-Policy")).toBe(csp);
+  expect(statsHtml.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(statsHtml.headers.get("Cache-Control")).toBe("no-store");
+  expect(await statsHtml.text()).toContain("No public signed release yet");
+
+  const apiResp = await site.fetch(new Request(`${origin}/api/downloads`), brokenEnv);
+  expect(apiResp.status).toBe(503);
+  expect(apiResp.headers.get("Cache-Control")).toBe("no-store");
+  expect(apiResp.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(await apiResp.json()).toEqual({ error: "temporarily_unavailable" });
 });
