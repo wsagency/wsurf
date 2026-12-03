@@ -216,6 +216,8 @@ jobs:
 
       - name: Archive
         run: |
+          PROFILE="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$APP.provisionprofile"
+          python3 Tools/check-icloud-production-signing.py prepare "$PROFILE" > "$RUNNER_TEMP/WSurf-Production.entitlements"
           xcodebuild archive \
             -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
             -destination 'generic/platform=macOS' \
@@ -228,6 +230,7 @@ jobs:
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="Developer ID Application" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
+            WSURF_HOST_ENTITLEMENTS="$RUNNER_TEMP/WSurf-Production.entitlements" \
             WSURF_PROFILE="$PROFILE_NAME" \
             WSURF_EXCHANGE_PROFILE="$EXCHANGE_PROFILE_NAME" \
             OTHER_CODE_SIGN_FLAGS="--timestamp"
@@ -261,57 +264,8 @@ jobs:
             -exportPath build/export
 
           codesign --verify --deep --strict --verbose=2 "build/export/$APP.app"
+          python3 Tools/check-icloud-production-signing.py verify "build/export/$APP.app"
 
-          # Both halves of each grant, checked before the 30-minute
-          # notarisation rather than by the `spctl` assessment after it.
-          # The host app and the exchange extension each need the profile and
-          # the credential-provider entitlement, signed and granted, as true.
-          CRED_KEY='com\.apple\.developer\.authentication-services\.autofill-credential-provider'
-          for BUNDLE in "build/export/$APP.app" "build/export/$APP.app/Contents/PlugIns/WSurfCredentialExchange.appex"; do
-            if [ ! -f "$BUNDLE/Contents/embedded.provisionprofile" ]; then
-              echo "::error::No embedded profile in $BUNDLE. Gatekeeper will refuse to launch it."
-              exit 1
-            fi
-            SIGNED="$(codesign -d --entitlements - --xml "$BUNDLE" 2>/dev/null \
-              | plutil -extract "$CRED_KEY" raw -o - - 2>/dev/null || true)"
-            if [ "$SIGNED" != "true" ]; then
-              echo "::error::The signed entitlements of $BUNDLE do not grant the credential provider."
-              exit 1
-            fi
-            GRANTED="$(security cms -D -i "$BUNDLE/Contents/embedded.provisionprofile" 2>/dev/null \
-              | plutil -extract "Entitlements.$CRED_KEY" raw -o - - 2>/dev/null || true)"
-            if [ "$GRANTED" != "true" ]; then
-              echo "::error::The embedded profile of $BUNDLE does not grant the credential provider."
-              exit 1
-            fi
-          done
-          # Associated domains, host app only: the signed entitlement must list
-          # the exact domain; the profile may grant "*", the domain or
-          # `webcredentials:*`, as a string or an array. Anything else fails.
-          python3 - <(codesign -d --entitlements - --xml "build/export/$APP.app" 2>/dev/null) \
-            <(security cms -D -i "build/export/$APP.app/Contents/embedded.provisionprofile" 2>/dev/null) <<'PY' \
-            || { echo "::error::The app's associated domains are not signed for, or not granted by, webcredentials:wsurf.app."; exit 1; }
-          import plistlib, sys
-          KEY, DOMAIN = "com.apple.developer.associated-domains", "webcredentials:wsurf.app"
-          signed = plistlib.loads(open(sys.argv[1], "rb").read()).get(KEY)
-          granted = plistlib.loads(open(sys.argv[2], "rb").read()).get("Entitlements", {}).get(KEY)
-          if isinstance(granted, str):
-              granted = [granted]
-          ok = isinstance(signed, list) and all(isinstance(d, str) for d in signed) and DOMAIN in signed
-          ok = ok and isinstance(granted, list) and all(isinstance(g, str) for g in granted)
-          ok = ok and any(g in ("*", DOMAIN, "webcredentials:*") for g in granted)
-          sys.exit(0 if ok else 1)
-          PY
-          codesign -d --entitlements - --xml "build/export/$APP.app" 2>/dev/null \
-            | plutil -extract keychain-access-groups raw -o - - > /dev/null 2>&1 \
-            || { echo "::error::keychain-access-groups is missing: API keys cannot be saved."; exit 1; }
-          for BUNDLE in "build/export/$APP.app" "build/export/$APP.app/Contents/PlugIns/WSurfCredentialExchange.appex"; do
-            if codesign -d --entitlements - --xml "$BUNDLE" 2>/dev/null \
-              | plutil -extract 'com\.apple\.developer\.web-browser\.public-key-credential' raw -o - - > /dev/null 2>&1; then
-              echo "::error::The signed entitlements of $BUNDLE must not request the managed browser passkey capability."
-              exit 1
-            fi
-          done
           PUBLIC_KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "build/export/$APP.app/Contents/Info.plist" 2>/dev/null || true)"
           if [ -z "$PUBLIC_KEY" ] || [ "$PUBLIC_KEY" != "$WSURF_SPARKLE_PUBLIC_KEY" ]; then
             echo "::error::WSURF_SPARKLE_PUBLIC_KEY does not match the WSurf app's embedded public key."
@@ -425,7 +379,10 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p build
-          : > build/notes.md
+          cat > build/notes.md <<'NOTES'
+          **[Download WSurf for macOS](https://wsurf.app/download)** · [Public download stats](https://wsurf.app/downloads/)
+
+          NOTES
 
           if [ -f CHANGELOG.md ]; then
             awk -v want="## $VERSION" '
