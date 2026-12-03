@@ -7,9 +7,22 @@ release notes will be added above this provenance record.
 
 ## 0.2.5 (build 37) — 2026-11-23
 
-- Sync settings explain how profiles, pins and Favorites, shared Space tabs, and tabs from other devices work. Shared Spaces and profiles have a cloud badge in the sidebar.
-- Copy or merge credential vault entries between local and shared vaults. Review the entries and choose what to copy, replace, or skip while keeping the source.
-- Sync settings explain provider definitions, per-profile model settings, and saved API keys.
+### Agent tools
+
+- Watch and take over agent-controlled tabs in a separate Agent Micro Window. External MCP clients can use the same preview and tab handoff controls.
+- MCP v2 supports background Chromium clicks and typing, faster page reads, batched steps and form fills, and Vault login fill with consent. WSurf prepares one Chromium browser during idle time to speed up the first tab.
+
+### Tabs and websites
+
+- Regular windows in the same profile show the same Space tabs and folders, with independent selections and page history in each window. Change this in **Settings → General → Tabs**.
+- In Website Settings, inspect, copy or delete individual cookies across WebKit and Chromium, clear all cookies for the site, or clear its cached icon.
+- Same-site sign-in tabs and pop-ups stay in WebKit. When OAuth moves from Chromium to WebKit, WSurf carries over the sign-in state. WebKit also saves downloads that websites serve as attachments.
+
+### Passwords and sync
+
+- Export or import a full vault backup, including passwords, passkeys, codes, notes and files. Choose encrypted or unencrypted export and review entries before restoring or merging them into another vault.
+- Search all passwords from the menu bar, open matching entries in Passwords, and generate passwords from a field. Autofill shows which website will receive a login when you choose one from another site. Older pinned tabs now use the vault assigned to their Space.
+- Sync settings explain shared profiles, Spaces, pins and Favorites, tabs from other devices, and which provider settings and saved API keys sync. The sidebar marks shared profiles and Spaces with a cloud badge.
 
 ## 0.2.4 (build 36) — 2026-11-23
 
