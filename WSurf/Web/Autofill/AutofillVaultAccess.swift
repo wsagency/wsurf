@@ -15,6 +15,9 @@ extension AutofillSaveSession {
 
 extension AutofillSaveCoordinator {
     func selectedVaultLocked(_ manager: CredentialManager) {
+        AutofillSuggestions.shared.vaultLocked(manager)
+        CredentialPicker.shared.vaultAccessEnded(profileID: manager.profileID)
+        CredentialPickerSheet.dismiss(profileID: manager.profileID)
         for session in registeredSessions {
             guard let page = session.page, page.vaultScope.isRestricted, page.vaultScope.contains(manager) else { continue }
             session.invalidateVaultContext(in: page)

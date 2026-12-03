@@ -74,6 +74,7 @@ final class TabWebView: WKWebView {
     /// Why it is not offered, for a menu that shows the item disabled; asked only while `canPickCredential` says no.
     var credentialRefusal: (() -> CredentialPicker.Refusal?)?
     var onPickCredential: ((CredentialPicker.Menu) -> Void)?
+    var onGeneratePassword: ((CredentialPicker.Menu) -> Void)?
     private var pickCredentialMenu: CredentialPicker.Menu?
     /// The page's own hit test found the right-click on a `readonly` or disabled input or textarea. WebKit's menu is as editable
     /// for those as for a writable field (it has Paste), Chromium's is not, so Pick Credential… is left out of it here. Unknown
@@ -340,11 +341,14 @@ final class TabWebView: WKWebView {
             offered = canPickCredential?() == true
             refusal = offered ? nil : credentialRefusal?()
             if offered {
-                pickCredentialItem = TabContextMenu.addPickCredential(to: menu, target: self, action: #selector(pickCredential))
+                pickCredentialItem = TabContextMenu.addPickCredential(
+                    to: menu, target: self, action: #selector(pickCredential), generate: #selector(generatePassword)
+                )
                 pickCredentialMenu = CredentialPicker.Menu(opened: .now)
             } else if let refusal {
                 pickCredentialItem = TabContextMenu.addPickCredential(
-                    to: menu, target: self, action: #selector(pickCredential), refusal: refusal)
+                    to: menu, target: self, action: #selector(pickCredential), generate: #selector(generatePassword), refusal: refusal
+                )
             }
         }
         if let reason = AutofillDiagnostics.menuRefusal(editable: editable, offered: offered, refusal: refusal) {
@@ -359,6 +363,9 @@ final class TabWebView: WKWebView {
         guard locked, let item = pickCredentialItem, let menu = item.menu else { return }
         let index = menu.index(of: item)
         menu.removeItem(item)
+        if menu.item(at: index)?.identifier == TabContextMenu.generatePasswordItem {
+            menu.removeItem(at: index)
+        }
         if index < menu.numberOfItems, menu.item(at: index)?.isSeparatorItem == true {
             menu.removeItem(at: index)
         }
@@ -371,6 +378,12 @@ final class TabWebView: WKWebView {
         guard let menu = pickCredentialMenu else { return }
         pickCredentialMenu = nil
         onPickCredential?(menu)
+    }
+
+    @objc private func generatePassword() {
+        guard let menu = pickCredentialMenu else { return }
+        pickCredentialMenu = nil
+        onGeneratePassword?(menu)
     }
 
     @discardableResult

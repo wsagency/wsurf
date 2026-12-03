@@ -10,6 +10,7 @@ import WSurfVault
 struct CloudVaultRow: View {
     let model: CredentialSettingsModel
     let run: (@escaping () async throws -> Void) -> Void
+    var onConfirmationChange: ((Bool) -> Void)?
 
     @State private var checkedCopy: (vaultID: UUID, account: String, exists: Bool)?
     @State private var confirmation: (vaultID: UUID, account: String?)?
@@ -18,6 +19,12 @@ struct CloudVaultRow: View {
     @State private var confirmsDeletion = false
 
     var body: some View {
+        rows
+            .onChange(of: confirmsRemoval || confirmsUpload || confirmsDeletion) { _, open in onConfirmationChange?(open) }
+            .onDisappear { onConfirmationChange?(false) }
+    }
+
+    @ViewBuilder private var rows: some View {
         if let sync = model.vaultSync, let vaultID = model.selectedVaultID {
             let status = sync.status(profileID: model.profile.id, vaultID: vaultID)
             let tally = sync.tally(profileID: model.profile.id, vaultID: vaultID)

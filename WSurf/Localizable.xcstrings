@@ -1943,7 +1943,21 @@
       "comment" : "Row on the Connected apps page. Its switch lets paired apps open and use new websites under the Website access default, as the assistant does. Sentence case. Website access is the name of the row in Acting on websites."
     },
     "Follows this website’s password rules." : {
-      "comment" : "Shown under the generated password in the Generate Password sheet when the format is Website’s Rules and the password meets the rules the page publishes. A full sentence."
+      "comment" : "Shown under the generated password in the Generate Password sheet when the format is Website’s Rules and the password meets the rules the page publishes. A full sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Follows this website’s password rules."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zadovoljava pravila za lozinke ove web-stranice."
+          }
+        }
+      }
     },
     "%@ — previous endpoint (%@)" : {
       "comment" : "The provider name and its previous endpoint URL."
@@ -2131,7 +2145,21 @@
 
     },
     "In a frame on %@" : {
-      "comment" : "Second line of the Generate Password sheet’s title when the right-clicked field is in a frame of another website. %@ is the page’s website, as the address bar shows it."
+      "comment" : "Second line of the Generate Password sheet’s title when the right-clicked field is in a frame of another website. %@ is the page’s website, as the address bar shows it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In a frame on %@"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U okviru na %@"
+          }
+        }
+      }
     },
     "It will need your approval each time it connects until you pair it again." : {
       "comment" : "Body of the dialog that confirms withdrawing a paired app."
@@ -3790,13 +3818,39 @@
 
     },
     "Autofill Settings…" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autofill Settings…"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Postavke automatskog ispunjavanja…"
+          }
+        }
+      }
     },
     "Autofill suggestions" : {
 
     },
     "Autofill suggestions for %@" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autofill suggestions for %@"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prijedlozi automatskog ispunjavanja za %@"
+          }
+        }
+      }
     },
     "Automatic" : {
 
@@ -3968,6 +4022,12 @@
     "Cancel" : {
       "comment" : "The standard Cancel button in confirmation sheets and alerts throughout the app. Use the system's own wording for it.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4825,6 +4885,12 @@
     "Done" : {
       "comment" : "Button that closes something the user has finished with: the Done button on the find bar and the one on the release notes sheet. Use the wording macOS uses on such buttons.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5257,13 +5323,41 @@
       "comment" : "Name of the General page in the Settings sidebar and the heading at the top of that page."
     },
     "Generate a Password for %@" : {
-      "comment" : "Title of the Generate Password sheet. %@ is the website the password is saved for, as the address bar shows it (example.com). Title Case, one line."
+      "comment" : "Title of the Generate Password sheet. %@ is the website the password is saved for, as the address bar shows it (example.com). Title Case, one line.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate a Password for %@"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generiraj lozinku za %@"
+          }
+        }
+      }
     },
     "Generate Strong Password" : {
 
     },
     "Generated password" : {
-      "comment" : "VoiceOver label of the generated password in the Generate Password sheet; VoiceOver then spells the password out."
+      "comment" : "VoiceOver label of the generated password in the Generate Password sheet; VoiceOver then spells the password out.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generated password"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generirana lozinka"
+          }
+        }
+      }
     },
     "Get a Key" : {
       "comment" : "Button in the API key row in Settings > Provider that opens the provider's own website, where a key can be obtained. A command; “key” means API key."
@@ -5725,7 +5819,21 @@
       "comment" : "Name of one physical modifier key in the shortcut recorder in Settings, where the two sides of the keyboard have to be told apart. Only the side word is translated — the symbol is the glyph macOS prints on the key, so keep it exactly and keep it beside the word. Very tight: this is a key cap. The glyph is Option."
     },
     "Length %lld" : {
-      "comment" : "Label of the stepper that sets how many characters the Generate Password sheet’s password has. %lld is the length."
+      "comment" : "Label of the stepper that sets how many characters the Generate Password sheet’s password has. %lld is the length.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Length %lld"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Duljina %lld"
+          }
+        }
+      }
     },
     "Left to the assistant" : {
 
@@ -5761,7 +5869,21 @@
 
     },
     "WSurf can’t make a password that meets this website’s rules." : {
-      "comment" : "Shown in place of the password in the Generate Password sheet when the website’s published rules cannot be met; Use Password is then off. A full sentence."
+      "comment" : "Shown in place of the password in the Generate Password sheet when the website’s published rules cannot be met; Use Password is then off. A full sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf can’t make a password that meets this website’s rules."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf ne može generirati lozinku koja zadovoljava pravila ove web-stranice."
+          }
+        }
+      }
     },
     "WSurf chooses these models unless you enter different IDs for your API setup." : {
 
@@ -5782,16 +5904,72 @@
 
     },
     "WSurf fills this field and its confirmation, and saves the password for %@ as %@." : {
-      "comment" : "What Use Password does, at the bottom of the Generate Password sheet. The first %@ is the website (example.com), the second the username the page’s form shows, as the page has it. A full sentence."
+      "comment" : "What Use Password does, at the bottom of the Generate Password sheet. The first %@ is the website (example.com), the second the username the page’s form shows, as the page has it. A full sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf fills this field and its confirmation, and saves the password for %@ as %@."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf ispunjava ovo polje i polje za potvrdu te sprema lozinku za %1$@ za korisnika %2$@."
+          }
+        }
+      }
     },
     "WSurf fills this field and its confirmation, and saves the password for %@." : {
-      "comment" : "What Use Password does, at the bottom of the Generate Password sheet, when the form shows no username. %@ is the website (example.com). A full sentence."
+      "comment" : "What Use Password does, at the bottom of the Generate Password sheet, when the form shows no username. %@ is the website (example.com). A full sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf fills this field and its confirmation, and saves the password for %@."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf ispunjava ovo polje i polje za potvrdu te sprema lozinku za %@."
+          }
+        }
+      }
     },
     "WSurf fills this field and saves the password for %@ as %@." : {
-      "comment" : "What Use Password does, at the bottom of the Generate Password sheet, for a form without a confirmation field. The first %@ is the website (example.com), the second the username the page’s form shows, as the page has it. A full sentence."
+      "comment" : "What Use Password does, at the bottom of the Generate Password sheet, for a form without a confirmation field. The first %@ is the website (example.com), the second the username the page’s form shows, as the page has it. A full sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf fills this field and saves the password for %@ as %@."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf ispunjava ovo polje i sprema lozinku za %1$@ za korisnika %2$@."
+          }
+        }
+      }
     },
     "WSurf fills this field and saves the password for %@." : {
-      "comment" : "What Use Password does, at the bottom of the Generate Password sheet, for a form without a confirmation field and without a username. %@ is the website (example.com). A full sentence."
+      "comment" : "What Use Password does, at the bottom of the Generate Password sheet, for a form without a confirmation field and without a username. %@ is the website (example.com). A full sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf fills this field and saves the password for %@."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WSurf ispunjava ovo polje i sprema lozinku za %@."
+          }
+        }
+      }
     },
     "WSurf has no Apple Account saved for this vault. This Mac keeps its copy." : {
       "comment" : "Settings caption when previous sync history has no account or reliable removal information."
@@ -6313,7 +6491,21 @@
       "comment" : "Title of the empty state in the lyrics view when nothing matched the track. Sentence case with no final full stop."
     },
     "No matches" : {
-      "comment" : "Shown in place of the website-data list when the filter text matches no website in it."
+      "comment" : "Shown in place of the website-data list when the filter text matches no website in it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matches"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nema rezultata"
+          }
+        }
+      }
     },
     "No Matching Credentials" : {
       "comment" : "Shown in the Pick Credential… sheet when the search matches nothing. Title Case."
@@ -7532,7 +7724,21 @@
 
     },
     "Save in" : {
-      "comment" : "Label of the pop-up menu in the Generate Password sheet that chooses the vault the password is saved in. Shown only with two or more unlocked vaults."
+      "comment" : "Label of the pop-up menu in the Generate Password sheet that chooses the vault the password is saved in. Shown only with two or more unlocked vaults.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save in"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spremi u"
+          }
+        }
+      }
     },
     "Save Page As" : {
       "comment" : "Title of the macOS save panel that the Save Page As… command opens. It carries no ellipsis, because the panel is already open."
@@ -8727,7 +8933,21 @@
       "comment" : "Explanatory sentence on the certificate error page, under its headline. Curly apostrophes."
     },
     "The website’s limits make this password easier to guess than most." : {
-      "comment" : "Shown under the generated password in the Generate Password sheet when the field’s length limits (or the website’s rules) only allow a short or simple password. A full sentence."
+      "comment" : "Shown under the generated password in the Generate Password sheet when the field’s length limits (or the website’s rules) only allow a short or simple password. A full sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The website’s limits make this password easier to guess than most."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zbog ograničenja web-stranice ovu je lozinku lakše pogoditi od većine drugih."
+          }
+        }
+      }
     },
     "Theme" : {
       "comment" : "Title of the Appearance settings row that chooses light, dark or automatic, and the same word in the Settings search index. Noun; a short row title."
@@ -8825,6 +9045,12 @@
                 }
               }
             }
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ovo polje dopušta najviše %lld znakova."
           }
         }
       }
@@ -9078,7 +9304,21 @@
       "comment" : "Caption of the Vault on your other devices card when no vault of the profile is unlocked to approve adding another."
     },
     "Unlock Other Vaults…" : {
-      "comment" : "Button at the bottom left of the Pick Credential… sheet, shown while another vault of the profile is locked: unlocks one (Touch ID or passkey) and lists its entries too. Title Case, ellipsis because it asks for authentication."
+      "comment" : "Button at the bottom left of the Pick Credential… sheet, shown while another vault of the profile is locked: unlocks one (Touch ID or passkey) and lists its entries too. Title Case, ellipsis because it asks for authentication.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock Other Vaults…"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otključaj druge trezore…"
+          }
+        }
+      }
     },
     "Unmute" : {
       "comment" : "Tooltip on the same speaker button in the media dock once sound is off; it lets the sound back. Verb, one word; pairs with “Mute”."
@@ -9419,7 +9659,21 @@
 
     },
     "Website’s Rules" : {
-      "comment" : "A format in the Generate Password sheet, offered when the field publishes password rules (the passwordrules attribute): the password meets those rules. Title Case, a menu item."
+      "comment" : "A format in the Generate Password sheet, offered when the field publishes password rules (the passwordrules attribute): the password meets those rules. Title Case, a menu item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website’s Rules"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pravila web-stranice"
+          }
+        }
+      }
     },
     "Welcome to WSurf" : {
       "comment" : "Heading of the first onboarding screen, shown under the app icon. WSurf is the application name and is never translated. Keep it short — it is set in large type."
@@ -9476,7 +9730,21 @@
 
     },
     "With Symbols" : {
-      "comment" : "A format in the Generate Password sheet: letters, digits and symbols such as ! @ # $. Title Case, a menu item."
+      "comment" : "A format in the Generate Password sheet: letters, digits and symbols such as ! @ # $. Title Case, a menu item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With Symbols"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa simbolima"
+          }
+        }
+      }
     },
     "Working" : {
 
@@ -9915,7 +10183,21 @@
       "comment" : "Title of the confirmation for Forget All… on Settings › Assistant › Memory."
     },
     "Format" : {
-      "comment" : "Label of the pop-up menu that chooses how the Generate Password sheet makes passwords (Easy to Type, Letters and Digits, With Symbols, Website’s Rules)."
+      "comment" : "Label of the pop-up menu that chooses how the Generate Password sheet makes passwords (Easy to Type, Letters and Digits, With Symbols, Website’s Rules).",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format"
+          }
+        }
+      }
     },
     "Forget All" : {
       "comment" : "Destructive button of the confirmation that deletes every note the assistant keeps. Title Case."
@@ -10558,8 +10840,52 @@
     "30 minutes" : {
       "comment" : "Choice in the “Keep entries for” menu of Input History (Settings › Autofill, Vault tab): how long recorded entries are kept. Also inserted into the footnote “…each kept for %@”. A fixed span, not a count, so write the right form for 30."
     },
-    "^[%lld matching credential](inflect: true)" : {
-      "comment" : "VoiceOver announcement when the number of matching rows changes while the user searches the fill dropdown for a saved login. %lld is the number of matches. It uses automatic grammar agreement markup, “^[…](inflect: true)”, so keep that structure; the counterpart for zero is “No matches”."
+    "%lld matching credentials" : {
+      "comment" : "Native autofill search. %lld is the credential count.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld matching credential"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld matching credentials"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld odgovarajuća vjerodajnica"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld odgovarajuće vjerodajnice"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld odgovarajućih vjerodajnica"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "a card or other item" : {
       "comment" : "Lowercase fragment inside a sentence on an import review row, such as “Merging adds a card or other item.” An item saved with a credential, such as a payment card or an address. Singular; the plural is “%lld cards and other items”."
@@ -11272,7 +11598,21 @@
       "comment" : "VoiceOver label of the copy-icon menu on a passkey row in the credential editor; the menu offers Copy Username and Copy Website. Sentence case."
     },
     "Copy Password" : {
-      "comment" : "Item of the “…” menu and the right-click menu of a credential row, copying the password to the clipboard. Also the tooltip and VoiceOver label of the copy button beside the Password field in the credential editor. Verb phrase, Title Case."
+      "comment" : "Item of the “…” menu and the right-click menu of a credential row, copying the password to the clipboard. Also the tooltip and VoiceOver label of the copy button beside the Password field in the credential editor. Verb phrase, Title Case.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Password"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiraj lozinku"
+          }
+        }
+      }
     },
     "Copy the current %@" : {
       "comment" : "Tooltip and VoiceOver label of a copy icon beside the current value in the History panel. %@ is a lowercase noun such as name, username, password or verification code name, translated separately. A verb phrase."
@@ -11281,13 +11621,55 @@
       "comment" : "Tooltip and VoiceOver label of a copy icon beside the earlier version’s value in the History panel. %@ is a lowercase noun such as name, username, password or verification code name, translated separately. A verb phrase."
     },
     "Copy Username" : {
-      "comment" : "Tooltip and VoiceOver label of the copy-icon button beside the Username field in the credential editor. Also an item in the menu that copies a passkey’s account name, and in a credential row’s ⋯ menu in the list. Title Case, a verb phrase."
+      "comment" : "Tooltip and VoiceOver label of the copy-icon button beside the Username field in the credential editor. Also an item in the menu that copies a passkey’s account name, and in a credential row’s ⋯ menu in the list. Title Case, a verb phrase.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Username"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiraj korisničko ime"
+          }
+        }
+      }
     },
     "Copy Verification Code" : {
-      "comment" : "Tooltip and VoiceOver label of the copy-icon button beside a displayed one-time code in the credential editor; also an item in a credential row’s ⋯ menu in the list. Title Case, a verb phrase."
+      "comment" : "Tooltip and VoiceOver label of the copy-icon button beside a displayed one-time code in the credential editor; also an item in a credential row’s ⋯ menu in the list. Title Case, a verb phrase.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Verification Code"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiraj kôd za potvrdu"
+          }
+        }
+      }
     },
     "Copy Website" : {
-      "comment" : "Tooltip of the copy-icon menu beside the Websites caption in the credential editor; also an item in the menu that copies a passkey’s website, and in a credential row’s ⋯ menu in the list. Title Case, a verb phrase."
+      "comment" : "Tooltip of the copy-icon menu beside the Websites caption in the credential editor; also an item in the menu that copies a passkey’s website, and in a credential row’s ⋯ menu in the list. Title Case, a verb phrase.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Website"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiraj web-adresu"
+          }
+        }
+      }
     },
     "Copy website" : {
       "comment" : "VoiceOver label of the small copy-icon menu beside the Websites caption in the credential editor; the menu lists each website to copy. Its tooltip is “Copy Website”. Sentence case, a verb phrase."
@@ -11396,7 +11778,21 @@
       "comment" : "Row label, shown beside the value, of a field of an item in the credential editor of Settings › Credentials. Sentence case. On an SSH key item: the date the key was created. Short."
     },
     "Created %@" : {
-      "comment" : "Date caption of a saved credential, in the list and in the editor. %@ is a formatted date (in the editor with the time). It may be followed by “ · Updated …”. Used only for credentials created in WSurf."
+      "comment" : "Date caption of a saved credential, in the list and in the editor. %@ is a formatted date (in the editor with the time). It may be followed by “ · Updated …”. Used only for credentials created in WSurf.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Created %@"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stvoreno %@"
+          }
+        }
+      }
     },
     "Created %@ (%@)" : {
       "comment" : "Fragment in a passkey’s detail line in the credential editor. First %@ is the creation date and time, for example “Oct 24, 2026 at 3:14 PM”; second %@ is a relative phrase such as “yesterday”. Keep the parentheses."
@@ -11604,7 +12000,21 @@
       "comment" : "Label of a count row in the Delete Vault sheet: how many earlier versions of credentials the vault keeps. Also a row in the Statistics section. Sentence case."
     },
     "Easy to Type" : {
-      "comment" : "A format in the Generate Password sheet: groups of lowercase letters and digits with one capital and hyphens, like hq4mzt-wnbcke-paXr9j. Title Case, a menu item."
+      "comment" : "A format in the Generate Password sheet: groups of lowercase letters and digits with one capital and hyphens, like hq4mzt-wnbcke-paXr9j. Title Case, a menu item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Easy to Type"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lako za upisivanje"
+          }
+        }
+      }
     },
     "Edit Colors" : {
       "comment" : "Button in the Customize row of Settings › Appearance › Theme, shown for a saved theme: it opens the Colors section of the same page. A verb phrase, Title Case."
@@ -11782,8 +12192,137 @@
     "Full name" : {
       "comment" : "Row label, shown beside the value, of a field of an item in the credential editor of Settings › Credentials. Sentence case. Used on Payment card (name on the card), Driver’s license, Passport and ID document items. Noun phrase."
     },
+    "Codes" : {
+      "comment" : "Compact filter chip for credentials that have verification codes.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codes"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodovi"
+          }
+        }
+      }
+    },
+    "Estimated strength: %lld bits" : {
+      "comment" : "Estimated entropy of a generated password, in bits.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Estimated strength: %lld bit"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Estimated strength: %lld bits"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Procijenjena snaga: %lld bit"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Procijenjena snaga: %lld bita"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Procijenjena snaga: %lld bitova"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Generate Password…" : {
+      "comment" : "Opens the password generator from an editable webpage field.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate Password…"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generiraj lozinku…"
+          }
+        }
+      }
+    },
+    "Open in Passwords" : {
+      "comment" : "Selects this credential in the Passwords window.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open in Passwords"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvori u Lozinkama"
+          }
+        }
+      }
+    },
+    "Search all passwords…" : {
+      "comment" : "Searches login metadata in all unlocked vaults of the profile.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search all passwords…"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pretraži sve lozinke…"
+          }
+        }
+      }
+    },
     "Generate Password" : {
-      "comment" : "Button under the password field in the credential editor that fills it with a new random password. Title Case, a verb phrase."
+      "comment" : "Button or heading for the password generator.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generate Password"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generiraj lozinku"
+          }
+        }
+      }
     },
     "Glass" : {
       "comment" : "Option of the Material control in Settings › Appearance › Theme: the window shows your desktop through it. One word, a noun used as a style name; very tight space."
@@ -11915,7 +12454,21 @@
       "comment" : "Fragment in a passkey’s detail line in the credential editor, joined to the other facts by “ · ”: the passkey was brought in from another app. Sentence case; an adjective, not a command."
     },
     "Imported %@" : {
-      "comment" : "Date caption of a saved credential that was imported from another app or a file, in the list and the editor. %@ is a formatted date, with the time in the editor."
+      "comment" : "Date caption of a saved credential that was imported from another app or a file, in the list and the editor. %@ is a formatted date, with the time in the editor.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported %@"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uvezeno %@"
+          }
+        }
+      }
     },
     "Imported into WSurf: %lld added, %lld updated, %lld moved to Trash. Nothing was changed in the other app." : {
       "comment" : "Success message after an import from another app (normally Apple’s Passwords), used when some credentials were also moved to Trash. In order, the %lld values are the number added, the number updated and the number moved to the vault’s Trash. “The other app” is the app that sent them."
@@ -12110,7 +12663,21 @@
       "comment" : "VoiceOver hint of the “AI” badge on a sidebar tab; pressing it opens a popover with Take Over and Stop buttons. “The app” is the external app using the tab."
     },
     "Letters and Digits" : {
-      "comment" : "A format in the Generate Password sheet: upper and lowercase letters and digits, for websites that refuse symbols. Title Case, a menu item."
+      "comment" : "A format in the Generate Password sheet: upper and lowercase letters and digits, for websites that refuse symbols. Title Case, a menu item.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letters and Digits"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slova i znamenke"
+          }
+        }
+      }
     },
     "Level 1" : {
       "comment" : "Slider row title under Folder indent in the Layout card in Settings › Appearance: the indent for items directly inside a folder. Level is a nesting depth; keep the number."
@@ -12308,7 +12875,21 @@
       "comment" : "Small grey line under the version menu in the History panel of the credential editor, for a change made when the payment cards and addresses saved on this Mac were moved into the vault (Settings › Autofill), or when that move was undone. Sentence case."
     },
     "Moved to WSurf %@" : {
-      "comment" : "Date caption of a saved credential that was moved into WSurf’s credential vault from earlier storage instead of being created there, in the list and the editor. %@ is a formatted date, with the time in the editor."
+      "comment" : "Date caption of a saved credential that was moved into WSurf’s credential vault from earlier storage instead of being created there, in the list and the editor. %@ is a formatted date, with the time in the editor.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moved to WSurf %@"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premješteno u WSurf %@"
+          }
+        }
+      }
     },
     "Moves %lld to Trash." : {
       "comment" : "Sentence added to the import review footer. %lld is the number of saved credentials the other app no longer holds that the user chose to move to Trash."
@@ -12347,7 +12928,21 @@
       "comment" : "Title of the first choice in the Create Credential Vault sheet: protect the new vault with a newly created passkey. The second choice is “Use existing passkey”. Sentence case; a noun phrase, not a command."
     },
     "New password" : {
-      "comment" : "VoiceOver announcement after Regenerate in the Generate Password sheet made a new password."
+      "comment" : "VoiceOver announcement after Regenerate in the Generate Password sheet made a new password.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New password"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nova lozinka"
+          }
+        }
+      }
     },
     "New Vault" : {
       "comment" : "Label of the chip button with a plus icon in the Vaults section header; it opens the Create Credential Vault sheet. Verb phrase (a command), Title Case, tight."
@@ -12515,7 +13110,21 @@
       "comment" : "Item of the menu at the bottom of the Passwords popover in the menu bar. It opens the Passwords window. Title Case."
     },
     "Open Website" : {
-      "comment" : "VoiceOver action on a credential row, and an item of its right-click menu: opens the credential’s website in a new tab. Verb phrase, Title Case."
+      "comment" : "VoiceOver action on a credential row, and an item of its right-click menu: opens the credential’s website in a new tab. Verb phrase, Title Case.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Website"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvori web-stranicu"
+          }
+        }
+      }
     },
     "Open Website in a New Tab" : {
       "comment" : "Tooltip of the arrow button beside the Websites caption in the credential editor, whose menu lists the saved addresses to open; also the tooltip of the arrow button on each credential row in the list. Opens the page in a new browser tab. Title Case."
@@ -12625,7 +13234,21 @@
       "comment" : "Line in the “Changed in WSurf (kept)” list of the import review sheet: the password was changed in WSurf after an earlier import, and the change is kept. A date can follow after “ · ”. The password itself is never shown."
     },
     "Password Copied" : {
-      "comment" : "Brief notice above the Credentials list in Settings, shown after the user copies a saved password to the clipboard. Title Case, short."
+      "comment" : "Brief notice above the Credentials list in Settings, shown after the user copies a saved password to the clipboard. Title Case, short.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password Copied"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lozinka kopirana"
+          }
+        }
+      }
     },
     "Password save suggestions" : {
       "comment" : "Row title of a reset row in Settings › Autofill for password save prompts, with the caption “Restore prompts on excluded sites.” and a Reset button. Counterparts: “Card save suggestions” and “Address save suggestions”. The code defines it, but this build shows only the card and address rows. Sentence case."
@@ -12769,7 +13392,21 @@
       "comment" : "Caption under the Material row in Settings › Appearance › Theme, shown instead of the Glass caption when a macOS accessibility setting (Reduce transparency or Increase contrast) is on. Use the macOS names of those settings. Plain is the “Plain” choice of the Material control. Sentence case."
     },
     "Regenerate" : {
-      "comment" : "Button in the Generate Password sheet that makes a new password in the same format and length. A command."
+      "comment" : "Button in the Generate Password sheet that makes a new password in the same format and length. A command.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regenerate"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generiraj ponovno"
+          }
+        }
+      }
     },
     "Reload page?" : {
       "comment" : "Title of the sheet shown by a Chromium tab when the page asks for confirmation before it is reloaded. The page’s own message appears below it; buttons are Leave and Stay. Sentence case, a question."
@@ -13014,8 +13651,180 @@
     "Saving the imported credentials" : {
       "comment" : "Short noun phrase naming the step that failed, inserted as %@ at the start of “… failed and nothing was written …” in an import error message. Sentence case, no period; it must work as the start of a sentence."
     },
+    "copy a concealed username" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "copy a concealed username"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kopirati skriveno korisničko ime"
+          }
+        }
+      }
+    },
+    "Fill a login from another website?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill a login from another website?"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ispuniti podatke za prijavu s druge web-stranice?"
+          }
+        }
+      }
+    },
+    "Saved account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved account"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spremljeni račun"
+          }
+        }
+      }
+    },
+    "Saved websites" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved websites"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spremljene web-stranice"
+          }
+        }
+      }
+    },
+    "No website saved" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No website saved"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nema spremljene web-stranice"
+          }
+        }
+      }
+    },
+    "Receiving website" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receiving website"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Web-stranica koja prima podatke"
+          }
+        }
+      }
+    },
+    "This website looks similar to %@. Check the receiving address before filling." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This website looks similar to %@. Check the receiving address before filling."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ova web-stranica nalikuje na %@. Provjerite adresu prije ispunjavanja."
+          }
+        }
+      }
+    },
+    "Fill Login" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill Login"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ispuni podatke za prijavu"
+          }
+        }
+      }
+    },
     "Search %lld credentials" : {
-      "comment" : "Placeholder and VoiceOver label of the search row at the top of a long autofill dropdown under a web page field. %lld is how many suggestions the list holds. Lowercase noun; “credentials” means saved logins and similar items."
+      "comment" : "Native autofill search. %lld is the credential count.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Search %lld credential"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Search %lld credentials"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pretraži %lld vjerodajnicu"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pretraži %lld vjerodajnice"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Pretraži %lld vjerodajnica"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Search by name, username or website" : {
       "comment" : "Placeholder of the search field above a list of credentials: in Settings › Autofill (Vault tab), in the Export sheet and in the import review sheet. It matches names, usernames and websites. Sentence case."
@@ -13024,7 +13833,21 @@
       "comment" : "Placeholder of the search field above the entries in Input History; it matches the website, the field name and the typed text. Sentence case, lowercase fragment after the verb."
     },
     "Search credentials" : {
-      "comment" : "VoiceOver label, not visible, of the credential search fields, and of the search row at the top of a long autofill suggestion list. Sentence case. The Pick Credential… sheet has its own visible placeholder, “Search Credentials”."
+      "comment" : "VoiceOver label, not visible, of the credential search fields, and of the search row at the top of a long autofill suggestion list. Sentence case. The Pick Credential… sheet has its own visible placeholder, “Search Credentials”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search credentials"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pretraži vjerodajnice"
+          }
+        }
+      }
     },
     "Search Input History" : {
       "comment" : "VoiceOver label of the search field above the entries in Input History. Not shown on screen. Title Case, a verb phrase."
@@ -13072,7 +13895,21 @@
       "comment" : "Hint under the selection count in the bar above the credential list, shown while fewer than two credentials are selected, about the Merge… button. Sentence case."
     },
     "Select, then type to filter the list. What you type is not sent to the page." : {
-      "comment" : "VoiceOver hint of the search row at the top of the autofill dropdown that appears under a web page field (saved logins, cards or contacts). Typing filters the list inside WSurf and never reaches the website. Sentence."
+      "comment" : "VoiceOver hint of the search row at the top of the autofill dropdown that appears under a web page field (saved logins, cards or contacts). Typing filters the list inside WSurf and never reaches the website. Sentence.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select, then type to filter the list. What you type is not sent to the page."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odaberite, zatim upišite tekst za filtriranje popisa. Upisani se tekst ne šalje web-stranici."
+          }
+        }
+      }
     },
     "Sent to the profile “%@”. Nothing is saved until you review and confirm. Dismiss declines them; to import them later, send them again from the other app." : {
       "comment" : "Caption of the “Credentials from another app” card. %@ is the name of the browser profile that received them; do not translate it. Dismiss declines them."
@@ -13902,7 +14739,21 @@
       "comment" : "One word in the caption of each imported credential in the Transfer finished list, saying what the import did with it: Added, Updated, Already saved or Skipped. Joined with the kind and website by “ · ”. Past participle."
     },
     "Updated %@" : {
-      "comment" : "Date caption of a saved credential showing when it last changed, in the list and the editor; it follows “Created …”, “Moved to WSurf …” or “Imported …”, separated by a middle dot. %@ is a formatted date, with the time in the editor."
+      "comment" : "Date caption of a saved credential showing when it last changed, in the list and the editor; it follows “Created …”, “Moved to WSurf …” or “Imported …”, separated by a middle dot. %@ is a formatted date, with the time in the editor.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated %@"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ažurirano %@"
+          }
+        }
+      }
     },
     "Upgrade and Unlock" : {
       "comment" : "Default button of the Upgrade This Vault? dialog: upgrades the vault to the new format and then unlocks it. Title Case, two verbs joined by “and”."
@@ -13944,7 +14795,21 @@
       "comment" : "Default button of the sheet titled “Sign in to %@ with a passkey?”, which appears when a website asks to sign in with a saved passkey. Title Case, a verb phrase."
     },
     "Use Password" : {
-      "comment" : "Default button of the Generate Password sheet: saves the generated password in the vault, then fills it into the right-clicked field. A command."
+      "comment" : "Default button of the Generate Password sheet: saves the generated password in the vault, then fills it into the right-clicked field. A command.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Password"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Upotrijebi lozinku"
+          }
+        }
+      }
     },
     "Use the current website’s color in the toolbar and sidebar. Off while a theme’s colors or brightness are changed." : {
       "comment" : "Caption of the Website tint switch in Settings › Appearance › Theme: the toolbar and sidebar take the color of the page being viewed. The last sentence says the tint is switched off while theme colors or brightness are being edited. Sentence case."
@@ -13971,10 +14836,38 @@
       "comment" : "Line in the “Changed in WSurf (kept)” list of the import review sheet: the username was changed in WSurf after an earlier import, and this import keeps the change. A date can follow after “ · ”. A value is never shown."
     },
     "Username Copied" : {
-      "comment" : "Brief notice above the Credentials list in Settings, shown after the user copies a username (or a passkey’s user name) to the clipboard. Title Case, short."
+      "comment" : "Brief notice above the Credentials list in Settings, shown after the user copies a username (or a passkey’s user name) to the clipboard. Title Case, short.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Username Copied"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korisničko ime kopirano"
+          }
+        }
+      }
     },
     "Username hidden" : {
-      "comment" : "Fragment in a credential’s detail line (list rows, merge sheet, import review), joined by “ · ”. It stands in for a username that is stored but masked until revealed. A state, sentence case; not the Hide username command."
+      "comment" : "Fragment in a credential’s detail line (list rows, merge sheet, import review), joined by “ · ”. It stands in for a username that is stored but masked until revealed. A state, sentence case; not the Hide username command.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Username hidden"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korisničko ime je skriveno"
+          }
+        }
+      }
     },
     "Valid from" : {
       "comment" : "Row label, shown beside the value, of a field of an item in the credential editor of Settings › Credentials. Sentence case. Start date of validity, on Payment card and API key items. Short."
@@ -14049,7 +14942,7 @@
       "comment" : "Checkbox label inside an expanded credential row of the Export Credentials sheet: includes the credential’s verification code setup (what another app needs to produce the same codes) in the export. A noun phrase, sentence case."
     },
     "Verification codes" : {
-      "comment" : "Label of a count row in the Delete Vault sheet: how many sign-in verification codes the vault holds. Also a filter chip above the credential list and a row in the Statistics section. Sentence case."
+      "comment" : "Label of a count row in the Delete Vault sheet: how many sign-in verification codes the vault holds. Also a row in the Statistics section. Sentence case."
     },
     "Verifying your credentials…" : {
       "comment" : "Heading with a spinner on the locked Credentials card while WSurf checks the vault before opening it. The caption below reads “WSurf is checking the vault before opening it. This can take a moment.” Ends with an ellipsis."

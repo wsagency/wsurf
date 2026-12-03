@@ -16,7 +16,7 @@ final class PasswordsMenuContent {
     let origin: String?
     var query = ""
     var selection: UUID?
-    private var read: (sections: PasswordsMenuList.Sections, epoch: UInt64)?
+    private var read: (sections: PasswordsMenuList.Sections, epoch: UInt64, vaultID: UUID)?
 
     init(model: CredentialSettingsModel, origin: String?) {
         self.model = model
@@ -26,8 +26,12 @@ final class PasswordsMenuContent {
     /// What may be drawn: the lists while the vault is unlocked and read, nil in every other state, and nil for lists read under an
     /// earlier unlock, which a quick lock and unlock would otherwise show for a moment before the next refresh.
     var sections: PasswordsMenuList.Sections? {
-        guard model.menuPhase == .content, let read, read.epoch == model.authorizationEpoch else { return nil }
+        guard model.menuPhase == .content, let read, read.epoch == model.authorizationEpoch, read.vaultID == model.selectedVaultID else { return nil }
         return read.sections
+    }
+
+    var vaultID: UUID? {
+        sections == nil ? nil : read?.vaultID
     }
 
     var rows: [CredentialSummary] {
@@ -40,8 +44,8 @@ final class PasswordsMenuContent {
 
     /// Reads the lists again for the query and the vault as they are now, and keeps the selection on a row that is still listed.
     func refresh() {
-        if let sections = model.menuSections(query: query, origin: origin), let epoch = model.authorizationEpoch {
-            read = (sections, epoch)
+        if let sections = model.menuSections(query: query, origin: origin), let epoch = model.authorizationEpoch, let vaultID = model.selectedVaultID {
+            read = (sections, epoch, vaultID)
         } else {
             read = nil
         }

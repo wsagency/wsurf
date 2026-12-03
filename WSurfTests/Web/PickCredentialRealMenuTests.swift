@@ -100,6 +100,7 @@ struct PickCredentialRealMenuTests {
     ]
 
     nonisolated static let pick = String(localized: "Pick Credential…")
+    nonisolated static let generate = String(localized: "Generate Password…")
     /// No reason, then each reason the tab can give for a withheld item.
     nonisolated static let refusals: [CredentialPicker.Refusal?] = {
         var all: [CredentialPicker.Refusal?] = [nil]
@@ -117,9 +118,9 @@ struct PickCredentialRealMenuTests {
         var identifiers: [String] = []
         var chosen = false
 
-        /// Pick Credential… is the first item, then a rule.
+        /// Pick Credential… is first, followed by Generate Password… and a rule.
         var offersPick: Bool {
-            titles.first == PickCredentialRealMenuTests.pick && titles.dropFirst().first == "—"
+            titles.prefix(3) == [PickCredentialRealMenuTests.pick, PickCredentialRealMenuTests.generate, "—"]
         }
 
         /// WebKit's own signal that the right-click landed in something editable (`TabContextMenu.isEditable`).
@@ -142,6 +143,7 @@ struct PickCredentialRealMenuTests {
         private var movedSeen = false
         /// How many times the engine's menu ran Pick Credential…'s action.
         private(set) var picked = 0
+        private(set) var generated = 0
 
         init(engine: BrowserEngine, server: HTTPFixtureServer, browser: BrowserModel, tab: BrowserTab, window: NSWindow) {
             self.engine = engine
@@ -166,15 +168,18 @@ struct PickCredentialRealMenuTests {
         /// Puts the tab's answer for Pick Credential… into the engine's menu by hand: whether it is offered, and, if not, the reason.
         func offer(_ offered: Bool, refusal: CredentialPicker.Refusal? = nil) throws {
             let choose: (CredentialPicker.Menu) -> Void = { [weak self] _ in self?.picked += 1 }
+            let generate: (CredentialPicker.Menu) -> Void = { [weak self] _ in self?.generated += 1 }
             if let chromium = page.chromium {
                 chromium.canPickCredential = { offered }
                 chromium.credentialRefusal = { refusal }
                 chromium.onPickCredential = choose
+                chromium.onGeneratePassword = generate
             } else {
                 let view = try #require(page.webKit as? TabWebView, "the tab's WebKit view is a TabWebView")
                 view.canPickCredential = { offered }
                 view.credentialRefusal = { refusal }
                 view.onPickCredential = choose
+                view.onGeneratePassword = generate
             }
         }
 
@@ -353,6 +358,17 @@ struct PickCredentialRealMenuTests {
         }
     }
 
+    @Test(arguments: BrowserEngine.allCases)
+    func choosingGeneratePasswordInTheRealMenuRunsTheGenerator(engine: BrowserEngine) async throws {
+        try await withRig(engine) { rig in
+            try rig.offer(true)
+            let menu = try await rig.rightClick(.pw, choosing: { $0 == Self.generate })
+            try #require(menu.appeared && menu.offersPick && menu.chosen)
+            #expect(await waitUntil { rig.generated == 1 })
+            #expect(rig.picked == 0)
+        }
+    }
+
     /// Where the tab refuses for a reason a person can see, the item is there with the reason in its title, on an editable field
     /// only; it runs nothing.
     @Test(arguments: BrowserEngine.allCases, CredentialPicker.Refusal.allCases)
@@ -361,7 +377,7 @@ struct PickCredentialRealMenuTests {
             try rig.offer(false, refusal: refusal)
             let field = try await rig.rightClick(.pw)
             try #require(field.appeared)
-            #expect(field.titles.first == refusal.menuTitle && field.titles.dropFirst().first == "—", "the reason: \(field.titles)")
+            #expect(field.titles.prefix(3) == [refusal.menuTitle, Self.generate, "—"], "the reason: \(field.titles)")
             let plain = try await rig.rightClick(.plain)
             try #require(plain.appeared)
             #expect(!plain.titles.contains(refusal.menuTitle) && !plain.titles.contains(Self.pick), "nothing on text: \(plain.titles)")
@@ -376,7 +392,7 @@ struct PickCredentialRealMenuTests {
         try await withRig(engine) { rig in
             let menu = try await rig.rightClick(.text)
             try #require(menu.appeared)
-            #expect(!menu.titles.contains(Self.pick) && !menu.titles.contains { $0.hasPrefix(Self.pick) }, "\(menu.titles)")
+            #expect(!menu.titles.contains(Self.generate) && !menu.titles.contains { $0.hasPrefix(Self.pick) }, "\(menu.titles)")
             if engine == .webKit {
                 #expect(menu.hasPaste, "the field is editable; only the policy withheld the item")
             }

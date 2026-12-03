@@ -10,10 +10,15 @@ extension CredentialSettingsModel {
     /// Returns whether a tab was asked for.
     @discardableResult
     func openWebsite(_ url: URL?) -> Bool {
-        guard let url, url.scheme?.lowercased() == "https", url.host?.isEmpty == false, !profile.isPrivate, let websiteOpener else {
+        guard let url, Self.canOpenWebsite(url), !profile.isPrivate, let websiteOpener else {
             return false
         }
         websiteOpener(url)
         return true
+    }
+
+    nonisolated static func canOpenWebsite(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        return url.scheme?.lowercased() == "https" && url.host?.isEmpty == false && url.user == nil && url.password == nil
     }
 }

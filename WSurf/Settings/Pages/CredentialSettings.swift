@@ -14,9 +14,10 @@ struct CredentialSettings: View {
     /// How many credentials of a finished import are listed by name; the transfer message has the totals.
     private static let listedResults = 50
     @State var model: CredentialSettingsModel
-    @State private var anchor = CredentialWindowAnchor()
+    @State var anchor = CredentialWindowAnchor()
     @State var showsCreateWarning = false
     @State var showsVaultMerge = false
+    @State var showsCloudVaultConfirmation = false
     @State var showsMigrationConfirmation = false
     @State var showsTrash = false
     /// Always the Vault tab when the page opens, unless a Settings search result or a deep link names another place.
@@ -25,16 +26,26 @@ struct CredentialSettings: View {
     /// Which rows are selected and where the keyboard cursor is, for the credential list and the Trash.
     @State var selection: CredentialSelection
     @State private var work: Task<Void, Never>?
-    @State private var exportContext: CredentialExportContext?
-    /// The backup sheets and the decrypted backup between its password sheet and its review (`CredentialSettings+Backup`).
+    @State var exportContext: CredentialExportContext?
+    /// The file export and password sheets (`CredentialSettings+Backup`).
     @State var backupExport: VaultBackupExportContext?
     @State var backupImport: VaultBackupImportRequest?
-    @State var pendingBackup: PendingBackup?
     /// The profile's autofill switches, Input History and the move of the cards and addresses saved on this Mac, which share the page
     /// with the vault. `nil` in the page's tests, which see the vault alone.
     private let context: BrowserProfileContext?
     /// The Settings search result or deep link the page was opened for (`AutofillDestination`).
     private let highlight: String?
+    let passwordsRoute: PasswordsWindow.Route?
+    @State var merge = CredentialMergeState()
+    @State var generatorEpoch: UInt64?
+
+    @State var passwordListTarget: PasswordsWindow.Route.Request?
+    @Environment(\.settingsScrollProxy) var scrollProxy
+
+    var passwordRequest: PasswordsWindow.Route.Request? {
+        guard let request = passwordsRoute?.request, request.target.profileID == model.profile.id else { return nil }
+        return request
+    }
 
     /// False in the Passwords window, which has a title bar of its own. The window anchor stays either way.
     let showsHeader: Bool
@@ -42,27 +53,30 @@ struct CredentialSettings: View {
     /// `openWebsite` opens an address in a new tab of the window that shows this page.
     init(
         context: BrowserProfileContext, highlight: String?, showsHeader: Bool = true, copyGrace: CopyGrace? = nil,
-        vaultScope: BrowserVaultScope? = nil,
+        vaultScope: BrowserVaultScope? = nil, passwordsRoute: PasswordsWindow.Route? = nil,
         openWebsite: @escaping @MainActor (URL) -> Void
     ) {
         let model = CredentialSettingsModel(scope: vaultScope ?? .profile(context.profile))
         model.websiteOpener = openWebsite
         model.copyGrace = copyGrace
-        self.init(model: model, context: context, highlight: highlight, showsHeader: showsHeader)
+        self.init(model: model, context: context, highlight: highlight, showsHeader: showsHeader, passwordsRoute: passwordsRoute)
     }
 
     /// Test seam: a page over a model that already has its own manager, and the list state and selection a test can drive.
     init(
         model: CredentialSettingsModel, list: CredentialListState = CredentialListState(),
         selection: CredentialSelection = CredentialSelection(), context: BrowserProfileContext? = nil, highlight: String? = nil,
-        showsHeader: Bool = true
+        showsHeader: Bool = true, passwordsRoute: PasswordsWindow.Route? = nil,
+        initialBackupImport: VaultBackupImportRequest? = nil
     ) {
         _model = State(initialValue: model)
         _list = State(initialValue: list)
         _selection = State(initialValue: selection)
+        _backupImport = State(initialValue: initialBackupImport)
         self.context = context
         self.highlight = highlight
         self.showsHeader = showsHeader
+        self.passwordsRoute = passwordsRoute
     }
 
     var body: some View {
@@ -73,6 +87,11 @@ struct CredentialSettings: View {
         pageHeader
             .background(CredentialWindowAnchorView(anchor: anchor))
             .modifier(CredentialVaultMergePresentation(model: model, isPresented: $showsVaultMerge))
+            .modifier(PasswordsRoutePresentation(
+                anchor: anchor, loadKey: .init(epoch: model.authorizationEpoch, request: passwordRequest?.id, routeBlocked: passwordRouteBlocked),
+                vaultSelection: model.vaultSelectionGeneration, vaultChanged: passwordVaultChanged, load: loadAndFocusPassword
+            ))
+            .modifier(CredentialListSession(model: model, list: list, selection: selection, merge: merge))
         scratchWarnings
         Group {
             if !model.isAvailable {
@@ -102,7 +121,6 @@ struct CredentialSettings: View {
                 open(.vault(.all))
             }
         }
-        .task(id: model.authorizationEpoch) { await model.load() }
         .task {
             if model.spaceVaultID == nil {
                 await model.legacy.refresh()
@@ -117,7 +135,7 @@ struct CredentialSettings: View {
             exportContext = nil
             backupExport = nil
             backupImport = nil
-            pendingBackup = nil
+            merge.clear()
             model.cancelImport()
             model.close()
             model.legacy.endSession()
@@ -136,12 +154,7 @@ struct CredentialSettings: View {
         .sheet(
             isPresented: Binding(get: { model.syncReview != nil }, set: { if !$0 { model.closeSyncReview() } })
         ) {
-            VaultSyncReviewSheet(
-                conflicts: model.syncReview ?? [],
-                isBusy: model.isBusy,
-                resolve: { ids, keepLocal in Task { await model.resolveSync(ids, keepLocal: keepLocal) } },
-                done: { model.closeSyncReview() }
-            )
+            syncReviewSheet
         }
         .sheet(item: $exportContext) { context in
             CredentialExportSheet(model: model, csv: context.csv) { selection in
@@ -172,13 +185,15 @@ struct CredentialSettings: View {
         // The sheet's revision and epoch are only meaningful for the authorization it was opened under, and a search or filter
         // belongs to the vault it was typed in.
         .onChange(of: model.authorizationEpoch) {
+            merge.clear()
+            generatorEpoch = nil
             exportContext = nil
             backupExport = nil
             backupImport = nil
-            pendingBackup = nil
             showsTrash = false
             list.reset()
             selection.reset()
+            passwordListTarget = nil
             model.legacy.endSession()
         }
         .onChange(of: model.selectedVaultID) {
@@ -254,7 +269,7 @@ struct CredentialSettings: View {
             )
             .frame(width: 260)
             Spacer(minLength: 0)
-            CredentialVaultPicker(model: model, run: run)
+            CredentialVaultPicker(model: model, select: selectVaultManually)
         }
         if model.isLoaded {
             transferEnding
@@ -319,7 +334,7 @@ struct CredentialSettings: View {
 
     /// Opens the tab and section a Settings search result, a deep link or a queued import names. Leaving the Trash deletes what was
     /// marked there, as its Active switch does.
-    private func open(_ destination: AutofillDestination) {
+    func open(_ destination: AutofillDestination) {
         if showsTrash {
             leaveTrash()
             selection.reset()

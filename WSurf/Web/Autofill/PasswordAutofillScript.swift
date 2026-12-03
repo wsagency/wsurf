@@ -72,7 +72,7 @@ nonisolated enum PasswordAutofillScript {
         const kind = forms.field(target)?.kind || '';
         if (otp(target)) return {field:'totp',kind};
         const username = (kind === 'current-password' ? googleAccount()?.username : '') || fields(target)?.username?.value;
-        return {field:'password',kind,webauthn:tokens(target).includes('webauthn'),
+        return {field:'password',kind,generatorOnly:generatorOnly(target),webauthn:tokens(target).includes('webauthn'),
           username:typeof username === 'string' && username.length <= 500 ? username : ''};
       };
       // Why a login or code field got no offer, for the log alone (a fixed set, never a value of the page): null for a field that is
@@ -86,10 +86,11 @@ nonisolated enum PasswordAutofillScript {
         return forms.group(target)?.safe ? 'formShape' : 'formUnsafe';
       };
       const suggestions = globalThis.__wsurfAutofillSuggestions;
+      const generatorOnly = target => visible(target) && forms.group(target)?.safe && forms.field(target)?.kind === 'new-password';
       const tracker = suggestions.track(channel, state, target => {
-        return enabled && (!!fields(target) || !!otp(target));
+        return enabled && (!!fields(target) || !!otp(target) || generatorOnly(target));
       }, extra, why);
-      const eligible = (token,url) => enabled && suggestions.valid(state,token,url) && (!!fields(state.target) || !!otp(state.target));
+      const eligible = (token,url) => enabled && suggestions.valid(state,token,url) && (!!fields(state.target) || !!otp(state.target) || generatorOnly(state.target));
       // Pick Credential…: the field the person right-clicked in this frame, taken only from a trusted contextmenu event. Native keeps
       // the latest one per page, and fills only that field (and its partner), only in this frame, once the person has picked.
       const pick = {target:null, token:null, url:null};
@@ -318,10 +319,11 @@ nonisolated enum PasswordAutofillScript {
         if (!forms.safe(found.group?.root)) return {count:-1};
         const username = shownUsername(found.group), root = forms.scope(target);
         pick.token = null;
+        const set = el => put(el,password,() => still(el,root,url,target) && secret(el) ? 1 : 0);
         const count = fillAll(target, () => {
-          let count = put(target, password);
-          if (found.partner && still(found.partner, root, url)) count += put(found.partner, password);
-          return count;
+          const first = set(target);
+          if (!first) return forms.safe(forms.group(target)?.root) ? 0 : -1;
+          return first + (found.partner && still(found.partner,root,url,target) ? set(found.partner) : 0);
         });
         return {count,username};
       };

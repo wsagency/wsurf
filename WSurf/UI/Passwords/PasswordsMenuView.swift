@@ -174,10 +174,11 @@ struct PasswordsMenuView: View {
     }
 
     @ViewBuilder private func section(_ title: LocalizedStringKey, _ rows: [CredentialSummary]) -> some View {
-        if !rows.isEmpty {
+        if !rows.isEmpty, let vaultID = content.vaultID {
             Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 8)
             ForEach(rows) { summary in
                 PasswordsMenuRow(summary: summary, isSelected: content.selection == summary.id) { action in
+                    guard content.vaultID == vaultID else { return }
                     content.selection = summary.id
                     actions.perform(action, on: summary)
                 }

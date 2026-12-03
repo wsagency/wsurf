@@ -41,6 +41,8 @@ final class SecretClipboard {
         case mcp
         /// A cookie's value from Website Settings: cleared by time and at quit.
         case cookie
+        /// A generated password copied before saving, cleared by time, vault lock and at quit.
+        case generatedPassword
     }
 
     let pasteboard: any SecretPasteboard
@@ -105,6 +107,7 @@ final class SecretClipboard {
     static func vaultLocked(profile: UUID, vault: UUID) {
         for instance in instances.allObjects {
             instance.clear(source: .vault(profile: profile, vault: vault))
+            instance.clear(source: .generatedPassword)
         }
     }
 

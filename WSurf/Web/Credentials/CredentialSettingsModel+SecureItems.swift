@@ -17,13 +17,16 @@ extension CredentialSettingsModel {
     func revealSecureItems(accountID: UUID) async throws {
         guard let live else { throw CredentialVaultError.unauthorized }
         guard let summary = live.summaries.first(where: { $0.id == accountID }) else { throw CredentialVaultError.invalidData }
+        let generation = revealGeneration
         let asks = summary.hasSensitiveItems
         if asks {
             guard try await verifyOwner(String(localized: "show saved cards, documents and hidden fields")) == live.epoch else {
                 throw CredentialVaultError.unauthorized
             }
         }
+        guard generation == revealGeneration else { return }
         let (epoch, snapshot) = try await authorizedSnapshot(epoch: live.epoch)
+        guard generation == revealGeneration else { return }
         guard let account = snapshot.accounts.first(where: { $0.id == accountID }), let items = account.secureItems else {
             throw CredentialVaultError.invalidData
         }

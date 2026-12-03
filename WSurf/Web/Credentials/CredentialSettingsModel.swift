@@ -88,6 +88,8 @@ final class CredentialSettingsModel {
     /// part or a count, never a value.
     private(set) var notice: CredentialNotice?
     private var session: CredentialVaultSession?
+    /// Invalidates pending reveals when their row or session is no longer being shown.
+    @ObservationIgnored private(set) var revealGeneration: UInt64 = 0
     /// Internal for `CredentialSettingsModel+Export`.
     @ObservationIgnored let exchange: CredentialExchangeCoordinator
     /// Identifies this model to the exchange coordinator. One profile has one shared manager but every settings page
@@ -110,8 +112,8 @@ final class CredentialSettingsModel {
     var deletedVault: DeletedVault?
     /// Why adding a synced vault to this Mac did not work, when the card explains it. Internal for `CredentialSettingsModel+Sync`.
     var syncAddFailure: SyncAddFailure?
-    /// The entries that wait for a choice, opened for the review sheet; set while the sheet is up. Internal for `CredentialSettingsModel+Sync`.
-    var syncReview: [VaultSyncConflict]?
+    var syncReview: CredentialSyncReview?
+    var pendingBackup: PendingBackup?
     /// Vaults whose "Removed from iCloud" card the person dismissed on this page. Internal for `CredentialSettingsModel+Sync`.
     var dismissedSyncNotices: Set<UUID> = []
     /// A synced write landed while an editor or an import review was open: the page reads again once they close.
@@ -279,8 +281,13 @@ final class CredentialSettingsModel {
     }
 
     func hideSecrets() {
+        invalidatePendingReveals()
         guard live != nil else { return }
         session?.hideSecrets()
+    }
+
+    func invalidatePendingReveals() {
+        revealGeneration &+= 1
     }
 
     func cancelEditing() {
@@ -294,8 +301,7 @@ final class CredentialSettingsModel {
     /// has read the session again, and that gap is not a lock.
     func close() {
         vaultSelectionGeneration &+= 1
-        session = nil
-        cancelHealthRead()
+        dropLoadedVault()
         startOpening()
     }
 
@@ -320,17 +326,28 @@ final class CredentialSettingsModel {
     }
 
     func lock() {
-        session = nil
-        cancelHealthRead()
+        dropLoadedVault()
         manager?.lock(reason: .manual)
+    }
+
+    func dropLoadedVault() {
+        invalidatePendingReveals()
+        session = nil
+        pendingBackup = nil
+        syncReview = nil
+        cancelHealthRead()
+    }
+
+    func dropLoadedVaultIfIntegrityFailed(_ error: any Error) {
+        if case CredentialStoreError.integrityFailure = error {
+            dropLoadedVault()
+        }
     }
 
     // MARK: Loading and editing
 
     func load() async {
         guard isAvailable else { return }
-        // A load the page cancelled (its authorization changed under it) is followed by another one, so only a load that ran to its
-        // end has seen the vault.
         defer {
             if !Task.isCancelled {
                 finishOpening()
@@ -338,7 +355,7 @@ final class CredentialSettingsModel {
         }
         // Another window can migrate the store on unlock, so its old format must be discovered again before showing this page.
         if !isUnlocked || (store != nil && openState?.isProvisional != true) {
-            session = nil
+            dropLoadedVault()
             await discoverVault()
         }
         guard let manager, let epoch = manager.authorizationEpoch else { return }
@@ -356,7 +373,7 @@ final class CredentialSettingsModel {
             scheduleHealthIfNeeded()
         } catch {
             guard !Task.isCancelled, authorizationEpoch == epoch else { return }
-            session = nil
+            dropLoadedVault()
             self.error = noteClosed(error) ? nil : Self.message(for: error)
         }
     }
@@ -463,7 +480,7 @@ final class CredentialSettingsModel {
 
     /// A store that refused to open replaces the page, wherever the refusal surfaced; nothing it held stays on screen.
     @discardableResult
-    private func noteClosed(_ error: any Error) -> Bool {
+    func noteClosed(_ error: any Error) -> Bool {
         guard case CredentialStoreError.failClosed(let closed) = error else { return false }
         enterFailClosed(closed)
         return true
@@ -486,8 +503,7 @@ final class CredentialSettingsModel {
             leave(manager)
         }
         manager = next
-        session = nil
-        cancelHealthRead()
+        dropLoadedVault()
         needsMigrationConfirmation = false
         watchAuthorization()
     }
@@ -506,8 +522,16 @@ final class CredentialSettingsModel {
     }
 
     func attempt(_ work: () async throws -> Void) async {
+        let selection = vaultSelectionGeneration, epoch = authorizationEpoch
         error = nil
-        do { try await work() } catch { self.error = noteClosed(error) ? nil : Self.message(for: error) }
+        do {
+            try await work()
+        } catch {
+            if vaultSelectionGeneration == selection, authorizationEpoch == epoch {
+                dropLoadedVaultIfIntegrityFailed(error)
+            }
+            self.error = noteClosed(error) ? nil : Self.message(for: error)
+        }
     }
 
     var authorizationEpoch: UInt64? {
@@ -592,34 +616,6 @@ final class CredentialSettingsModel {
     }
 
     // MARK: Reveal and copy
-
-    /// Asks for Touch ID first, every time, then reads (`+PasswordPrivacy`).
-    func revealPassword(accountID: UUID) async throws {
-        let epoch = try await verifyOwner(String(localized: "show a saved password"))
-        let (_, snapshot) = try await authorizedSnapshot(epoch: epoch)
-        guard let password = snapshot.accounts.first(where: { $0.id == accountID })?.password else {
-            throw CredentialVaultError.invalidData
-        }
-        try update(epoch) { $0.revealedPassword = RevealedPassword(accountID: accountID, value: password) }
-    }
-
-    func revealUsername(accountID: UUID) async throws {
-        let (epoch, snapshot) = try await authorizedSnapshot()
-        guard let account = snapshot.accounts.first(where: { $0.id == accountID }), !account.username.isEmpty else {
-            throw CredentialVaultError.invalidData
-        }
-        try update(epoch) { $0.revealedUsername = RevealedUsername(accountID: accountID, value: account.username) }
-    }
-
-    /// Asks for Touch ID first, every time, then reads (`+PasswordPrivacy`).
-    func showTOTP(accountID: UUID) async throws {
-        let epoch = try await verifyOwner(String(localized: "show a verification code"))
-        let (_, snapshot) = try await authorizedSnapshot(epoch: epoch)
-        guard let generator = snapshot.accounts.first(where: { $0.id == accountID })?.totp else {
-            throw CredentialVaultError.invalidData
-        }
-        try update(epoch) { $0.shownTOTP = (accountID, generator) }
-    }
 
     func copyPassword(accountID: UUID) async throws {
         try await copy(.password, of: .stored(accountID))
@@ -845,7 +841,7 @@ final class CredentialSettingsModel {
     private func watchAuthorization() {
         guard let manager else { return }
         if let session, session.epoch != manager.authorizationEpoch {
-            self.session = nil
+            dropLoadedVault()
             importResult = nil
         }
         // A manager the page has since left is neither watched nor allowed to drop the new binding's session.
@@ -854,9 +850,8 @@ final class CredentialSettingsModel {
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 guard self?.manager === manager else { return }
-                self?.session = nil
+                self?.dropLoadedVault()
                 self?.importResult = nil
-                self?.cancelHealthRead()
             }
             Task { @MainActor [weak self] in
                 guard self?.manager === manager else { return }
