@@ -8,7 +8,26 @@
   "assets": {
     "directory": "./wsurf.app",
     "binding": "ASSETS",
-    "run_worker_first": ["/", "/index.html", "/download", "/download/*", "/downloads", "/downloads/", "/downloads/index.html", "/api/downloads"]
+    "run_worker_first": [
+      "/",
+      "/index.html",
+      "/download",
+      "/download/*",
+      "/downloads",
+      "/downloads/",
+      "/downloads/index.html",
+      "/api/downloads",
+      "/api/product",
+      "/api/mcp",
+      "/api/mcp/server-card",
+      "/ask",
+      "/docs",
+      "/docs/",
+      "/docs/index.html",
+      "/mcp",
+      "/mcp/",
+      "/mcp/index.html"
+    ]
   },
   "durable_objects": {
     "bindings": [{ "name": "DOWNLOAD_STATS", "class_name": "DownloadStats" }]

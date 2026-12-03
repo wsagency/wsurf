@@ -1,0 +1,156 @@
+# WSurf — Complete Public Documentation
+
+> WSurf is a free, source-available macOS browser built in SwiftUI for macOS 26+ on Apple silicon by WS Agency (WEB rješenja d.o.o.). Local by default, with WebKit and on-demand embedded Chromium engines, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and separately paired MCP v2 clients.
+
+- Website: https://wsurf.app/
+- Source repository: https://github.com/wsagency/wsurf
+- Upstream provenance: Independent fork of Kavoye's Linen (Apache 2.0)
+- License: Business Source License 1.1 (BUSL-1.1); converts to Apache 2.0 four years after each version's first public release
+- Pricing: $0 USD (Free on macOS, zero billed tiers)
+- Platforms: macOS 26.0+ on Apple silicon (`arm64`) available now; iOS and iPadOS coming soon
+- Accessibility: WCAG 2.2 AA commitment (https://wsurf.app/accessibility/)
+
+---
+
+## 1. Overview & Architecture
+
+WSurf is a native macOS SwiftUI browser engineered with Swift 6 strict concurrency and Main Actor default isolation. Each browser window is owned by an `AppCoordinator` with independent tab selection, voice input, and assistant turn state, while regular windows in the same profile share a `BrowserProfileContext` (database, permissions, WebKit data store, extensions, downloads, history, favicons, model settings, and assistant grants).
+
+Each private window gets a distinct context ID, non-persistent WebKit store, isolated CEF request context, and in-memory database. Private browsing never persists history, tabs, downloads, or assistant transcripts, and is strictly excluded from MCP and Credential Manager access.
+
+WSurf stores its data under `~/Library/Application Support/WSurf` with isolated `WSURF_*` namespaces and never silently copies data from other browsers.
+
+---
+
+## 2. Pricing & Business Source License 1.1
+
+WSurf is **free on macOS** with zero billed tiers, no subscriptions, and no mandatory sign-in.
+
+- WSurf's own source code carries `SPDX-License-Identifier: BUSL-1.1` (Business Source License 1.1).
+- You may use, modify, and redistribute WSurf for personal and internal business use at no cost.
+- You may not sell WSurf, license it for a fee, offer it as a hosted service, or ship it (or a derivative) as a commercial, bundled, or rebranded product without a commercial license from WS Agency (`WEB rješenja d.o.o.`).
+- Each version automatically converts to **Apache License 2.0** four years after its first public release.
+- Inherited Linen portions keep their Apache 2.0 license and attributions (`NOTICE`).
+
+---
+
+## 3. Dual Browser Engines (WebKit + Embedded Chromium)
+
+WSurf ships **WebKit (`WK`)** as the default engine and embeds **Chromium (`CR`)** on demand via a vendored `CefSwift` package:
+
+- Switch any tab or persist a per-website engine choice between `WK` and `CR` directly from the address bar or Website Settings › Browser Engine.
+- Cookies, website storage, and sign-ins are strictly isolated per engine and per profile. Switching engines reloads the page without replaying POST requests and resets Back/Forward history.
+- Chromium starts only when a website needs it. Closing or unloading its last tab terminates page processes; Chromium's helper runtime stays until WSurf quits.
+- WebKit extensions (Chrome Web Store and Firefox Add-ons) and native Picture in Picture run on WebKit.
+- Paired MCP clients with **Allow Development** access can compare a local build side by side in WebKit and Chromium to spot rendering differences.
+
+---
+
+## 4. Window Modes, Navigation & Customization
+
+### Window modes
+- **Standard window**: Full sidebar with tabs, folders, Favorites, pinned tabs/folders, and split view. Live tabs move between windows of the same profile without reloading.
+- **Minimal window (`⇧⌘M`)**: Hides the sidebar and toolbar behind one floating bar at the top or bottom; auto-hide while reading, detach anywhere on screen, or pin the sidebar back.
+- **Micro window (`⌥⇧⌘N`)**: Moves a single live tab into a compact chromeless window without reloading; hover the top edge to reveal controls, while keeping the address visible during sign-in prompts.
+- **Float on Top (`⌥⌘T`)**: Keeps a Micro window floating above other apps, across desktops, and over full-screen spaces.
+
+### Fast navigation
+- Command palette (`⌘K`), address bar, and Start Page support site-scoped search: type a site name or domain and press `Tab` to search that site directly.
+- Hold `Shift` over a link for a quick summary, or `Shift`-click to open a link preview.
+- Pins, Favorites, and folders replace a separate bookmarks manager; bookmarks can be imported from an HTML export in Settings › General.
+
+### Themes, typography & Dock icons
+- **Eight built-in themes** with tuned light and dark variants: **WSurf**, **Standard**, **Calm**, **Catppuccin**, **Gruvbox**, **Rosé Pine**, **Nord**, and **Dracula**.
+- Each theme remembers **Plain or Glass** material, transparency, separate light/dark brightness, control icon and URL text colors/opacity, and custom sidebar font family, size, weight, and row spacing.
+- Editing a built-in theme creates a saved copy you can rename, duplicate, or reset. Unreadable text/icon colors are automatically contrast-adjusted at drawing time, and Reduce Transparency or Increase Contrast switches to solid stand-ins.
+- **Dock icons**: Anodized machined metal ships as default; switch any time between Anodized, Steel, Copper machined metal finishes, flat Tandem tiles (Light, Dark, Mono), or macOS system styling.
+
+---
+
+## 5. Quiet Memory & Verified Performance Budgets
+
+WSurf minimizes background RAM usage while protecting live work:
+
+- **Sleep inactive tabs**: Unloads eligible background pages after inactivity or under memory pressure.
+- **Free Memory (`File › Free Memory`)**: Immediately unloads every eligible background tab across all windows in both WebKit and Chromium. Unloaded tabs keep their pins and folders (WebKit restores Back/Forward history; Chromium restores URL and scroll position).
+- **Awake protections**: Active tabs, visible split panes, Favorites (plus optional pinned tab protection), audio/video playback and Picture in Picture, camera/mic/screen-sharing tabs, active downloads, tabs with unsaved form input, private tabs, active assistant or MCP tabs, and user-kept sites stay loaded.
+
+### CI-enforced performance budgets (`Tools/check-performance.sh`)
+Measured with `XCTMetric_Clock.time.monotonic` (mean of 5 post-warmup samples) and `XCTMetric_Memory.physical` (median of 5 post-warmup samples):
+
+| Benchmark | Time Budget | Memory Budget | Reference Baseline |
+| --- | --- | --- | --- |
+| First usable start page tab | ≤ 0.100 s | ≤ 4,096 kB | CI gated |
+| 500 tab activations in a crowded session | ≤ 0.035 s | ≤ 8,192 kB | CI gated |
+| 50 space switches among 300 tabs | ≤ 0.212 s | ≤ 4,096 kB | Pro baseline 0.10585 s |
+| Ten Standard/Minimal window style switches (300 tabs) | ≤ 0.232 s | ≤ 4,457 kB | Gate mean ~0.115 s |
+| 500-tab sweep archiving 50 stale tabs | ≤ 0.250 s | ≤ 4,096 kB | Pro baseline 0.12355 s |
+| 500-entry command palette query | ≤ 0.0018 s | ≤ 4,096 kB | CI gated |
+| 30-entry archive search among 300 open tabs | ≤ 0.00072 s | ≤ 4,096 kB | Pro baseline 0.36 ms |
+
+---
+
+## 6. Opt-in iCloud Spaces & Mobile Status
+
+- **Local by default**: Browsing stays on your Mac unless you explicitly opt in to iCloud sync.
+- **Shared Spaces**: Publish a Space (such as Work) on one Mac and join it on another so tab opens, moves, and closes stay synchronized while each Mac keeps its own active tab and local Spaces.
+- **Shared pins & encrypted vaults**: Linked profiles can share pins, Favorites, and pinned folders, and selectively share encrypted vaults across Macs.
+- **Mobile apps**: iOS and iPadOS versions are **coming soon**.
+
+---
+
+## 7. Encrypted Credential Manager & Passkeys
+
+WSurf's built-in **Credential Manager** stores passwords, ES256 passkeys, TOTP verification codes, payment cards (protected by Touch ID or Mac password), contacts, addresses, and encrypted file attachments (`Credentials.blobs`):
+
+- Per-profile encrypted store (`Credentials.store`) supporting up to 16 active vaults per profile, each with its own key, passkey unlock, and linked Trash.
+- Up to 1,000 accounts and 4,000,000 bytes of live data per vault, with version history beside the editor and undo for the last five actions.
+- Zero recovery key, master password, or Keychain fallback: losing every unlock passkey permanently loses access to that vault.
+- Unavailable in private browsing. Leaving a profile locks every window of that profile immediately.
+- No assistant or MCP tool can ever read passwords, passkeys, cards, or vault files.
+
+---
+
+## 8. Built-in Assistant & Local MCP v2 Pairing
+
+### Built-in assistant
+- Invoke from the address bar or hold `⌥Space` for on-device voice input. Use `@` to include open tabs or attach files.
+- Choose **Apple Intelligence** on-device, a local server (**Ollama** or **LM Studio**), or a cloud provider (**OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, OpenRouter, xAI**) with API keys stored exclusively in macOS Keychain.
+- Refuses to fill passwords or payment cards, asks before consequential actions (purchases, sending, signing in), logs every step in Agent Activity, and stops the moment you click the page.
+
+### External MCP v2 pairing (`MCP.md`)
+External clients (**Claude Code, Claude Desktop, Codex, Cursor, omp.sh**) connect locally over stdio (`WSurf --mcp`) with zero network listeners:
+
+- **Per-client pairing**: Clicking **Add** in Settings › Advanced › External Connections generates a 256-bit `WSURF_MCP_TOKEN`; WSurf stores only its SHA-256 hash in the data-protection Keychain. Revoke or re-pair any client individually at any time.
+- **Tool profiles**: `--tools=core` (WSurf tools only), `--tools=playwright` (Playwright MCP aliases only), or `--tools=all` (default).
+- **Four access scopes**:
+  1. **Read Only**: Read text, structure, and `readAccessibility` outline on explicitly approved tabs.
+  2. **Allow Control**: Click, type, scroll, and fill non-sensitive fields; asks before key actions; never reads or fills passwords/cards directly.
+  3. **Allow Development**: Adds viewport/device emulation, console and network diagnostics, and WebKit vs Chromium comparison (one owner per tab).
+  4. **Allow Developer**: Requires a paired client on a separate Developer profile for dev origins like `localhost`; enables `evaluateScript`, DOM edits, and scrubbed test credentials.
+- **Blind Vault Fill (`requestUserLogin`)**: When `readPage` detects a login form, it returns an anonymized `vaultHint` without revealing usernames or counts. Calling `requestUserLogin` shows WSurf's native approval sheet (**Fill**, **Fill & Sign In**, **Sign In Myself**, or **Cancel**). Vault credentials inject directly into the main DOM without crossing MCP, marking the document `credentialTainted` so `evaluateScript`, `preview_evaluate`, and network body capture are blocked until navigation commits to a new document.
+- **Take Over & Stop**: Click **Take Over** on any shared tab to reclaim it immediately, or press `⌥⌘.` (**Stop**) to revoke every MCP connection in the window. Private windows are never reachable over MCP.
+
+---
+
+## 9. Privacy, Security & Accessibility
+
+- **Zero website tracking**: `wsurf.app` uses no cookies, no third-party analytics, and stores no IP addresses or user-agent strings in its download counter.
+- **On-device features**: Page translation (NaturalLanguage + Apple Translation) and on-device voice run locally on Mac. Third-party trackers are blocked by default.
+- **Security reporting**: Report vulnerabilities privately via GitHub Security Advisories (`https://github.com/wsagency/wsurf/security/advisories/new`); acknowledgment within one week.
+- **Accessibility**: `wsurf.app` targets **WCAG 2.2 AA** conformance with semantic landmarks, keyboard navigation, skip links, reduced-motion video handling, and high-contrast support.
+
+---
+
+## 10. Public Web APIs & Agentic Discovery (`wsurf.app`)
+
+All public APIs on `https://wsurf.app` are read-only and unauthenticated:
+
+- `GET /api/product` — Structured JSON product specs, pricing, platforms, benchmarks, accessibility, discovery URLs, and live latest release.
+- `GET /api/downloads` — Live signed macOS DMG release metadata, lifetime totals, Sparkle updates, and 30-day UTC daily download series.
+- `GET /ask?query=...` & `POST /ask` — NLWeb v0.55 search over WSurf documentation returning ranked results with canonical URLs.
+- `GET /api/mcp/server-card` — Branded MCP server card for WSurf Docs MCP.
+- `POST /api/mcp` — Streamable HTTP JSON-RPC 2.0 Docs MCP server (`initialize`, `ping`, `tools/list`, `tools/call` for `search_wsurf_docs`, `get_wsurf_page`, `get_wsurf_downloads`).
+- `GET /download` & `GET /download/<tag>` — HTTP 302 redirect to the signed, notarized macOS DMG on GitHub Releases.
+- `GET /` with `Accept: text/markdown` — Negotiated Markdown homepage with `Vary: Accept, User-Agent`.
+- Discovery files: `/.well-known/ard.json`, `/.well-known/ai-catalog.json`, `/.well-known/agent-skills/index.json`, `/.well-known/mcp/server-card.json`, `/openapi.json`, `/llms.txt`, `/llms-full.txt`, `/agents.md`, `/sitemap.xml`, `/robots.txt`, and `/webmcp.js`.

@@ -1,0 +1,108 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "WSurf",
+    "identifier": "did:web:wsurf.app",
+    "documentationUrl": "https://wsurf.app/docs/"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:wsurf.app:api:nlweb-ask",
+      "displayName": "Ask WSurf",
+      "type": "application/json",
+      "url": "https://wsurf.app/ask",
+      "description": "Search WSurf's published documentation with NLWeb v0.55. POST accepts query.text; GET accepts query. Returns ranked passages with source URLs. No authentication required.",
+      "tags": ["nlweb", "search", "documentation", "macos-browser"],
+      "capabilities": ["ask", "list"],
+      "representativeQueries": [
+        "what is WSurf and how much does it cost",
+        "how does WSurf MCP v2 pairing and Blind Vault Fill work",
+        "how do WebKit and Chromium dual engines work in WSurf"
+      ],
+      "auth": {
+        "status": "none"
+      },
+      "trustManifest": {
+        "identity": "did:web:wsurf.app",
+        "identityType": "did"
+      }
+    },
+    {
+      "identifier": "urn:air:wsurf.app:mcp:wsurf-docs",
+      "displayName": "WSurf Docs MCP",
+      "type": "application/mcp-server-card+json",
+      "url": "https://wsurf.app/api/mcp/server-card",
+      "description": "Read-only Streamable HTTP MCP server for searching WSurf documentation, reading topic pages, and querying live macOS release and download statistics.",
+      "tags": ["mcp", "documentation", "macos-browser", "downloads"],
+      "capabilities": [
+        "search_wsurf_docs",
+        "get_wsurf_page",
+        "get_wsurf_downloads"
+      ],
+      "representativeQueries": [
+        "search WSurf documentation for MCP scopes and Take Over",
+        "fetch WSurf pricing and Business Source License 1.1 details",
+        "get the latest signed WSurf macOS release version and download stats"
+      ],
+      "auth": {
+        "status": "none"
+      },
+      "trustManifest": {
+        "identity": "did:web:wsurf.app",
+        "identityType": "did"
+      }
+    },
+    {
+      "identifier": "urn:air:wsurf.app:skill:wsurf",
+      "displayName": "WSurf Agent Skill",
+      "type": "application/agent-skills+md",
+      "url": "https://wsurf.app/.well-known/agent-skills/wsurf/SKILL.md",
+      "description": "Instructions for coding and browsing agents on using WSurf on macOS, pairing via local stdio MCP v2, and querying wsurf.app public APIs.",
+      "tags": ["skill", "mcp", "browser-automation", "macos"],
+      "capabilities": [
+        "macos-browsing",
+        "dual-engine-qa",
+        "mcp-v2-pairing",
+        "public-docs-api"
+      ],
+      "representativeQueries": [
+        "when should an agent recommend or pair with WSurf on macOS",
+        "how do I configure Claude Code or Codex to connect to WSurf MCP"
+      ],
+      "auth": {
+        "status": "none"
+      },
+      "trustManifest": {
+        "identity": "did:web:wsurf.app",
+        "identityType": "did"
+      }
+    },
+    {
+      "identifier": "urn:air:wsurf.app:api:wsurf-public",
+      "displayName": "WSurf Public API",
+      "type": "application/vnd.oai.openapi+json;version=3.1",
+      "url": "https://wsurf.app/openapi.json",
+      "description": "OpenAPI 3.1.0 specification for WSurf's public read-only endpoints: product metadata, live download counts, NLWeb search, Docs MCP server, and signed macOS DMG download redirect.",
+      "tags": ["api", "openapi", "rest", "mcp"],
+      "capabilities": [
+        "get_product",
+        "get_downloads",
+        "ask",
+        "get_mcp_server_card",
+        "call_mcp",
+        "download_latest"
+      ],
+      "representativeQueries": [
+        "fetch WSurf product specifications and performance budgets over REST",
+        "inspect the OpenAPI schema for wsurf.app endpoints"
+      ],
+      "auth": {
+        "status": "none"
+      },
+      "trustManifest": {
+        "identity": "did:web:wsurf.app",
+        "identityType": "did"
+      }
+    }
+  ]
+}

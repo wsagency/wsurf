@@ -1,0 +1,589 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WSurf Public API",
+    "version": "1.0.0",
+    "summary": "Public read-only product, download statistics, NLWeb search, and Docs MCP API for WSurf.",
+    "description": "Unauthenticated, read-only public API served by wsurf.app. Stability policy: additive fields may be introduced without breaking existing consumers; breaking changes will be introduced under a new path prefix with advance deprecation notices.",
+    "contact": {
+      "name": "WS Agency (WEB rješenja d.o.o.)",
+      "url": "https://wsurf.app/contact/"
+    },
+    "license": {
+      "name": "Business Source License 1.1",
+      "identifier": "BUSL-1.1",
+      "url": "https://github.com/wsagency/wsurf/blob/main/LICENSE"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://wsurf.app",
+      "description": "Production WSurf website and public API"
+    }
+  ],
+  "paths": {
+    "/api/product": {
+      "get": {
+        "operationId": "getProduct",
+        "summary": "Get WSurf product specifications and metadata",
+        "description": "Returns structured JSON describing WSurf: owner, free pricing, Business Source License 1.1 terms, macOS availability, upcoming iOS and iPadOS status, live latest signed release, CI performance budgets, WCAG 2.2 AA accessibility metadata, capabilities, and discovery URLs.",
+        "responses": {
+          "200": {
+            "description": "Product metadata JSON",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ProductResponse" }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads": {
+      "get": {
+        "operationId": "getDownloads",
+        "summary": "Get live WSurf macOS download statistics",
+        "description": "Returns privacy-preserving aggregate download statistics for signed macOS DMG releases and Sparkle updates, including lifetime totals, per-version counts, and a 30-day UTC daily series.",
+        "responses": {
+          "200": {
+            "description": "Download statistics JSON",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/DownloadsResponse" }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "503": {
+            "description": "Download statistics temporarily unavailable",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ask": {
+      "get": {
+        "operationId": "askGet",
+        "summary": "Search WSurf documentation via NLWeb GET",
+        "description": "Searches WSurf's curated documentation corpus using NLWeb v0.55 and returns ranked results with canonical URLs and descriptions.",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "description": "Search query text (alias: q). One of query or q is required.",
+            "schema": { "type": "string", "minLength": 1 }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Alias for the query parameter.",
+            "schema": { "type": "string", "minLength": 1 }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Maximum number of results to return (1 to 12, default 5).",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 12, "default": 5 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "NLWeb v0.55 search results",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AskResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or empty query parameter",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "askPost",
+        "summary": "Search WSurf documentation via NLWeb POST",
+        "description": "Accepts an NLWeb v0.55 JSON query envelope ({ query: { text } } or { query: string }) and returns ranked WSurf documentation results.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AskRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NLWeb v0.55 search results",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AskResponse" }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON or missing query text",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp/server-card": {
+      "get": {
+        "operationId": "getMcpServerCard",
+        "summary": "Get the WSurf Docs MCP server card",
+        "description": "Returns the branded Model Context Protocol server card for the read-only WSurf Docs MCP server, including title, description, icon, Streamable HTTP transport URL, and tool definitions.",
+        "responses": {
+          "200": {
+            "description": "MCP server card JSON",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/McpServerCard" }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp": {
+      "post": {
+        "operationId": "callMcp",
+        "summary": "Send a JSON-RPC 2.0 request to WSurf Docs MCP",
+        "description": "Streamable HTTP JSON-RPC 2.0 endpoint implementing MCP protocol version 2025-03-26 (initialize, notifications/initialized, ping, tools/list, tools/call).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/JsonRpcRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON-RPC 2.0 response",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JsonRpcResponse" }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted JSON-RPC notification (no response body)"
+          },
+          "400": {
+            "description": "Malformed JSON or invalid JSON-RPC request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/JsonRpcResponse" }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed; use POST for JSON-RPC requests",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/download": {
+      "get": {
+        "operationId": "downloadLatest",
+        "summary": "Redirect to the latest signed macOS DMG",
+        "description": "Issues an HTTP 302 redirect to the latest stable signed and notarized WSurf macOS DMG on GitHub Releases (or the GitHub Releases page if no stable release is published yet).",
+        "responses": {
+          "302": {
+            "description": "Redirect to the signed macOS DMG or GitHub Releases",
+            "headers": {
+              "Location": {
+                "description": "Target download URL on github.com",
+                "schema": { "type": "string", "format": "uri" }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not allowed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "hint"],
+            "properties": {
+              "code": { "type": "string", "description": "Stable machine-readable error code." },
+              "message": { "type": "string", "description": "Human-readable description of what failed." },
+              "hint": { "type": "string", "description": "Actionable guidance for recovering or retrying." }
+            }
+          }
+        }
+      },
+      "ProductResponse": {
+        "type": "object",
+        "required": [
+          "name",
+          "tagline",
+          "description",
+          "url",
+          "repository",
+          "owner",
+          "pricing",
+          "license",
+          "platforms",
+          "latestRelease",
+          "benchmarks",
+          "accessibility",
+          "capabilities",
+          "discovery"
+        ],
+        "properties": {
+          "name": { "type": "string" },
+          "tagline": { "type": "string" },
+          "description": { "type": "string" },
+          "url": { "type": "string", "format": "uri" },
+          "repository": { "type": "string", "format": "uri" },
+          "owner": {
+            "type": "object",
+            "required": ["name", "url", "aboutUrl", "contactUrl"],
+            "properties": {
+              "name": { "type": "string" },
+              "url": { "type": "string", "format": "uri" },
+              "aboutUrl": { "type": "string", "format": "uri" },
+              "contactUrl": { "type": "string", "format": "uri" }
+            }
+          },
+          "pricing": {
+            "type": "object",
+            "required": ["model", "price", "currency", "billedTiers", "pricingUrl"],
+            "properties": {
+              "model": { "type": "string" },
+              "price": { "type": "number" },
+              "currency": { "type": "string" },
+              "billedTiers": { "type": "integer" },
+              "commercialLicenseNote": { "type": "string" },
+              "pricingUrl": { "type": "string", "format": "uri" }
+            }
+          },
+          "license": {
+            "type": "object",
+            "required": ["spdx", "name", "changeLicense", "licenseUrl"],
+            "properties": {
+              "spdx": { "type": "string" },
+              "name": { "type": "string" },
+              "changeLicense": { "type": "string" },
+              "changeDateRule": { "type": "string" },
+              "upstreamBase": { "type": "string" },
+              "licenseUrl": { "type": "string", "format": "uri" }
+            }
+          },
+          "platforms": {
+            "type": "object",
+            "required": ["macos", "ios", "ipados"],
+            "properties": {
+              "macos": {
+                "type": "object",
+                "required": ["minVersion", "arch", "status"],
+                "properties": {
+                  "minVersion": { "type": "string" },
+                  "arch": { "type": "string" },
+                  "status": { "type": "string" },
+                  "downloadUrl": { "type": "string", "format": "uri" }
+                }
+              },
+              "ios": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "type": "string" } }
+              },
+              "ipados": {
+                "type": "object",
+                "required": ["status"],
+                "properties": { "status": { "type": "string" } }
+              }
+            }
+          },
+          "latestRelease": {
+            "type": ["object", "null"],
+            "properties": {
+              "tag": { "type": "string" },
+              "version": { "type": "string" },
+              "dmgName": { "type": "string" },
+              "dmgSize": { "type": "integer" },
+              "publishedAt": { "type": "string", "format": "date-time" },
+              "downloadUrl": { "type": "string", "format": "uri" },
+              "totalDownloads": { "type": "integer" }
+            }
+          },
+          "benchmarks": {
+            "type": "object",
+            "required": ["sourceUrl", "methodology", "budgets"],
+            "properties": {
+              "sourceUrl": { "type": "string", "format": "uri" },
+              "methodology": { "type": "string" },
+              "budgets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "maxSeconds", "maxMemoryKB"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "maxSeconds": { "type": "number" },
+                    "maxMemoryKB": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "accessibility": {
+            "type": "object",
+            "required": ["conformance", "statementUrl"],
+            "properties": {
+              "conformance": { "type": "string" },
+              "statementUrl": { "type": "string", "format": "uri" }
+            }
+          },
+          "capabilities": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "discovery": {
+            "type": "object",
+            "additionalProperties": { "type": "string", "format": "uri" }
+          }
+        }
+      },
+      "DownloadsResponse": {
+        "type": "object",
+        "required": ["latest", "totals", "versions", "daily", "updatedAt"],
+        "properties": {
+          "latest": {
+            "type": ["object", "null"],
+            "properties": {
+              "tag": { "type": "string" },
+              "version": { "type": "string" },
+              "dmgName": { "type": "string" },
+              "dmgSize": { "type": "integer" },
+              "publishedAt": { "type": "string", "format": "date-time" },
+              "downloadPath": { "type": "string" }
+            }
+          },
+          "totals": {
+            "type": "object",
+            "required": ["downloads", "sparkleUpdates"],
+            "properties": {
+              "downloads": { "type": "integer" },
+              "sparkleUpdates": { "type": "integer" }
+            }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["tag", "version", "downloads", "sparkleUpdates", "publishedAt"],
+              "properties": {
+                "tag": { "type": "string" },
+                "version": { "type": "string" },
+                "downloads": { "type": "integer" },
+                "sparkleUpdates": { "type": "integer" },
+                "publishedAt": { "type": "string", "format": "date-time" }
+              }
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["date", "downloads"],
+              "properties": {
+                "date": { "type": "string", "format": "date" },
+                "downloads": { "type": "integer" }
+              }
+            }
+          },
+          "updatedAt": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "AskRequest": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "object",
+                "required": ["text"],
+                "properties": {
+                  "text": { "type": "string", "minLength": 1 }
+                }
+              }
+            ]
+          },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 12 },
+          "prefer": {
+            "type": "object",
+            "properties": {
+              "limit": { "type": "integer", "minimum": 1, "maximum": 12 }
+            }
+          }
+        }
+      },
+      "AskResponse": {
+        "type": "object",
+        "required": ["schema_version", "query", "results"],
+        "properties": {
+          "schema_version": { "type": "string", "const": "0.55" },
+          "query": { "type": "string" },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["url", "name", "description", "score"],
+              "properties": {
+                "url": { "type": "string", "format": "uri" },
+                "name": { "type": "string" },
+                "description": { "type": "string" },
+                "score": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "McpServerCard": {
+        "type": "object",
+        "required": ["name", "title", "version", "description", "icons", "endpoint", "transport", "tools"],
+        "properties": {
+          "$schema": { "type": "string", "format": "uri" },
+          "name": { "type": "string" },
+          "title": { "type": "string" },
+          "version": { "type": "string" },
+          "description": { "type": "string" },
+          "websiteUrl": { "type": "string", "format": "uri" },
+          "icons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["src"],
+              "properties": {
+                "src": { "type": "string", "format": "uri" },
+                "mimeType": { "type": "string" }
+              }
+            }
+          },
+          "endpoint": { "type": "string", "format": "uri" },
+          "url": { "type": "string", "format": "uri" },
+          "transport": {
+            "type": "object",
+            "required": ["type", "url"],
+            "properties": {
+              "type": { "type": "string" },
+              "url": { "type": "string", "format": "uri" }
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": { "type": "object" }
+          }
+        }
+      },
+      "JsonRpcRequest": {
+        "type": "object",
+        "required": ["jsonrpc", "method"],
+        "properties": {
+          "jsonrpc": { "type": "string", "const": "2.0" },
+          "id": { "type": ["string", "integer", "null"] },
+          "method": { "type": "string" },
+          "params": { "type": "object" }
+        }
+      },
+      "JsonRpcResponse": {
+        "type": "object",
+        "required": ["jsonrpc", "id"],
+        "properties": {
+          "jsonrpc": { "type": "string", "const": "2.0" },
+          "id": { "type": ["string", "integer", "null"] },
+          "result": { "type": "object" },
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "integer" },
+              "message": { "type": "string" },
+              "data": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}
