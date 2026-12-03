@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
 // SPDX-License-Identifier: BUSL-1.1
 
+import AppKit
 import Observation
 import SwiftUI
 import WSurfVault
@@ -104,11 +105,12 @@ final class CredentialListState {
         didNarrow?(visibleIDs(of: summaries))
     }
 
-    /// Back to the whole list, for another vault or another unlock. Input History stays open: it belongs to no vault.
+    /// Forgets the previous vault list and search. By Site and Input History are view preferences.
     func reset() {
         queryText = ""
         kind = .all
         matches = nil
+        counts = nil
         shown = []
         // A lock keeps no copy of the vault's summaries here: until the next refresh there is nothing to narrow.
         source = nil
@@ -126,6 +128,7 @@ private struct CredentialListKey: Equatable {
     /// The revision whose password health flags the summaries carry: their arrival recounts the Weak and Reused chips.
     let health: UInt64?
     let bySite: Bool
+    let passwordRequest: UUID?
 }
 
 extension CredentialListFilter {
@@ -138,7 +141,7 @@ extension CredentialListFilter {
         case .passkeys:
             "Passkeys"
         case .codes:
-            "Verification codes"
+            "Codes"
         case .notes:
             "Notes"
         case .identities:
@@ -163,9 +166,149 @@ extension CredentialListFilter {
     }
 }
 
+struct CredentialSettingsLoadKey: Equatable {
+    let epoch: UInt64?
+    let request: UUID?
+    let routeBlocked: Bool
+}
+
+struct CredentialListSession: ViewModifier {
+    let model: CredentialSettingsModel
+    let list: CredentialListState
+    let selection: CredentialSelection
+    let merge: CredentialMergeState
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                selection.didMoveCursor = { [weak model] in model?.invalidatePendingReveals() }
+            }
+            .onChange(of: model.isLoaded) { _, isLoaded in
+                if !isLoaded {
+                    merge.clear()
+                    list.reset()
+                    selection.endSession()
+                }
+            }
+            .onDisappear {
+                selection.didMoveCursor = nil
+                list.reset()
+                selection.endSession()
+            }
+    }
+}
+
+/// A system or nested sheet may finish after the view state that presented it has changed.
+struct PasswordsRoutePresentation: ViewModifier {
+    let anchor: CredentialWindowAnchor
+    let loadKey: CredentialSettingsLoadKey
+    let vaultSelection: UInt64
+    let vaultChanged: () -> Void
+    let load: () async -> Void
+    @State private var endedSheets = 0
+
+    private struct Key: Equatable {
+        let load: CredentialSettingsLoadKey
+        let endedSheets: Int
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: vaultSelection) { vaultChanged() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { note in
+                if loadKey.request != nil, let window = anchor.window, note.object as? NSWindow === window {
+                    endedSheets += 1
+                }
+            }
+            .task(id: Key(load: loadKey, endedSheets: endedSheets)) { await load() }
+    }
+}
+
 // MARK: - Credentials tab
 
 extension CredentialSettings {
+    var passwordRouteBlocked: Bool {
+        guard passwordRequest != nil else { return false }
+        return model.draft != nil || model.importReview != nil || model.syncReview != nil
+            || model.pendingVaultDeletion != nil || model.pendingPurge != nil || model.pendingUnlockRemoval != nil
+            || model.legacy.removal != nil || merge.route != nil || showsVaultMerge || (generatorEpoch != nil && generatorEpoch == model.authorizationEpoch)
+            || exportContext != nil || backupExport != nil || backupImport != nil || model.pendingBackup != nil
+            || showsCreateWarning || showsMigrationConfirmation || showsCloudVaultConfirmation
+    }
+
+    func selectVaultManually(_ vaultID: UUID) {
+        if passwordsRoute?.cancelForManualVaultSelection(vaultID, in: model.profile.id) == true {
+            passwordListTarget = nil
+        }
+        run { await model.select(vaultID: vaultID) }
+    }
+
+    func passwordVaultChanged() {
+        guard let request = passwordRequest, passwordsRoute?.selectedRequestID == request.id,
+              model.selectedVaultID != request.target.vaultID else { return }
+        finishPasswordRoute(request)
+    }
+
+    func loadAndFocusPassword() async {
+        guard !passwordRouteBlocked else { return }
+        guard let route = passwordsRoute, let request = passwordRequest else {
+            if !model.isLoaded {
+                await model.load()
+            }
+            return
+        }
+        let targetVault = request.target.vaultID
+        func isCurrent() -> Bool {
+            !Task.isCancelled && !passwordRouteBlocked && anchor.window?.attachedSheet == nil && passwordRequest == request
+        }
+        // SwiftUI can clear the sheet's state before AppKit detaches it. Wait for the actual window before moving the route.
+        if let window = anchor.window {
+            guard await NativeSheet.waitForSheetToClose(on: window), isCurrent() else { return }
+        }
+        if model.selectedVaultID == nil {
+            await model.load()
+            guard isCurrent() else { return }
+        }
+        if route.selectedRequestID == request.id, model.selectedVaultID != targetVault {
+            finishPasswordRoute(request)
+            return
+        }
+        route.startSelecting(for: request)
+        passwordListTarget = nil
+        if model.selectedVaultID != targetVault {
+            await model.select(vaultID: targetVault)
+        } else if model.isLoaded {
+            guard await model.refreshForPasswordRoute(while: isCurrent) else { return }
+        } else {
+            await model.load()
+        }
+        guard isCurrent(), model.selectedVaultID == targetVault else { return }
+        model.hideSecrets()
+        open(.vault(.all))
+        list.query = ""
+        selection.clear()
+        guard model.isLoaded else { return }
+        if model.summaries.contains(where: { $0.id == request.target.credentialID }) {
+            passwordListTarget = request
+        } else {
+            finishPasswordRoute(request)
+        }
+    }
+
+    /// Called once the list has laid out the target vault's rows.
+    func focusPasswordRow(_ request: PasswordsWindow.Route.Request) {
+        guard !passwordRouteBlocked, anchor.window?.attachedSheet == nil, passwordListTarget == request, passwordRequest == request,
+              model.selectedVaultID == request.target.vaultID, selection.order.contains(request.target.credentialID) else { return }
+        selection.takeKeyboard(cursor: request.target.credentialID)
+        scrollProxy?.scrollTo(request.target.credentialID, anchor: .center)
+        finishPasswordRoute(request)
+    }
+
+    private func finishPasswordRoute(_ request: PasswordsWindow.Route.Request) {
+        passwordsRoute?.finish(request)
+        passwordListTarget = nil
+    }
+
     /// What the vault holds, for an unlocked vault: anything waiting for the user first, then the list or the Trash.
     @ViewBuilder
     var credentialsTab: some View {
@@ -174,7 +317,10 @@ extension CredentialSettings {
         if showsTrash {
             trashSection
         } else {
-            CredentialListView(model: model, list: list, selection: selection, run: run, switcher: listSwitch)
+            CredentialListView(
+                model: model, list: list, selection: selection, run: run, switcher: listSwitch,
+                passwordTarget: passwordListTarget, focusPassword: focusPasswordRow, merge: merge, generatorEpoch: $generatorEpoch
+            )
         }
     }
 
@@ -235,16 +381,26 @@ struct CredentialListView<Switcher: View>: View {
     let run: (@escaping () async throws -> Void) -> Void
     /// The Active and Trash switch, which the Trash section shows too.
     let switcher: Switcher
+    var passwordTarget: PasswordsWindow.Route.Request?
+    var focusPassword: ((PasswordsWindow.Route.Request) -> Void)?
     /// The merge suggestions and the merge sheet of this list.
-    @State private var merge = CredentialMergeState()
+    let merge: CredentialMergeState
+    @Binding var generatorEpoch: UInt64?
     /// What the rows call, one object for all of them: the rows are not given new closures on every pass of this view, so a row whose
     /// credential has not changed is not drawn again.
     @State private var rowActions = CredentialRowActions()
 
+    private var showsGenerator: Binding<Bool> {
+        Binding(
+            get: { generatorEpoch != nil && generatorEpoch == model.authorizationEpoch && model.isLoaded },
+            set: { if !$0 { generatorEpoch = nil } }
+        )
+    }
+
     private var key: CredentialListKey {
         CredentialListKey(
             vault: model.selectedVaultID, epoch: model.authorizationEpoch, revision: model.revision, health: model.healthRevision,
-            bySite: list.bySite
+            bySite: list.bySite, passwordRequest: passwordTarget?.id
         )
     }
 
@@ -292,11 +448,27 @@ struct CredentialListView<Switcher: View>: View {
             )
         }
         .task(id: key) {
+            guard model.isLoaded, !Task.isCancelled else { return }
             // The list hands the selection the rows it shows each time it narrows them, a keystroke included.
             list.didNarrow = { [selection] ids in selection.show(ids) }
             list.refresh(model.summaries)
+            if let passwordTarget {
+                focusPassword?(passwordTarget)
+            }
         }
         .task(id: CredentialMergeState.Key(model)) { await merge.refresh(model) }
+        .sheet(isPresented: showsGenerator) {
+            if let epoch = generatorEpoch, let vaultID = model.selectedVaultID {
+                PasswordGeneratorView(
+                    copy: { password in
+                        guard model.authorizationEpoch == epoch, model.selectedVaultID == vaultID else { return false }
+                        model.clipboard.copy(password.revealed, from: .vault(profile: model.profile.id, vault: vaultID))
+                        return true
+                    },
+                    close: { generatorEpoch = nil }
+                )
+            }
+        }
         // A merge changes the vault while its sheet is open: what was selected has been merged, so the selection ends.
         .onChange(of: model.revision) {
             if merge.route != nil {
@@ -484,6 +656,9 @@ struct CredentialListView<Switcher: View>: View {
             .help("Add a login, or choose what to add from the menu")
             .accessibilityLabel("Add Credential")
             .disabled(model.isBusy)
+            Button("Generate Password") { generatorEpoch = model.authorizationEpoch }
+                .fixedSize()
+                .disabled(model.isBusy)
             ToolbarChip(symbol: "lock", label: "Lock Credentials", showsLabel: false) { model.lock() }
         }
     }
@@ -582,7 +757,7 @@ struct VaultSectionBar: View {
 /// the vault's own settings are on the Settings tab.
 struct CredentialVaultPicker: View {
     let model: CredentialSettingsModel
-    let run: (@escaping () async throws -> Void) -> Void
+    let select: (UUID) -> Void
 
     var body: some View {
         if let first = model.vaults.first, model.vaults.count > 1 {
@@ -595,7 +770,7 @@ struct CredentialVaultPicker: View {
                 },
                 selection: Binding(
                     get: { model.selectedVaultID ?? first.vaultID },
-                    set: { id in run { await model.select(vaultID: id) } }
+                    set: select
                 )
             )
             .disabled(model.isBusy)

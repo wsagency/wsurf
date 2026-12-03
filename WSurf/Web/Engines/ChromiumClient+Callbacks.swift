@@ -656,6 +656,7 @@ extension ChromiumClient {
                 MainActor.assumeIsolated {
                     // No menu for a right-click WSurf dispatched for an agent: it would open in front of the person.
                     if client.page?.refusesContextMenu == true {
+                        client.pickCredentialMenu = nil
                         _ = model.pointee.clear?(model)
                         return
                     }
@@ -684,11 +685,17 @@ extension ChromiumClient {
             ChromiumClient.release(params.map(UnsafeMutableRawPointer.init))
             guard let client = ChromiumClient.owner(handlerSelf.map(UnsafeMutableRawPointer.init)) else { return 0 }
             return MainActor.assumeIsolated {
-                command == ChromiumClient.pickCredentialCommand
-                    ? client.runCredentialPicker()
-                    : client.runContextItem(command) || client.runPDFCommand(command) || client.runInspectCommand(command)
+                switch command {
+                case ChromiumClient.pickCredentialCommand:
+                    client.runCredentialPicker()
+                case ChromiumClient.generatePasswordCommand:
+                    client.runCredentialPicker(generate: true)
+                default:
+                    client.runContextItem(command) || client.runPDFCommand(command) || client.runInspectCommand(command)
+                }
             } ? 1 : 0
         }
+        // AppKit can stop tracking before CEF delivers the chosen command.
         handler.pointee.on_context_menu_dismissed = { _, browser, frame in
             ChromiumClient.releaseBrowser(browser)
             ChromiumClient.releaseFrame(frame)
@@ -713,6 +720,7 @@ extension ChromiumClient {
     /// The PDF commands, the ids after the Open Link ones.
     nonisolated static let downloadPDFCommand = pickCredentialCommand + 4
     nonisolated static let openPDFCommand = pickCredentialCommand + 5
+    nonisolated static let generatePasswordCommand = pickCredentialCommand + 6
 
     /// The engine's own menu has no Save for a PDF viewer's page, so a tab that shows a PDF gets Download PDF, which saves the PDF
     /// as a download, and Open in Preview, which saves it and opens the copy (`BrowserTab.savePDF`).
@@ -757,20 +765,27 @@ extension ChromiumClient {
             model.pointee.insert_item_at?(model, 0, Self.pickCredentialCommand, $0)
         }
         guard added == 1 else { return }
-        if refusal != nil {
-            _ = model.pointee.set_enabled_at?(model, 0, 0)
+        let generatorAdded = ChromiumInterop.withString(String(localized: "Generate Password…")) {
+            model.pointee.insert_item_at?(model, 1, Self.generatePasswordCommand, $0)
         }
-        if (model.pointee.get_count?(model) ?? 0) > 1 {
-            _ = model.pointee.insert_separator_at?(model, 1)
+        let count = generatorAdded == 1 ? 2 : 1
+        if refusal != nil {
+            for index in 0..<count {
+                _ = model.pointee.set_enabled_at?(model, index, 0)
+            }
+        }
+        if (model.pointee.get_count?(model) ?? 0) > count {
+            _ = model.pointee.insert_separator_at?(model, count)
         }
         pickCredentialMenu = refusal == nil ? CredentialPicker.Menu(opened: .now, chromiumFrame: frame) : nil
     }
 
-    func runCredentialPicker() -> Bool {
+    func runCredentialPicker(generate: Bool = false) -> Bool {
         guard let menu = pickCredentialMenu, let page else { return false }
         pickCredentialMenu = nil
-        page.onPickCredential?(menu)
-        return true
+        let action = generate ? page.onGeneratePassword : page.onPickCredential
+        action?(menu)
+        return action != nil
     }
 
     /// The Inspect Element command. Far from the ids above so another item added there cannot reach it.

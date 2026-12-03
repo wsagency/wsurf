@@ -81,6 +81,18 @@ struct SecretClipboardTests {
         #expect(rig.pasteboard.inner.types?.contains(.concealed) == true)
     }
 
+    @Test func aCopiedGeneratedPasswordIsConcealedAndClearsOnLock() throws {
+        let rig = Rig()
+        defer { rig.release() }
+        let password = try #require(PasswordGenerator.generate(.withSymbols))
+        rig.clipboard.copy(password.revealed, from: .generatedPassword)
+        let copied = rig.pasteboard.text == password.revealed
+        #expect(copied && rig.pasteboard.inner.types?.contains(.concealed) == true)
+        #expect(rig.pasteboard.preparedOptions == [.currentHostOnly])
+        SecretClipboard.vaultLocked(profile: UUID(), vault: UUID())
+        #expect(rig.pasteboard.text == nil)
+    }
+
     @Test func itClearsAfterAMinute() async {
         let rig = Rig()
         defer { rig.release() }

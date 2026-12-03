@@ -267,6 +267,29 @@ struct TabContextMenuTests {
         #expect(logged(Self.editable) == [.insecurePage])
     }
 
+    @Test(.boundedWebViews) func theGeneratorFollowsThePickCommandAndSharesItsGate() throws {
+        let (view, event) = try pickCredentialView()
+        var offered = true
+        var opened = 0
+        view.canPickCredential = { offered }
+        view.credentialRefusal = { .agentControl }
+        view.onGeneratePassword = { _ in opened += 1 }
+
+        let editable = menu(Self.editable)
+        view.willOpenMenu(editable, with: event)
+        let generator = try #require(editable.item(at: 1))
+        #expect(generator.identifier == TabContextMenu.generatePasswordItem && generator.isEnabled)
+        _ = (generator.target as? NSObject)?.perform(generator.action)
+        _ = (generator.target as? NSObject)?.perform(generator.action)
+        #expect(opened == 1, "the native menu target is consumed by the first action")
+
+        offered = false
+        let blocked = menu(Self.editable)
+        view.willOpenMenu(blocked, with: event)
+        let disabled = try #require(blocked.item(at: 1))
+        #expect(disabled.identifier == TabContextMenu.generatePasswordItem && !disabled.isEnabled && disabled.action == nil)
+    }
+
     /// WebKit's menu for a `readonly` or disabled field has Paste, like a writable field's, so only the page's own hit test can
     /// tell them apart (Chromium's `is_editable` is false for them): no item, whether the answer comes before the menu or after it.
     @Test(.boundedWebViews) func aReadOnlyOrDisabledFieldGetsNoItemWhicheverComesFirstTheMenuOrTheAnswer() throws {
@@ -290,7 +313,7 @@ struct TabContextMenuTests {
         // The menu first: the item and its rule are taken out when the answer comes, and nothing else.
         view.contextFieldResolved(locked: false)
         let late = opened()
-        #expect(hasItem(late) && late.items[1].isSeparatorItem)
+        #expect(hasItem(late) && late.items[1].identifier == TabContextMenu.generatePasswordItem && late.items[2].isSeparatorItem)
         view.contextFieldResolved(locked: true)
         #expect(!hasItem(late) && late.items.compactMap { $0.identifier?.rawValue } == Self.editable)
 
@@ -298,6 +321,6 @@ struct TabContextMenuTests {
         view.contextFieldResolved(locked: false)
         let writable = opened()
         view.contextFieldResolved(locked: false)
-        #expect(hasItem(writable) && writable.items[1].isSeparatorItem)
+        #expect(hasItem(writable) && writable.items[1].identifier == TabContextMenu.generatePasswordItem && writable.items[2].isSeparatorItem)
     }
 }

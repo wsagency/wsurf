@@ -426,7 +426,7 @@ nonisolated enum CredentialAccountSelection {
     }
 
     static func title(_ account: some AutofillListable, origin: String) -> String {
-        if !account.username.isEmpty {
+        if !account.usernameIsConcealed, !account.username.isEmpty {
             return account.username
         }
         if let name = account.displayName, !name.isEmpty {

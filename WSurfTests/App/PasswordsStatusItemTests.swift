@@ -84,6 +84,8 @@ struct PasswordsStatusItemTests {
         var openedWebsites: [URL] = []
         var controller: PasswordsStatusItem!
 
+        private(set) var passwordTargets: [PasswordsWindow.Target] = []
+
         init() {
             catalog = ProfileStore(file: file)
             selection = ProfileStore.selection(profile: .original(), catalog: catalog)
@@ -95,7 +97,14 @@ struct PasswordsStatusItemTests {
                     made.websiteOpener = { [unowned self] in openedWebsites.append($0) }
                     return made
                 },
-                frontTab: { nil }, openSettings: { _ in }
+                frontTab: { nil }, openSettings: { _ in },
+                showPasswords: { [unowned self] target in
+                    if let target {
+                        passwordTargets.append(target)
+                    } else {
+                        PasswordsWindow.shared.show()
+                    }
+                }
             )
         }
 
@@ -664,6 +673,41 @@ struct PasswordsStatusItemTests {
         rig.controller.closePopover()
 
         #expect(rig.requested == [Profile.original().id, work.id])
+    }
+
+    @Test func openInPasswordsSendsTheCredentialAndItsVaultThenClosesThePopover() async throws {
+        let first = login(), second = login(displayName: "Second account")
+        try await withVault(accounts: [first, second]) { rig, vault in
+            let model = try #require(rig.model)
+            rig.controller.open()
+            let summary = try #require(model.summaries.first { $0.id == second.id })
+
+            rig.controller.perform(.openInPasswords, on: summary)
+
+            #expect(rig.passwordTargets == [.init(profileID: model.profile.id, vaultID: vault.vaultID, credentialID: second.id)])
+            #expect(!rig.controller.isOpen)
+        }
+    }
+
+    @Test func aConcealedUsernameCopiesThroughTheSecretPath() async throws {
+        var account = login()
+        account.basicAuthenticationMetadata = .init(username: .init(fieldType: .concealedString), password: .init(fieldType: .concealedString))
+        try await withVault(accounts: [account]) { rig, _ in
+            let model = try #require(rig.model)
+            rig.controller.open()
+            let summary = try #require(model.summaries.first)
+            #expect(summary.menuUsername == String(localized: "Username hidden"))
+            let before = rig.sentinel()
+            rig.prompt.failure = WebsiteAuthenticatorError.notAllowed
+            rig.controller.perform(.copyUsername, on: summary)
+            await finishCopy(rig)
+            #expect(rig.prompt.calls == 1 && rig.text == before)
+            rig.prompt.failure = nil
+            rig.controller.perform(.copyUsername, on: summary)
+            await finishCopy(rig)
+            #expect(rig.prompt.calls == 2 && rig.isConcealed && rig.text == "ada")
+            #expect(model.notice?.text.contains(String(localized: "Username Copied")) == true)
+        }
     }
 
     @Test func openWebsiteOpensTheCredentialsAddressAndClosesThePopover() async throws {

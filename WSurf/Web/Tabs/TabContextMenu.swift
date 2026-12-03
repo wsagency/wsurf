@@ -37,12 +37,14 @@ enum TabContextMenu {
         menu.items.contains { $0.identifier?.rawValue == pasteItem }
     }
 
-    /// "Pick Credential…" at the top of the menu, then a separator. The caller decides that the field is editable and that the
+    static let generatePasswordItem = NSUserInterfaceItemIdentifier("WSurfGeneratePassword")
+
+    /// The credential commands at the top of the menu, then a separator. The caller decides that the field is editable and that the
     /// policy offers it (`CredentialPicker.isOffered`), or, with a `refusal`, that it does not: the item is then disabled, has no
     /// action and names the reason in its title.
     @discardableResult
     static func addPickCredential(
-        to menu: NSMenu, target: AnyObject, action: Selector, refusal: CredentialPicker.Refusal? = nil
+        to menu: NSMenu, target: AnyObject, action: Selector, generate: Selector, refusal: CredentialPicker.Refusal? = nil
     ) -> NSMenuItem {
         let item = NSMenuItem(
             title: refusal?.menuTitle ?? String(localized: "Pick Credential…"), action: refusal == nil ? action : nil, keyEquivalent: ""
@@ -52,8 +54,16 @@ enum TabContextMenu {
         item.isEnabled = refusal == nil
         item.image = NSImage(systemSymbolName: "key", accessibilityDescription: nil)
         menu.insertItem(item, at: 0)
-        if menu.numberOfItems > 1 {
-            menu.insertItem(.separator(), at: 1)
+        let generator = NSMenuItem(
+            title: String(localized: "Generate Password…"), action: refusal == nil ? generate : nil, keyEquivalent: ""
+        )
+        generator.identifier = generatePasswordItem
+        generator.target = refusal == nil ? target : nil
+        generator.isEnabled = refusal == nil
+        generator.image = NSImage(systemSymbolName: "key.horizontal", accessibilityDescription: nil)
+        menu.insertItem(generator, at: 1)
+        if menu.numberOfItems > 2 {
+            menu.insertItem(.separator(), at: 2)
         }
         return item
     }

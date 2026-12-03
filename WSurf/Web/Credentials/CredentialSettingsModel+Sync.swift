@@ -23,6 +23,14 @@ struct VaultAdoptionRetry: Identifiable {
     }
 }
 
+/// The exact vault and unlock whose conflicts the sheet is showing.
+struct CredentialSyncReview: Identifiable {
+    let id = UUID()
+    let vaultID: UUID
+    let epoch: UInt64
+    let conflicts: [VaultSyncConflict]
+}
+
 // The page's side of iCloud vault sync. All of it is gone, and every control with it, unless `CloudSync.shared?.vaults` exists: the
 // hidden flag and the signed entitlements both have to allow it. The private profile has none of it.
 extension CredentialSettingsModel {
@@ -150,28 +158,47 @@ extension CredentialSettingsModel {
 
     /// Opens the entries that changed here and on another device, both versions each. Needs the vault unlocked.
     func openSyncReview() async {
-        guard let sync = vaultSync, let id = selectedVaultID else { return }
-        _ = await guarded { syncReview = try await sync.conflicts(profileID: profile.id, vaultID: id) }
+        guard !isBusy, let sync = vaultSync, let manager, let epoch = manager.authorizationEpoch else { return }
+        let selection = vaultSelectionGeneration
+        _ = await guarded {
+            await self.readSyncReview(from: manager, epoch: epoch, selection: selection, using: sync, replacing: nil)
+        }
     }
 
-    func closeSyncReview() {
+    func closeSyncReview(_ review: CredentialSyncReview? = nil) {
+        guard review == nil || syncReview?.id == review?.id else { return }
         syncReview = nil
     }
 
-    /// `keepLocal` keeps this Mac's version (or, for a deleted entry, leaves it deleted); otherwise iCloud's version is taken. The
-    /// version not kept stays in that entry's History or Trash.
-    func resolveSync(_ accountIDs: [UUID], keepLocal: Bool) async {
-        guard let sync = vaultSync, let id = selectedVaultID, !accountIDs.isEmpty else { return }
+    /// The version not kept stays in that entry's History or Trash.
+    func resolveSync(_ accountIDs: [UUID], keepLocal: Bool, review: CredentialSyncReview, using engine: VaultSync? = nil) async {
+        guard !isBusy, let manager, manager.vaultID == review.vaultID, manager.authorizationEpoch == review.epoch,
+              syncReview?.id == review.id, !accountIDs.isEmpty, let sync = engine ?? vaultSync else { return }
+        let shown = Set(review.conflicts.map(\.id))
+        guard accountIDs.allSatisfy(shown.contains) else { return }
+        let selection = vaultSelectionGeneration
         let resolved = await guarded {
-            try await sync.resolve(profileID: profile.id, vaultID: id, accountIDs: accountIDs, keepLocal: keepLocal)
+            try await sync.resolve(profileID: profile.id, vaultID: review.vaultID, accountIDs: accountIDs, keepLocal: keepLocal)
         }
-        if resolved {
-            await reloadAfterSync()
+        guard resolved, self.manager === manager, manager.authorizationEpoch == review.epoch, vaultSelectionGeneration == selection else { return }
+        await reloadAfterSync()
+        guard syncReview?.id == review.id else { return }
+        _ = await guarded {
+            await self.readSyncReview(from: manager, epoch: review.epoch, selection: selection, using: sync, replacing: review)
         }
-        syncReview = nil
-        await openSyncReview()
-        if syncReview?.isEmpty == true {
-            syncReview = nil
+    }
+
+    private func readSyncReview(
+        from manager: CredentialManager, epoch: UInt64, selection: UInt64, using sync: VaultSync, replacing review: CredentialSyncReview?
+    ) async {
+        do {
+            let conflicts = try await sync.conflicts(profileID: profile.id, vaultID: manager.vaultID)
+            guard !Task.isCancelled, self.manager === manager, manager.authorizationEpoch == epoch,
+                  vaultSelectionGeneration == selection, syncReview?.id == review?.id else { return }
+            syncReview = conflicts.isEmpty ? nil : CredentialSyncReview(vaultID: manager.vaultID, epoch: epoch, conflicts: conflicts)
+        } catch {
+            guard self.manager === manager, manager.authorizationEpoch == epoch, vaultSelectionGeneration == selection else { return }
+            self.error = Self.message(for: error)
         }
     }
 

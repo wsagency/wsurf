@@ -242,7 +242,7 @@ struct PasswordGeneratorFlowTests {
                 vaults[0].manager.lock(reason: .manual)
                 return self.use(proposal)
             }
-            #expect(outcome == .failed(.noField))
+            #expect(outcome == .nothing)
             #expect(try await flow.values(["sp", "sc"]) == ["", ""])
             try await VaultManagerFixture.unlock(vaults[0])
             #expect(try await vaults[0].manager.snapshot().revision == before.revision, "nothing was written")
@@ -573,6 +573,90 @@ struct PasswordGeneratorFlowTests {
     // MARK: - Refusals
 
     /// A field that takes no password, and the current password of a change form, are refused before anything is read or made.
+    @Test(.boundedWebViews) func theInlineGeneratorUsesTheFocusedFieldAndRechecksAccess() async throws {
+        try await withFlow { flow, vaults in
+            try await flow.load("""
+                <form><input id="new" type="password" autocomplete="new-password"
+                style="position:fixed;inset:0;width:100%;height:100%;box-sizing:border-box"></form>
+                """)
+            let page = flow.page, window = flow.window
+            var selected: BrowserScriptMessage?
+            page.addScriptMessageHandler(name: "wsurfPasswords", in: PasswordAutofill.world) { message in
+                if let body = message.body as? [String: Any], body["action"] as? String == "select" {
+                    selected = message
+                }
+            }
+            try await PageRightClick.send(at: try await PageRightClick.center(of: "new", in: page), in: page, window: window, left: true)
+            try await PageRightClick.focus("new", in: page)
+            try #require(await waitUntil { selected != nil })
+            let message = try #require(selected), body = try #require(message.body as? [String: Any]), url = try #require(page.url)
+            #expect(body["generatorOnly"] as? Bool == true)
+            let request = AutofillSuggestions.Request(
+                page: page, context: page.context, frame: message.frameInfo, token: try #require(body["token"] as? String),
+                kind: .password, frameURL: url, topURL: url, world: PasswordAutofill.world, bridge: "__wsurfPasswords",
+                documentID: try #require(body["documentID"] as? String), formID: try #require(body["formID"] as? String),
+                fieldID: try #require(body["fieldID"] as? String), field: .password, enteredUsername: nil,
+                typeToSearch: false, isWebAuthnField: false
+            )
+            request.rect = page.bounds
+            request.generationOnly = true
+            let key = ObjectIdentifier(page)
+            AutofillSuggestions.shared.requests[key] = request
+            defer { AutofillSuggestions.shared.requests[key] = nil }
+            var decisions: [PasswordGeneratorFlow.Field.Kind] = []
+            PasswordGeneratorFlow.answersForTesting[flow.profile.id] = { proposal in
+                decisions.append(proposal.field.kind)
+                return nil
+            }
+            PasswordGeneratorFlow.shared.generate(from: request, in: page, window: window) { false }
+            try #require(await waitUntil { !CredentialPicker.shared.picking.contains(key) })
+            #expect(decisions.isEmpty)
+            PasswordGeneratorFlow.shared.generate(from: request, in: page, window: window) { true }
+            try #require(await waitUntil { !CredentialPicker.shared.picking.contains(key) })
+            #expect(decisions == [.new])
+            #expect(try await flow.values(["new"]) == [""])
+            #expect(try await vaults[0].manager.snapshot().accounts.isEmpty)
+        }
+    }
+
+    @Test(.boundedWebViews) func theCredentialPickerCanHandItsPasswordFieldToTheGenerator() async throws {
+        try await withFlow { flow, vaults in
+            try await flow.load(Self.signUp)
+            let target = try await flow.rightClick("sp")
+            let profileID = flow.profile.id
+            var proposed = false
+            CredentialPicker.answersForTesting[profileID] = { _ in .generatePassword }
+            PasswordGeneratorFlow.answersForTesting[profileID] = { proposal in
+                proposed = proposal.field.hasConfirmation && proposal.field.kind == .new
+                return nil
+            }
+            defer { CredentialPicker.answersForTesting[profileID] = nil }
+            let outcome = await CredentialPicker.shared.run(target, in: flow.page, window: flow.window, allowed: { true })
+            #expect(outcome == .nothing && proposed)
+            #expect(try await flow.values(["sp", "sc"]) == ["", ""])
+            #expect(try await vaults[0].manager.snapshot().accounts.isEmpty)
+        }
+    }
+
+    @Test(.boundedWebViews) func generatingFromAnEmailFieldShowsACopyOnlySheetThatLocksClose() async throws {
+        try await withFlow { flow, vaults in
+            try await flow.load(Self.signUp)
+            let target = try await flow.rightClick("se")
+            let task = Task {
+                await PasswordGeneratorFlow.shared.run(target, in: flow.page, window: flow.window, allowed: { true }, allowsCopyOnly: true)
+            }
+            // AppKit can attach the sheet before its opening animation expands the frame.
+            #expect(await waitUntil {
+                guard let sheet = flow.window.attachedSheet else { return false }
+                return sheet.contentRect(forFrameRect: sheet.frame).height == PasswordGeneratorSheet.standaloneHeight
+            })
+            vaults[0].manager.lock(reason: .manual)
+            #expect(flow.window.attachedSheet == nil)
+            #expect(await task.value == .nothing)
+            #expect(try await flow.values(["se", "sp", "sc"]) == ["ada@example.test", "", ""])
+        }
+    }
+
     @Test(.boundedWebViews) func theWrongFieldIsRefusedBeforeAnythingIsReadOrMade() async throws {
         try await withFlow { flow, vaults in
             try await flow.load(Self.signUp + #"<form id="change"><input id="cc" type="password" autocomplete="current-password"><input id="cn" type="password" autocomplete="new-password"></form>"#)

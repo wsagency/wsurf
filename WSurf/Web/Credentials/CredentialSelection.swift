@@ -26,6 +26,8 @@ final class CredentialSelection {
     private(set) var selected: Set<UUID> = []
     /// The row the keyboard acts on when nothing is selected, and where an arrow key starts.
     private(set) var cursor: UUID?
+    /// Called synchronously so an in-flight reveal cannot finish between the move and the next view update.
+    @ObservationIgnored var didMoveCursor: (() -> Void)?
     /// Rows show a checkbox in selection mode and whenever something is selected. Set only when it flips.
     private(set) var showsCheckboxes = false
     /// Two or more rows are selected, so a selected row's menu acts on all of them. Set only when it flips.
@@ -115,6 +117,11 @@ final class CredentialSelection {
         ownsKeyboard = false
         order = []
         position = [:]
+    }
+
+    func endSession() {
+        reset()
+        rows = [:]
     }
 
     // MARK: Keyboard
@@ -256,6 +263,7 @@ final class CredentialSelection {
         if let id {
             rows[id]?.isCursor = true
         }
+        didMoveCursor?()
     }
 
     /// Selects exactly `ids`; each handed-out row state whose answer changed is told.

@@ -38,6 +38,13 @@ struct AutofillSuggestionList: View {
     let choose: (UUID) -> Void
     let beginSearch: () -> Void
     let manage: () -> Void
+    var searchAll: (() -> Void)?
+    var initialCount: Int?
+    var generate: (() -> Void)?
+
+    private var suggestedCount: Int {
+        initialCount ?? suggestions.count
+    }
 
     private var symbol: String {
         switch kind {
@@ -53,17 +60,18 @@ struct AutofillSuggestionList: View {
     var body: some View {
         let state = selection.state
         VStack(alignment: .leading, spacing: 0) {
-            if searchable {
+            if searchable, searchAll == nil {
                 AutofillSuggestionSearchRow(
-                    query: state.query, isSearching: state.isSearching, count: suggestions.count, begin: beginSearch
+                    query: state.query, isSearching: state.isSearching, isExplicitSearch: state.isExplicitSearch,
+                    count: suggestions.count, begin: beginSearch
                 )
                 Divider()
             }
-            if state.matches.isEmpty {
+            if state.matches.isEmpty, !state.query.isEmpty {
                 Text("No matches")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            } else if !state.matches.isEmpty || searchAll != nil {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: AutofillSuggestionLayout.rowSpacing) {
@@ -84,11 +92,25 @@ struct AutofillSuggestionList: View {
                     }
                 }
             }
+            if let searchAll {
+                Divider()
+                AutofillSuggestionSearchRow(
+                    query: state.query, isSearching: state.isSearching, isExplicitSearch: state.isExplicitSearch,
+                    count: suggestedCount, searchesAll: state.searchesAllLogins || !state.isSearching, begin: searchAll
+                )
+            }
             Divider()
-            Button("Autofill Settings…", action: manage)
-                .buttonStyle(.plain).focusable(false).font(.system(size: 12))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12).frame(height: AutofillSuggestionLayout.footerHeight)
+            HStack(spacing: 8) {
+                Button("Autofill Settings…", action: manage).focusable(false)
+                Spacer(minLength: 0)
+                if let generate {
+                    Button("Generate Password…", action: generate).focusable(false)
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12))
+            .padding(.horizontal, 12)
+            .frame(height: AutofillSuggestionLayout.footerHeight)
         }
         .background(.regularMaterial, in: .rect(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.12)) }
@@ -102,26 +124,37 @@ struct AutofillSuggestionList: View {
     }
 }
 
-/// The search row starts a search on click, then shows the query and a
-/// caret. The page's field keeps the keyboard focus the whole time: what is typed is read by WSurf and never sent to the page.
+/// Clicking the row makes the search explicit, including after typing has started a search. The page's field keeps focus,
+/// and WSurf intercepts keys for an explicit query without sending them to the page.
 private struct AutofillSuggestionSearchRow: View {
     let query: String
     let isSearching: Bool
+    let isExplicitSearch: Bool
     let count: Int
+    var searchesAll = false
     let begin: () -> Void
 
     var body: some View {
-        if isSearching {
+        if isExplicitSearch {
             row
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isSearchField)
-                .accessibilityLabel("Search credentials")
+                .accessibilityLabel(Text(verbatim: prompt))
                 .accessibilityValue(query)
         } else {
             Button(action: begin) { row }
                 .buttonStyle(.plain).focusable(false)
-                .accessibilityLabel("Search credentials")
+                .accessibilityLabel(Text(verbatim: prompt))
+                .accessibilityValue(query)
                 .accessibilityHint("Select, then type to filter the list. What you type is not sent to the page.")
+        }
+    }
+
+    private var prompt: String {
+        if searchesAll {
+            String(localized: "Search all passwords…")
+        } else {
+            AutofillSuggestionSearch.prompt(count: count)
         }
     }
 
@@ -133,11 +166,9 @@ private struct AutofillSuggestionSearchRow: View {
                     Text(verbatim: query).font(.system(size: 13)).lineLimit(1).truncationMode(.head)
                 }
                 Rectangle().fill(Theme.systemAccent).frame(width: 1.5, height: 15).accessibilityHidden(true)
-                if query.isEmpty {
-                    Text("Search \(count) credentials").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
-                }
-            } else {
-                Text("Search \(count) credentials").font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if !isSearching || query.isEmpty {
+                Text(verbatim: prompt).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -176,5 +207,71 @@ private struct AutofillSuggestionRow: View {
         .buttonStyle(.plain)
         .focusable(false)
         .onHover { hovered = $0 }
+    }
+}
+
+/// Native confirmation for a login chosen from a different origin, with the receiving frame named separately.
+struct CrossOriginFillConfirmation: View {
+    let notice: AutofillSuggestions.CrossOriginNotice
+    let receivingHost: String
+    let lookalike: String?
+    let finish: @MainActor (Bool?) -> Void
+
+    static func present(
+        notice: AutofillSuggestions.CrossOriginNotice, receivingHost: String, lookalike: String?, in window: NSWindow, page: BrowserPage,
+        vaultIDs: Set<UUID>
+    ) async -> Bool {
+        await CredentialPickerSheet.show(
+            size: NSSize(width: 460, height: 285), profileID: page.context.profile.id, page: page, in: window, confirmationVaultIDs: vaultIDs
+        ) { finish in
+            CrossOriginFillConfirmation(notice: notice, receivingHost: receivingHost, lookalike: lookalike, finish: finish)
+        } ?? false
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Fill a login from another website?").font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    LabeledContent("Receiving website") {
+                        Text(verbatim: receivingHost)
+                            .monospaced()
+                            .textSelection(.enabled)
+                    }
+                    LabeledContent("Saved account") {
+                        VStack(alignment: .trailing) {
+                            Text(verbatim: notice.account).lineLimit(2)
+                            if !notice.detail.isEmpty {
+                                Text(verbatim: notice.detail).lineLimit(2).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    LabeledContent("Saved websites") {
+                        if notice.savedHosts.isEmpty {
+                            Text("No website saved").foregroundStyle(.secondary)
+                        } else {
+                            Text(verbatim: notice.savedHosts.joined(separator: "\n"))
+                                .monospaced()
+                                .multilineTextAlignment(.trailing)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    if let lookalike {
+                        Text("This website looks similar to \(lookalike). Check the receiving address before filling.")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { finish(nil) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Fill Login") { finish(true) }
+            }
+        }
+        .padding(16)
+        .frame(width: 460, height: 285)
     }
 }
