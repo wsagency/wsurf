@@ -927,7 +927,15 @@ test("wrangler.jsonc enables Cloudflare observability and all HTML pages permit 
     const match = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
     expect(match).not.toBeNull();
     const policy = match![1];
+    expect(policy).not.toContain("'unsafe-inline'");
+    expect(policy).not.toContain("'unsafe-eval'");
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'none'");
     expect(policy).toMatch(/script-src [^;]*https:\/\/static\.cloudflareinsights\.com/);
+    expect(policy).toMatch(/connect-src [^;]*'self'/);
     expect(policy).toMatch(/connect-src [^;]*https:\/\/cloudflareinsights\.com/);
+    const allowsSelfScript = /script-src [^;]*'self'/.test(policy);
+    expect(allowsSelfScript).toBe(rel === "index.html" || rel === "docs/index.html" || rel === "mcp/index.html");
   }
 });
