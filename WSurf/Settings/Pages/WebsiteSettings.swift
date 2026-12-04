@@ -568,7 +568,7 @@ private struct SiteDetailPage: View {
     }
 
     private func reset() async -> Bool {
-        guard await browser.setEngine(.webKit, for: origin) else { return false }
+        guard await browser.resetEngine(for: origin) else { return false }
         for permission in WebPermission.allCases {
             permissions.set(.ask, for: origin, permission)
         }

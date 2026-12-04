@@ -234,8 +234,9 @@ final class SitePermissions {
 
     private(set) var externalAppRecords: [String: [ExternalAppPermission]] = [:]
 
-    /// Non-default raw engine identifiers are kept per canonical HTTP(S)
-    /// origin. Missing entries default to WebKit for old profile files.
+    /// Raw engine identifiers kept per canonical HTTP(S) origin.
+    /// Explicit `.webKit` choices are stored alongside `.chromium` so they override inherited link engines;
+    /// missing entries represent unconfigured sites that fall back to the inherited or WebKit default.
     private(set) var engineRecords: [String: String] = [:]
     var engineOrigins: [String] {
         engineRecords.keys.sorted()
@@ -391,7 +392,9 @@ final class SitePermissions {
     func storedEngine(for origin: String) -> BrowserEngine? {
         let key = normalizeEngineOrigin(origin)
         guard !key.isEmpty else { return nil }
-        if Self.webKitOnlyOrigins.contains(key) { return .webKit }
+        if Self.webKitOnlyOrigins.contains(key) {
+            return .webKit
+        }
         return engineRecords[key].flatMap(BrowserEngine.init(rawValue:))
     }
 
@@ -404,11 +407,21 @@ final class SitePermissions {
         let key = normalizeEngineOrigin(origin)
         // A WebKit-only site takes no Chromium choice; WebKit clears a record left from before.
         guard !key.isEmpty, engine == .webKit || !Self.webKitOnlyOrigins.contains(key) else { return }
-        if engine == .webKit {
+        if Self.webKitOnlyOrigins.contains(key) {
             engineRecords[key] = nil
         } else {
             engineRecords[key] = engine.rawValue
         }
+        scheduleSave()
+        onEngineChanged?(key)
+    }
+
+    /// Removes any saved engine override for `origin` so it returns to default unconfigured routing.
+    func clearEngine(for origin: String) {
+        guard canEdit else { return }
+        let key = normalizeEngineOrigin(origin)
+        guard !key.isEmpty else { return }
+        engineRecords[key] = nil
         scheduleSave()
         onEngineChanged?(key)
     }
@@ -909,7 +922,9 @@ final class SitePermissions {
         }
         for (key, rawEngine) in snapshot.engines {
             let origin = normalizeEngineOrigin(key)
-            guard !origin.isEmpty, BrowserEngine(rawValue: rawEngine) != nil else { continue }
+            guard !origin.isEmpty,
+                  !Self.webKitOnlyOrigins.contains(origin),
+                  BrowserEngine(rawValue: rawEngine) != nil else { continue }
             engineRecords[origin] = rawEngine
         }
         for (key, apps) in snapshot.externalApps {

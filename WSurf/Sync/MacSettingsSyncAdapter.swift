@@ -427,9 +427,12 @@ final class MacSettingsSyncAdapter {
         case "default", "assistant":
             try applyAccess(data, kind: kind, key: key, address: address, sites: sites)
         case "engine":
-            let engine = try Self.decoded(data, as: BrowserEngine.self) ?? .webKit
-            guard engine == .webKit || !SitePermissions.webKitOnlyOrigins.contains(address) else { throw Failure.invalidValue }
-            try sites.applyDurably { $0.setEngine(engine, for: address) }
+            if let engine = try Self.decoded(data, as: BrowserEngine.self) {
+                guard engine == .webKit || !SitePermissions.webKitOnlyOrigins.contains(address) else { throw Failure.invalidValue }
+                try sites.applyDurably { $0.setEngine(engine, for: address) }
+            } else {
+                try sites.applyDurably { $0.clearEngine(for: address) }
+            }
         case "autoplay":
             let policy = try Self.decoded(data, as: AutoplayPolicy.self)
             try sites.applyDurably { $0.setAutoplay(policy, for: address) }
