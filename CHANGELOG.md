@@ -5,6 +5,14 @@ This file preserves release notes inherited from the upstream
 describe upstream Linen releases, not releases published by WSurf. New WSurf
 release notes will be added above this provenance record.
 
+## 0.2.6 (build 38) — 2026-12-04
+
+- First-run setup includes an Apple Passwords import step with direct links to Apple’s Passwords app and Settings → Autofill.
+- Docked WebKit Web Inspector fills the full page height without an empty toolbar gap at the top.
+- WebKit tabs allow plain HTTP navigation and `http://` to `https://` redirects without App Transport Security blocking them, while remote app network requests remain ATS-protected.
+- Closing a tab or Peek view tears down its media playback cleanly, and sidebar tabs and favorites show an audio indicator while playing.
+- Following links into new tabs, background tabs and new windows keeps the current tab’s rendering engine while respecting explicit per-site engine settings and WebKit sign-in sites.
+
 ## 0.2.5 (build 37) — 2026-11-23
 
 ### Agent tools
