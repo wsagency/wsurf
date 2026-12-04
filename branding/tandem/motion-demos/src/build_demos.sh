@@ -2,14 +2,21 @@
 # SPDX-FileCopyrightText: 2026 WSurf Agency
 # SPDX-License-Identifier: BUSL-1.1
 #
-# Re-runnable builder for WSurf's illustrated product walkthroughs (wsurf.app/media/demos/).
+# Re-runnable builder for WSurf's illustrated product walkthroughs (wsurf.app/media/demos/)
+# and OpenGraph card (wsurf.app/media/og-wsurf.png).
 # Writes all build intermediates strictly under <repo>/build/motion-demos/.
+# Optional args: pass any subset of `hero og spaces micro` (defaults to all).
 set -euo pipefail
+
+if [[ -d /Applications/Xcode.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build/motion-demos"
-OUT_DIR="$REPO_ROOT/wsurf.app/media/demos"
+MEDIA_DIR="$REPO_ROOT/wsurf.app/media"
+OUT_DIR="$MEDIA_DIR/demos"
 
 mkdir -p "$BUILD_DIR" "$OUT_DIR"
 
@@ -70,11 +77,44 @@ render_scene() {
     "$OUT_DIR/$name.jpg"
 }
 
-# Spaces: 8.00s (480 frames @ 60fps); poster at t=3.55s (mid-delivery across the bridge A -> B)
-render_scene "spaces" 480 "3.55" 21
+render_og() {
+  echo "Rendering OpenGraph card $MEDIA_DIR/og-wsurf.png (1200x630)..."
+  "$BIN" "og" still "$MEDIA_DIR/og-wsurf.png" 0
+}
 
-# Micro Window: 8.50s (510 frames @ 60fps); poster at t=5.95s (floating Micro Window + revealed bar + return action)
-render_scene "micro" 510 "5.95" 21
+TARGETS=("$@")
+if (( ${#TARGETS[@]} == 0 )); then
+  TARGETS=(hero og spaces micro)
+fi
+
+BUILT_FILES=()
+for target in "${TARGETS[@]}"; do
+  case "$target" in
+    hero)
+      # Hero flagship: 16.00s (960 frames @ 60fps); poster at t=13.20s (WSurf Day main window + Tandem mint Agent Micro Window)
+      render_scene "hero" 960 "13.20" 21
+      BUILT_FILES+=("$OUT_DIR/hero.mp4" "$OUT_DIR/hero.jpg")
+      ;;
+    og)
+      render_og
+      BUILT_FILES+=("$MEDIA_DIR/og-wsurf.png")
+      ;;
+    spaces)
+      # Spaces: 8.00s (480 frames @ 60fps); poster at t=3.55s (mid-delivery across the bridge A -> B)
+      render_scene "spaces" 480 "3.55" 21
+      BUILT_FILES+=("$OUT_DIR/spaces.mp4" "$OUT_DIR/spaces.jpg")
+      ;;
+    micro)
+      # Micro Window: 8.50s (510 frames @ 60fps); poster at t=5.95s (floating Micro Window + revealed bar + return action)
+      render_scene "micro" 510 "5.95" 21
+      BUILT_FILES+=("$OUT_DIR/micro.mp4" "$OUT_DIR/micro.jpg")
+      ;;
+    *)
+      echo "Unknown target: $target (expected hero, og, spaces, or micro)" >&2
+      exit 2
+      ;;
+  esac
+done
 
 echo "Done:"
-ls -lh "$OUT_DIR/spaces.mp4" "$OUT_DIR/spaces.jpg" "$OUT_DIR/micro.mp4" "$OUT_DIR/micro.jpg"
+ls -lh "${BUILT_FILES[@]}"

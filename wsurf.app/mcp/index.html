@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>MCP v2 — WSurf, the agentic browser for macOS</title>
+  <meta name="description" content="WSurf&#x27;s native MCP v2 server: pair Claude Code, Claude Desktop, Codex, Cursor or omp.sh, grant tabs with four scoped permission tiers, use Agent Micro Windows and Blind Vault Fill, and read the public docs server at wsurf.app/api/mcp.">
+  <meta name="author" content="WS Agency">
+  <meta name="robots" content="index, follow">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://wsurf.app/mcp/">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="WSurf for AI agents">
+  <link rel="service-desc" type="application/json" href="/openapi.json">
+  <link rel="describedby" href="https://wsurf.app/llms.txt">
+  <link rel="ard" href="https://wsurf.app/.well-known/ard.json">
+  <link rel="ai-catalog" href="https://wsurf.app/.well-known/ai-catalog.json">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="WSurf">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="MCP v2 — WSurf, the agentic browser for macOS">
+  <meta property="og:description" content="WSurf&#x27;s native MCP v2 server: pair Claude Code, Claude Desktop, Codex, Cursor or omp.sh, grant tabs with four scoped permission tiers, use Agent Micro Windows and Blind Vault Fill, and read the public docs server at wsurf.app/api/mcp.">
+  <meta property="og:url" content="https://wsurf.app/mcp/">
+  <meta property="og:image" content="https://wsurf.app/media/og-wsurf.png">
+  <meta property="og:image:alt" content="WSurf, the source-available macOS browser. Fully private. Fully yours.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="MCP v2 — WSurf, the agentic browser for macOS">
+  <meta name="twitter:description" content="WSurf&#x27;s native MCP v2 server: pair Claude Code, Claude Desktop, Codex, Cursor or omp.sh, grant tabs with four scoped permission tiers, use Agent Micro Windows and Blind Vault Fill, and read the public docs server at wsurf.app/api/mcp.">
+  <meta name="twitter:image" content="https://wsurf.app/media/og-wsurf.png">
+  <link rel="stylesheet" href="/design-system/tokens.css">
+  <link rel="stylesheet" href="/design-system/components/bundle.css">
+  <link rel="stylesheet" href="/pages.css">
+  <script defer src="/webmcp.js"></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://wsurf.app/#software",
+        "name": "WSurf",
+        "url": "https://wsurf.app/",
+        "applicationCategory": "BrowserApplication",
+        "operatingSystem": "macOS 26 or later (Apple silicon)",
+        "license": "https://github.com/wsagency/wsurf/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR"
+        },
+        "author": {
+          "@id": "https://ws.agency/#organization"
+        },
+        "publisher": {
+          "@id": "https://ws.agency/#organization"
+        },
+        "codeRepository": "https://github.com/wsagency/wsurf"
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://ws.agency/#organization",
+        "name": "WS Agency",
+        "legalName": "WEB rješenja d.o.o.",
+        "url": "https://ws.agency/",
+        "email": "hello@ws.agency",
+        "telephone": "+38513445884",
+        "taxID": "97669668809",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Markuševečka cesta 115",
+          "postalCode": "10040",
+          "addressLocality": "Zagreb",
+          "addressCountry": "HR"
+        }
+      },
+      {
+        "@type": "TechArticle",
+        "@id": "https://wsurf.app/mcp/#webpage",
+        "url": "https://wsurf.app/mcp/",
+        "name": "MCP v2 — WSurf, the agentic browser for macOS",
+        "description": "WSurf's native MCP v2 server: pair Claude Code, Claude Desktop, Codex, Cursor or omp.sh, grant tabs with four scoped permission tiers, use Agent Micro Windows and Blind Vault Fill, and read the public docs server at wsurf.app/api/mcp.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://wsurf.app/#website",
+          "name": "WSurf",
+          "url": "https://wsurf.app/"
+        },
+        "about": {
+          "@id": "https://wsurf.app/#software"
+        },
+        "publisher": {
+          "@id": "https://ws.agency/#organization"
+        },
+        "headline": "WSurf MCP v2"
+      },
+      {
+        "@type": "WebAPI",
+        "name": "WSurf public documentation MCP server",
+        "documentation": "https://wsurf.app/mcp/",
+        "url": "https://wsurf.app/api/mcp",
+        "provider": {
+          "@id": "https://ws.agency/#organization"
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a class="ws-lockup" href="/" aria-label="WSurf home">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="/design-system/assets/Lockup/lockup-dark.svg">
+        <img src="/design-system/assets/Lockup/lockup-light.svg" width="146" height="32" alt="">
+      </picture>
+    </a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/#features">Features</a>
+      <a href="/#assistant">Assistant</a>
+      <a href="/mcp/" aria-current="page">MCP</a>
+      <a href="/docs/">Docs</a>
+      <a href="/pricing/">Pricing</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/downloads/">Downloads</a>
+      <a href="https://github.com/wsagency/wsurf">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="page-head wrap" aria-labelledby="page-title">
+      <p class="ws-eyebrow eyebrow">MCP v2 · Agentic browser for macOS</p>
+      <h1 class="hero-title" id="page-title">Your agents, <span>your tabs, your rules.</span></h1>
+      <p class="section-lede">WSurf runs a native Model Context Protocol server inside the browser. Pair Claude Code, Claude Desktop, Codex, Cursor or omp.sh, share only the tabs you approve, and take any tab back in one click.</p>
+      <ul class="badge-row" aria-label="MCP at a glance">
+        <li class="badge badge--accent"><span class="badge__dot" aria-hidden="true"></span>Native, local server</li>
+        <li class="badge">60 tools: 41 WSurf + 19 Playwright names</li>
+        <li class="badge">Four permission tiers</li>
+        <li class="badge">Blind Vault Fill</li>
+      </ul>
+    </section>
+
+    <section class="page-section wrap" aria-labelledby="pair-title">
+      <h2 id="pair-title">Pair a desktop client in five steps.</h2>
+      <p class="section-lede">WSurf must be running. The built-in assistant needs no API key, model or open conversation for MCP to work.</p>
+      <div class="split-layout">
+        <ol class="prose steps">
+          <li>In Settings, open <strong>Advanced › External Connections</strong> and turn on <strong>MCP server</strong>.</li>
+          <li>Click <strong>Add</strong> beside your MCP client. WSurf creates a random 256-bit token, writes it into the client’s <code class="inline-code">wsurf</code> entry as <code class="inline-code">WSURF_MCP_TOKEN</code> and keeps only its SHA-256 hash in the keychain. Other clients can use <strong>Copy Configuration…</strong>.</li>
+          <li>Restart the client or reload its MCP connections, then open the webpages you want to share in WSurf.</li>
+          <li>The client calls <code class="inline-code">requestAccess</code>. WSurf comes forward with an approval sheet: choose <strong>Read Only</strong> or <strong>Allow Control</strong>, plus <strong>Allow Development</strong> or <strong>Allow Developer</strong> when asked for.</li>
+          <li>The client calls <code class="inline-code">listTabs</code>, then <code class="inline-code">readPage</code>, and acts with a tab ID, an observation ID and numbered refs.</li>
+        </ol>
+        <figure class="ws-codeblock">
+          <pre tabindex="0" aria-label="Common JSON MCP client configuration for WSurf in Applications"><code>{
+  "mcpServers": {
+    "wsurf": {
+      "command": "/Applications/WSurf.app/Contents/MacOS/WSurf",
+      "args": ["--mcp"]
+    }
+  }
+}</code></pre>
+          <figcaption class="meta-caption">Add <code class="inline-code">--tools=core</code>, <code class="inline-code">--tools=playwright</code> or <code class="inline-code">--tools=all</code> (the default) to choose the tool catalogue.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="page-section wrap" aria-labelledby="tiers-title">
+      <h2 id="tiers-title">Four scoped permission tiers.</h2>
+      <p class="section-lede">Every connection starts with no grants. Access is limited to the captured tab IDs and their website origins; private windows are never shared.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="tiers-title">
+        <table class="data-table">
+          <caption>What each MCP access tier allows on approved tabs.</caption>
+          <thead><tr><th scope="col">Tier</th><th scope="col">Allows</th><th scope="col">Boundary</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Read Only</th><td>Read rendered text, structure and controls; sensitive fields show type and state, never values.</td><td>No clicks, typing or navigation.</td></tr>
+            <tr><th scope="row">Allow Control</th><td>Click, type, scroll, select and fill fields; run up to ten steps with <code class="inline-code">runSteps</code>.</td><td>Asks before purchases, sending or signing in; passwords only with your permission or Blind Vault Fill.</td></tr>
+            <tr><th scope="row">Allow Development</th><td>Viewport and device emulation, console and network diagnostics, WebKit vs Chromium comparison.</td><td>One owner per tab.</td></tr>
+            <tr><th scope="row">Allow Developer</th><td>Scripts, DOM edits and test credentials with secrets scrubbed.</td><td>Paired apps only, in a separate Developer profile, on developer sites such as <code class="inline-code">localhost</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="page-section wrap" aria-labelledby="safety-title">
+      <h2 id="safety-title">Safety you can see.</h2>
+      <ul class="card-grid card-grid--3">
+        <li class="card metal">
+          <div class="card__head"><h3>Blind Vault Fill</h3><span class="agent-tag">Password never shared</span></div>
+          <p>When a page needs a login, <code class="inline-code">requestUserLogin</code> opens a native sheet with <strong>Fill</strong>, <strong>Fill &amp; Sign In</strong>, <strong>Sign In Myself</strong> or <strong>Cancel</strong>. WSurf re-verifies the origin and writes the saved login into the main document itself; the client only learns that fields were filled.</p>
+        </li>
+        <li class="card metal">
+          <div class="card__head"><h3>Agent Micro Window</h3><span class="agent-tag">Reading 2 tabs</span></div>
+          <p>An agent can work in its own detached Micro window, bound to a separate MCP connection by a window token. Under <strong>Take Over</strong> it can only read status; <strong>Stop</strong> revokes the token.</p>
+        </li>
+        <li class="card metal">
+          <div class="card__head"><h3>Take Over &amp; Stop</h3><span class="status-pill">⌥⌘.</span></div>
+          <p><strong>Take Over</strong> reclaims one tab and cancels the agent’s calls on it. <strong>View › Stop External Connections</strong> (<kbd>⌥⌘.</kbd>) or the badge’s <strong>Stop</strong> button pauses every connection; VoiceOver announces the badge.</p>
+        </li>
+        <li class="card metal">
+          <div class="card__head"><h3>Per-tab call lanes</h3></div>
+          <p>Calls on different tabs run side by side; calls on one tab run in order with at most four waiting. Calls that show a sheet or change what you see also take one global turn.</p>
+        </li>
+        <li class="card metal">
+          <div class="card__head"><h3>Chromium standby</h3></div>
+          <p>One Chromium browser is pre-warmed at idle for the next agent window. It makes no webpage requests and appears in no tab, history, session or sync record; memory pressure releases it.</p>
+        </li>
+        <li class="card metal">
+          <div class="card__head"><h3>Connected Apps</h3></div>
+          <p>Settings › Assistant › Connected apps lists every paired app with when it was last used. Set its website access default and password entry, choose the Developer profile and sites, pause, resume or revoke it.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="page-section wrap" aria-labelledby="tools-title">
+      <h2 id="tools-title">Tool categories.</h2>
+      <p class="section-lede">The relay lists WSurf’s own tools and 19 Playwright MCP aliases. The full reference, with every argument and result, lives in <a href="https://github.com/wsagency/wsurf/blob/main/MCP.md">MCP.md</a>.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-labelledby="tools-title">
+        <table class="data-table">
+          <caption>Representative WSurf MCP tools by category.</caption>
+          <thead><tr><th scope="col">Category</th><th scope="col">Examples</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Access &amp; tabs</th><td><code class="inline-code">requestAccess</code>, <code class="inline-code">listTabs</code>, <code class="inline-code">newTab</code>, <code class="inline-code">switchTab</code>, <code class="inline-code">closeTab</code></td></tr>
+            <tr><th scope="row">Reading</th><td><code class="inline-code">readPage</code> with observation IDs, accessibility outline and performance summary</td></tr>
+            <tr><th scope="row">Control</th><td><code class="inline-code">clickOnPage</code>, <code class="inline-code">typeOnPage</code>, <code class="inline-code">selectOption</code>, <code class="inline-code">runSteps</code>, background pointer and keyboard input, drag</td></tr>
+            <tr><th scope="row">Sign-in</th><td><code class="inline-code">requestUserLogin</code> for Blind Vault Fill or Sign In Myself</td></tr>
+            <tr><th scope="row">Engines</th><td><code class="inline-code">setTabEngine</code>, <code class="inline-code">openComparison</code>, <code class="inline-code">compareTabs</code></td></tr>
+            <tr><th scope="row">Development</th><td>Environment emulation, site data, console, headers and bodies, scripts and DOM edits (Developer tier)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="page-section wrap" aria-labelledby="public-title">
+      <h2 id="public-title">Public docs server and WebMCP.</h2>
+      <div class="card-grid card-grid--2">
+        <article class="card metal">
+          <h3>Documentation MCP server</h3>
+          <p>Point any MCP client at <code class="inline-code">https://wsurf.app/api/mcp</code> (card at <a class="ws-link" href="/api/mcp/server-card">/api/mcp/server-card</a>) to read WSurf’s public product facts and documentation via <code class="inline-code">search_wsurf_docs</code>, <code class="inline-code">get_wsurf_page</code> and <code class="inline-code">get_wsurf_downloads</code>. It serves published website content only and never reaches your browser, tabs or data.</p>
+          <p>Machine-readable companions: <a class="ws-link" href="/llms.txt">/llms.txt</a>, <a class="ws-link" href="/.well-known/ard.json">ard.json</a> and <a class="ws-link" href="/openapi.json">/openapi.json</a>.</p>
+        </article>
+        <article class="card metal">
+          <h3>WebMCP on this website</h3>
+          <p>Pages that load <code class="inline-code">/webmcp.js</code> register read-only <code class="inline-code">search_wsurf_docs</code>, <code class="inline-code">get_wsurf_product</code> and <code class="inline-code">get_wsurf_downloads</code> tools for browser agents that support WebMCP. The script is first-party, served from <code class="inline-code">wsurf.app</code> under a strict Content Security Policy, and every page reads fully without it.</p>
+          <p>Desktop control of your own tabs always goes through the local, paired server above.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="page-section wrap" aria-labelledby="next-title">
+      <h2 id="next-title">Next steps.</h2>
+      <div class="ws-actions">
+        <a class="ws-button ws-button--primary home-btn" href="https://github.com/wsagency/wsurf/blob/main/MCP.md">Read MCP.md <span aria-hidden="true">↗</span></a>
+        <a class="ws-button ws-button--secondary home-btn" href="/docs/">Get started in the docs</a>
+        <a class="ws-link label" href="https://github.com/wsagency/wsurf/blob/main/SECURITY.md">Security boundaries <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer site-footer--full">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="ws-lockup ws-lockup--footer" href="/" aria-label="WSurf home">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/design-system/assets/Lockup/lockup-dark.svg">
+            <img src="/design-system/assets/Lockup/lockup-light.svg" width="109" height="24" alt="">
+          </picture>
+        </a>
+        <p class="footer-owner">WSurf is developed and owned by <strong>WS Agency</strong> (<span lang="hr">WEB rješenja d.o.o.</span>), Zagreb, Croatia. An independent fork of <a href="https://github.com/kavoye/linen-browser">Linen by Kavoye</a>, with upstream attribution kept in <a href="https://github.com/wsagency/wsurf/blob/main/NOTICE">NOTICE</a>.</p>
+        <a class="wcag-badge" href="/accessibility/"><span class="wcag-badge__mark" aria-hidden="true">AA</span><span>WCAG 2.2 Level AA</span></a>
+        <a class="wsa-credit" data-identity="original" data-appearance="auto" href="https://ws.agency/" aria-label="Made with love by WS Agency"><span class="wsa-credit-symbols"><svg class="wsa-heart" width="20.48" height="20" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0.67 0.17 22.66 22.13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21C10 19 2 13 2 7a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 6-8 12-10 14Z"/></svg><img class="wsa-on-light" src="/brand/ws-agency/sign-color.svg" width="48" height="20" alt=""><img class="wsa-on-dark" src="/brand/ws-agency/sign-white.svg" width="48" height="20" alt=""></span></a>
+      </div>
+      <nav class="footer-nav" aria-label="Site">
+        <div class="footer-col">
+          <h2 class="footer-heading">Product</h2>
+          <ul>
+            <li><a href="/#features">Features</a></li>
+            <li><a href="/#benchmarks">Benchmarks</a></li>
+            <li><a href="/#compare">Compare browsers</a></li>
+            <li><a href="/pricing/">Pricing</a></li>
+            <li><a href="/downloads/">Downloads</a></li>
+            <li><a href="/changelog/">Changelog</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2 class="footer-heading">Developers</h2>
+          <ul>
+            <li><a href="/mcp/" aria-current="page">MCP</a></li>
+            <li><a href="/docs/">Docs</a></li>
+            <li><a href="/design-system/">Design system</a></li>
+            <li><a href="https://github.com/wsagency/wsurf">GitHub <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/MCP.md">MCP.md <span aria-hidden="true">↗</span></a></li>
+            <li><a href="/llms.txt">For AI agents: /llms.txt</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2 class="footer-heading">Company</h2>
+          <ul>
+            <li><a href="/about/">About</a></li>
+            <li><a href="/contact/">Contact</a></li>
+            <li><a href="/privacy/">Privacy</a></li>
+            <li><a href="/accessibility/">Accessibility</a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/LICENSE">LICENSE <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/NOTICE">NOTICE <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/SECURITY.md">SECURITY <span aria-hidden="true">↗</span></a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="wrap footer-base">
+      <p>© 2026 WS Agency (<span lang="hr">WEB rješenja d.o.o.</span>). Source-available under the Business Source License 1.1.</p>
+      <p>No cookies. No analytics. No client tracking.</p>
+    </div>
+  </footer>
+</body>
+</html>

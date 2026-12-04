@@ -1,0 +1,195 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "app.wsurf/docs",
+  "title": "WSurf Docs MCP",
+  "version": "1.0.0",
+  "description": "Search and read WSurf's public documentation, product specifications, MCP v2 pairing guides, and live macOS release download statistics. Read-only.",
+  "websiteUrl": "https://wsurf.app/mcp/",
+  "icons": [
+    {
+      "src": "https://wsurf.app/apple-touch-icon.png",
+      "mimeType": "image/png"
+    }
+  ],
+  "endpoint": "https://wsurf.app/api/mcp",
+  "url": "https://wsurf.app/api/mcp",
+  "transport": {
+    "type": "streamable-http",
+    "url": "https://wsurf.app/api/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://wsurf.app/api/mcp",
+      "supportedProtocolVersions": ["2025-06-18", "2025-03-26"]
+    }
+  ],
+  "kind": "docs",
+  "_meta": {
+    "ai.ora/kind": "docs"
+  },
+  "tools": [
+    {
+      "name": "search_wsurf_docs",
+      "description": "Search WSurf documentation by keyword to find relevant pages on features, pricing, dual WebKit and Chromium engines, MCP v2 pairing, benchmarks, and privacy. Use this first when you do not know which page slug to read.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "Keywords or question about WSurf (for example: pricing, mcp pairing, benchmarks, chromium, vault)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Maximum number of matching pages to return (1 to 10, default 5).",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string" },
+          "totalMatches": { "type": "integer" },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slug": { "type": "string" },
+                "name": { "type": "string" },
+                "url": { "type": "string" },
+                "description": { "type": "string" },
+                "score": { "type": "number" }
+              },
+              "required": ["slug", "name", "url", "description", "score"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["query", "totalMatches", "results"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_wsurf_page",
+      "description": "Fetch the complete Markdown documentation for one specific WSurf topic page by slug (overview, pricing, engines, customization, windows, memory-benchmarks, sync-mobile, vault, mcp, privacy-accessibility, downloads, or api). Use after search_wsurf_docs when you need full details.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Topic slug to fetch (overview, pricing, engines, customization, windows, memory-benchmarks, sync-mobile, vault, mcp, privacy-accessibility, downloads, or api)."
+          }
+        },
+        "required": ["slug"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": { "type": "string" },
+          "name": { "type": "string" },
+          "url": { "type": "string" },
+          "description": { "type": "string" },
+          "content": { "type": "string" },
+          "links": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["slug", "name", "url", "description", "content", "links"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_wsurf_downloads",
+      "description": "Retrieve live public macOS release metadata and privacy-preserving download statistics for WSurf, including the latest published signed DMG tag when available, total DMG downloads, Sparkle updates, and 30-day UTC daily totals. Use when asked about current release versions or adoption.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "available": { "type": "boolean" },
+          "latest": {
+            "type": ["object", "null"],
+            "properties": {
+              "tag": { "type": "string" },
+              "version": { "type": "string" },
+              "dmgName": { "type": "string" },
+              "dmgSize": { "type": "integer" },
+              "publishedAt": { "type": "string" },
+              "downloadPath": { "type": "string" }
+            },
+            "required": ["tag", "version", "dmgName", "dmgSize", "publishedAt", "downloadPath"],
+            "additionalProperties": false
+          },
+          "totals": {
+            "type": ["object", "null"],
+            "properties": {
+              "downloads": { "type": "integer" },
+              "sparkleUpdates": { "type": "integer" }
+            },
+            "required": ["downloads", "sparkleUpdates"],
+            "additionalProperties": false
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tag": { "type": "string" },
+                "version": { "type": "string" },
+                "downloads": { "type": "integer" },
+                "sparkleUpdates": { "type": "integer" },
+                "publishedAt": { "type": "string" }
+              },
+              "required": ["tag", "version", "downloads", "sparkleUpdates", "publishedAt"],
+              "additionalProperties": false
+            }
+          },
+          "daily": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": { "type": "string" },
+                "downloads": { "type": "integer" }
+              },
+              "required": ["date", "downloads"],
+              "additionalProperties": false
+            }
+          },
+          "updatedAt": { "type": ["string", "null"] }
+        },
+        "required": ["available", "latest", "totals", "versions", "daily", "updatedAt"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
