@@ -3,7 +3,16 @@
   "account_id": "8b4b87eb858efaaf5e5eecf00c6d5b1d",
   "compatibility_date": "2026-09-28",
   "workers_dev": false,
+  "main": "worker/index.ts",
+  "observability": { "enabled": false },
   "assets": {
-    "directory": "./wsurf.app"
-  }
+    "directory": "./wsurf.app",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/download", "/download/*", "/downloads", "/downloads/", "/downloads/index.html", "/api/downloads"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "DOWNLOAD_STATS", "class_name": "DownloadStats" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DownloadStats"] }],
+  "triggers": { "crons": ["0 * * * *"] }
 }
