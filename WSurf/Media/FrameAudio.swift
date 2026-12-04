@@ -21,13 +21,18 @@ nonisolated struct FrameAudio: Equatable, Sendable {
     static let maximumFrames = 32
 
     private(set) var isDocumentPlaying = false
+    private(set) var isEnginePlaying = false
     /// The frames that play: the key each made up, and the engine's id for it (empty when the engine has none).
     private(set) var frames: [String: String] = [:]
     /// The frames that have not confirmed what they said since `beginRefresh`.
     private(set) var unconfirmed: Set<String> = []
 
     var isPlaying: Bool {
-        isDocumentPlaying || !frames.isEmpty
+        isDocumentPlaying || !frames.isEmpty || isEnginePlaying
+    }
+
+    mutating func setEnginePlaying(_ playing: Bool) {
+        isEnginePlaying = playing
     }
 
     mutating func apply(_ report: Report, engineFrame: String? = nil) {

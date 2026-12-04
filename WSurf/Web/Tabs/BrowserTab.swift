@@ -619,9 +619,20 @@ final class BrowserTab: Identifiable {
         invalidateSpaceVault()
     }
 
+    /// Silences media playback and prevents background view parking while a dismissed tab or Peek animates out.
+    func silenceForDismissal() {
+        isPlayingAudio = false
+        hasVideo = false
+        isPictureOut = false
+        liveView?.silenceMediaForDismissal()
+    }
+
     func detach() {
         guard !isClosed else { return }
         isClosed = true
+        isPlayingAudio = false
+        hasVideo = false
+        isPictureOut = false
         signInChain = SignInChain()
         signInChainOrigins = []
         signInChainDeadline = nil

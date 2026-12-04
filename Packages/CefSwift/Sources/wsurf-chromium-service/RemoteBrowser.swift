@@ -164,6 +164,10 @@ final class RemoteBrowser {
         raw = browser
         if isClosing {
             // A close arrived while CEF was still making the browser: it is closed next, and `didClose` ends it.
+            if let host = browser.pointee.get_host?(browser) {
+                host.pointee.set_audio_muted?(host, 1)
+                Native.release(UnsafeMutableRawPointer(host))
+            }
             Native.closeLater(browser)
             return
         }
@@ -190,6 +194,8 @@ final class RemoteBrowser {
         isClosing = true
         if let host = hostReference() {
             defer { Native.release(UnsafeMutableRawPointer(host)) }
+            host.pointee.set_audio_muted?(host, 1)
+            raw?.pointee.stop_load?(raw)
             host.pointee.close_browser?(host, 1)
             return
         }

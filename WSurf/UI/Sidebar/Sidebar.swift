@@ -544,9 +544,18 @@ struct SidebarFavoriteButton: View {
     }
 
     private var favoriteValue: Text {
-        let loaded = tab.isDeferred ? Text("Unloaded") : Text("Loaded")
-        guard let status = style.spokenStatus else { return loaded }
-        return Text("\(status), \(loaded)")
+        var parts = [tab.isDeferred ? Text("Unloaded") : Text("Loaded")]
+        if let status = style.spokenStatus {
+            parts.insert(Text(status), at: 0)
+        }
+        if tab.isMuted {
+            parts.append(Text("Muted"))
+        } else if tab.isPlayingAudio {
+            parts.append(Text("Playing audio"))
+        }
+        return parts.dropFirst().reduce(parts[0]) { result, next in
+            Text("\(result), \(next)")
+        }
     }
 
     var body: some View {
@@ -572,11 +581,22 @@ struct SidebarFavoriteButton: View {
         .accessibilityLabel(Text(verbatim: tab.title))
         .accessibilityValue(favoriteValue)
         .accessibilityAddTraits(style.isSelected ? .isSelected : [])
+        .overlay(alignment: .topTrailing) {
+            if tab.isPlayingAudio || tab.isMuted {
+                SidebarCompactAudioBadge(isMuted: tab.isMuted) {
+                    coordinator.toggleMute(tab: tab)
+                }
+                .padding(3)
+            }
+        }
         .overlay {
             ExternalControlMark(tab: tab, coordinator: coordinator, isCompact: true)
                 .offset(x: 8, y: 8)
         }
         .contextMenu {
+            if tab.isPlayingAudio || tab.isMuted {
+                SidebarAudioMenuItems(tab: tab, coordinator: coordinator)
+            }
             ExternalControlMenuItems(tabs: [tab], coordinator: coordinator)
             SidebarLinkMenuItems(tabs: [tab], coordinator: coordinator)
             SidebarPinMenuItems(tab: tab, browser: browser)

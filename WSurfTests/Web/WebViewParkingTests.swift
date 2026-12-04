@@ -175,4 +175,38 @@ struct WebViewParkingTests {
 
         #expect(page.window == nil)
     }
+
+    @Test func aClosedOrDismissedPageIsNeverParkedOrReattached() {
+        let window = makeWindow()
+        let shelf = window.contentView?.subviews.first { $0 is WebViewParkingShelf }
+        let webView1 = WKWebView(
+            frame: NSRect(x: 0, y: 0, width: 600, height: 400),
+            configuration: WebViewPool.makeConfiguration()
+        )
+        let closedPage = BrowserPage(webKit: webView1, context: BrowserProfileContext(profile: .privateBrowsing()))
+        let firstContainer = host(closedPage, in: window)
+
+        closedPage.beginClose()
+        firstContainer.uninstall()
+        #expect(closedPage.isClosed)
+        #expect(closedPage.window == nil)
+        #expect(shelf?.subviews.isEmpty == true)
+
+        firstContainer.install(closedPage)
+        #expect(closedPage.superview == nil)
+        #expect(shelf?.subviews.isEmpty == true)
+
+        let webView2 = WKWebView(
+            frame: NSRect(x: 0, y: 0, width: 600, height: 400),
+            configuration: WebViewPool.makeConfiguration()
+        )
+        let dismissedPage = BrowserPage(webKit: webView2, context: BrowserProfileContext(profile: .privateBrowsing()))
+        let secondContainer = host(dismissedPage, in: window)
+
+        dismissedPage.silenceMediaForDismissal()
+        secondContainer.removeFromSuperview()
+        #expect(dismissedPage.suppressesParking)
+        #expect(dismissedPage.window == nil)
+        #expect(shelf?.subviews.isEmpty == true)
+    }
 }

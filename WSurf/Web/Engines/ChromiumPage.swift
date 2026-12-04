@@ -849,6 +849,7 @@ final class ChromiumPage: NSView {
             return
         }
         closing = true
+        setAudioMuted(true)
         pendingLoad?.cancel()
         preparation?.cancel()
         devTools.close()

@@ -30,8 +30,21 @@ enum MediaScript {
       let scanTimer = null;
       let pendingScan = null;
       let pageHidden = false;
+      const shadowRoots = new Set();
       function media() {
-        return Array.prototype.slice.call(document.querySelectorAll('video, audio'));
+        const list = Array.prototype.slice.call(document.querySelectorAll('video, audio'));
+        if (shadowRoots.size) {
+          shadowRoots.forEach(function (root) {
+            if (!root.host || !root.host.isConnected) {
+              shadowRoots.delete(root);
+              return;
+            }
+            Array.prototype.forEach.call(root.querySelectorAll('video, audio'), function (m) {
+              list.push(m);
+            });
+          });
+        }
+        return list;
       }
       function primary() {
         if (video && !video.isConnected) { video = null; }
@@ -435,7 +448,8 @@ enum MediaScript {
       function mainVideo(visible) {
         let best = null;
         let bestScore = 0;
-        Array.prototype.forEach.call(document.querySelectorAll('video'), function (v) {
+        media().forEach(function (v) {
+          if (v.tagName !== 'VIDEO') { return; }
           let score = 1;
           if (visible) {
             const box = v.getBoundingClientRect();
@@ -454,9 +468,48 @@ enum MediaScript {
         if (found < frameCount) { post('frames:moved'); }
         frameCount = found;
       }
+      const mutationOptions = {
+        childList: true, subtree: true, characterData: true, attributes: true,
+        attributeFilter: ['src', 'poster', 'content', 'href', 'rel', 'style', 'class', 'disablepictureinpicture']
+      };
+      function handlePlayCapture(event) {
+        const target = event.target;
+        if (!target || (target.tagName !== 'VIDEO' && target.tagName !== 'AUDIO')) { return; }
+        if (muteAll && target.muted === false) { silence(target); }
+        if (!target.__wsurfBound) { bind(target, false); }
+        reportAudio();
+      }
+      function observeShadowRoot(root) {
+        if (!root || shadowRoots.has(root)) { return; }
+        shadowRoots.add(root);
+        try {
+          changes.observe(root, mutationOptions);
+          root.addEventListener('play', handlePlayCapture, true);
+        } catch (e) {}
+      }
+      function discoverShadowRoots(node) {
+        if (!node || node.nodeType !== 1) { return false; }
+        let found = false;
+        if (node.shadowRoot && !shadowRoots.has(node.shadowRoot)) {
+          observeShadowRoot(node.shadowRoot);
+          found = true;
+        }
+        if (node.shadowRoot) {
+          const shadowChildren = node.shadowRoot.children;
+          for (let i = 0; i < shadowChildren.length; i += 1) {
+            if (discoverShadowRoots(shadowChildren[i])) { found = true; }
+          }
+        }
+        const children = node.children;
+        for (let i = 0; i < children.length; i += 1) {
+          if (discoverShadowRoots(children[i])) { found = true; }
+        }
+        return found;
+      }
       function scan() {
         if (pageHidden) { return; }
         checkFrames();
+        discoverShadowRoots(document.documentElement);
         const visible = !document.hidden;
         const main = mainVideo(visible);
         if (main && main !== video) {
@@ -491,8 +544,22 @@ enum MediaScript {
         }, 80);
       }
       const relevant = 'video,audio,iframe,meta,link,title';
-      function containsRelevant(node, selector) {
-        return node.nodeType === 1 && (node.matches(selector) || node.querySelector(selector) !== null);
+      function containsTrackedShadowRoot(node) {
+        if (!shadowRoots.size || !node || node.nodeType !== 1) { return false; }
+        for (const root of shadowRoots) {
+          const host = root.host;
+          if (!host) { continue; }
+          if (host === node || !host.isConnected || (typeof node.contains === 'function' && node.contains(host))) {
+            return true;
+          }
+        }
+        return false;
+      }
+      function containsRelevant(node, selector, discoverShadows) {
+        if (node.nodeType !== 1) { return false; }
+        if (discoverShadows && discoverShadowRoots(node)) { return true; }
+        if (!discoverShadows && containsTrackedShadowRoot(node)) { return true; }
+        return node.matches(selector) || node.querySelector(selector) !== null;
       }
       const changes = new MutationObserver(function (records) {
         const selector = document.hidden ? 'video,audio,iframe' : relevant;
@@ -501,15 +568,19 @@ enum MediaScript {
           if (record.target.nodeType === 1 && record.target.matches('title')) { return !document.hidden; }
           if (record.type === 'characterData') { return !document.hidden && record.target.parentElement?.matches('title'); }
           if (record.type === 'childList' && !document.hidden && video && video.isConnected) { return true; }
-          return Array.from(record.addedNodes).some(node => containsRelevant(node, selector)) ||
-            Array.from(record.removedNodes).some(node => containsRelevant(node, selector));
+          return Array.from(record.addedNodes).some(node => containsRelevant(node, selector, true)) ||
+            Array.from(record.removedNodes).some(node => containsRelevant(node, selector, false));
         });
         if (needsScan) { scheduleScan(true); }
       });
       function observeChanges() {
-        changes.observe(document.documentElement || document, {
-          childList: true, subtree: true, characterData: true, attributes: true,
-          attributeFilter: ['src', 'poster', 'content', 'href', 'rel', 'style', 'class', 'disablepictureinpicture']
+        changes.observe(document.documentElement || document, mutationOptions);
+        shadowRoots.forEach(function (root) {
+          if (root.host && root.host.isConnected) {
+            changes.observe(root, mutationOptions);
+          } else {
+            shadowRoots.delete(root);
+          }
         });
       }
       addEventListener('load', scheduleScan, { once: true });
@@ -541,9 +612,7 @@ enum MediaScript {
         scheduleScan();
       });
       // A player the page starts while the app has it muted is silenced before the first sound, not at the next scan.
-      document.addEventListener('play', function (event) {
-        if (muteAll && event.target && event.target.muted === false) { silence(event.target); }
-      }, true);
+      document.addEventListener('play', handlePlayCapture, true);
       if (isTop) { post('hello'); }
       else { try { window.parent.postMessage('wsurf-mute?', '*'); } catch (e) {} }
       scan();

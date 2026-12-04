@@ -161,6 +161,11 @@ extension BrowserTab {
         retirementGeneration &+= 1
         let generation = retirementGeneration
         retiredView = outgoing
+        if liveView === outgoing || retiredView === outgoing {
+            isPlayingAudio = false
+            hasVideo = false
+            isPictureOut = false
+        }
         if liveView === outgoing {
             liveView = nil
         }
@@ -212,6 +217,7 @@ extension BrowserTab {
         secureContentObservation = nil
         permissions.onRevoke = nil
         navigationDelegate = nil
+        outgoing.beginClose()
         let task = Task { [weak self] in
             await outgoing.close()
             guard let self, retirementGeneration == generation else { return }

@@ -306,13 +306,25 @@ private struct SplitRowCell: View {
                 TabIcon(tab: tab, tint: icon.tint, colorsFavicon: icon.colorsFavicon)
                     .sidebarNewMark(ink)
                     .sidebarRowName(tab.title, style: style, isIconOnly: !showsTitle)
+                    .overlay(alignment: .topTrailing) {
+                        if sidebarStyle == .icons, tab.isPlayingAudio || tab.isMuted {
+                            SidebarCompactAudioBadge(isMuted: tab.isMuted) {
+                                coordinator.toggleMute(tab: tab)
+                            }
+                            .offset(x: 4, y: -3)
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         ExternalControlMark(tab: tab, coordinator: coordinator, isCompact: true)
                     }
             }
 
             if sidebarStyle == .full, tab.isPlayingAudio || tab.isMuted {
-                SidebarTabMuteButton(isMuted: tab.isMuted) {
+                SidebarTabMuteButton(
+                    isMuted: tab.isMuted,
+                    isInverse: ink.inverse != nil,
+                    inverseColor: ink.text
+                ) {
                     coordinator.toggleMute(tab: tab)
                 }
             }

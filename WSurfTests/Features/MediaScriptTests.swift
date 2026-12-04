@@ -818,4 +818,40 @@ struct MediaScriptTests {
         try await Task.sleep(for: .milliseconds(250))
         #expect(!collector.messages.contains { $0.hasPrefix("tabunmuted") }, "no report from a frame the person did not touch")
     }
+
+    @Test func mediaInsideOpenShadowRootReportsAudioAndHonorsMuteCommands() async throws {
+        let (webView, collector) = await player(hasVideo: false)
+        collector.messages.removeAll()
+        _ = try await webView.evaluateJavaScript("""
+        const host = document.createElement('div');
+        host.id = 'shadow-host';
+        const root = host.attachShadow({ mode: 'open' });
+        const audio = document.createElement('audio');
+        let isMuted = false;
+        Object.defineProperty(audio, 'paused', { configurable: true, get() { return false; } });
+        Object.defineProperty(audio, 'muted', {
+          configurable: true,
+          get() { return isMuted; },
+          set(v) { isMuted = v; }
+        });
+        root.append(audio);
+        document.body.append(host);
+        true
+        """)
+        try #require(await waitUntil { collector.messages.contains("audio:1") })
+
+        _ = try await webView.evaluateJavaScript("window.postMessage('wsurf-mute:1', '*'); true")
+        #expect(await waitUntil {
+            (try? await webView.evaluateJavaScript("document.getElementById('shadow-host').shadowRoot.querySelector('audio').muted")) as? Bool == true
+        })
+
+        _ = try await webView.evaluateJavaScript("window.postMessage('wsurf-mute:0', '*'); true")
+        #expect(await waitUntil {
+            (try? await webView.evaluateJavaScript("document.getElementById('shadow-host').shadowRoot.querySelector('audio').muted")) as? Bool == false
+        })
+
+        collector.messages.removeAll()
+        _ = try await webView.evaluateJavaScript("document.getElementById('shadow-host').remove(); true")
+        #expect(await waitUntil { collector.messages.contains("audio:0") })
+    }
 }

@@ -66,13 +66,16 @@ final class PeekPanel {
     func dismiss(using browser: BrowserModel, clock: any Clock<Duration> = ContinuousClock()) -> Bool {
         guard let held = take() else { return false }
         held.revokeVaultAccess()
+        held.silenceForDismissal()
         let task = Task { [weak self, browser] in
             do {
                 try await clock.sleep(for: .milliseconds(260))
             } catch {
                 return
             }
-            guard self?.departures.removeValue(forKey: held.id) != nil else { return }
+            if let self {
+                guard departures.removeValue(forKey: held.id) != nil else { return }
+            }
             browser.dismissPeekTab(held)
         }
         departures[held.id] = (held, task)

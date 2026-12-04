@@ -246,6 +246,14 @@ struct SidebarTabRow: View {
             HStack(spacing: SidebarMetrics.rowIconSpacing) {
                 leadingIcon
                     .sidebarRowName(tab.title, style: style, isIconOnly: sidebarStyle == .icons)
+                    .overlay(alignment: .topTrailing) {
+                        if sidebarStyle == .icons, tab.isPlayingAudio || tab.isMuted {
+                            SidebarCompactAudioBadge(isMuted: tab.isMuted) {
+                                coordinator.toggleMute(tab: tab)
+                            }
+                            .offset(x: 4, y: -3)
+                        }
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         if sidebarStyle == .icons {
                             ExternalControlMark(tab: tab, coordinator: coordinator, isCompact: true)
@@ -253,7 +261,11 @@ struct SidebarTabRow: View {
                     }
 
                 if showsSpeaker {
-                    SidebarTabMuteButton(isMuted: tab.isMuted) {
+                    SidebarTabMuteButton(
+                        isMuted: tab.isMuted,
+                        isInverse: ink.inverse != nil,
+                        inverseColor: ink.text
+                    ) {
                         coordinator.toggleMute(tab: tab)
                     }
                     .frame(width: SidebarMetrics.rowIconSize)
@@ -605,6 +617,8 @@ struct SidebarTabActionButton: View {
 
 struct SidebarTabMuteButton: View {
     let isMuted: Bool
+    var isInverse = false
+    var inverseColor: Color?
     let action: () -> Void
 
     private var help: LocalizedStringResource {
@@ -615,9 +629,50 @@ struct SidebarTabMuteButton: View {
         ChromeIcon(
             symbol: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
             isSubdued: isMuted,
+            tint: isMuted ? nil : (isInverse ? inverseColor : Theme.systemAccent),
             help: String(localized: help),
             action: action
         )
+    }
+}
+
+/// Compact audio badge shown on icon-only sidebar rows, icon-only split cells, and Favorite tiles.
+struct SidebarCompactAudioBadge: View {
+    let isMuted: Bool
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hovering = false
+
+    private var accent: Color {
+        colorScheme == .light ? Theme.systemAccent.deepened(by: 0.28) : Theme.systemAccent
+    }
+
+    private var tint: Color {
+        isMuted ? .secondary : accent
+    }
+
+    private var help: LocalizedStringResource {
+        isMuted ? "Unmute Tab" : "Mute Tab"
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 6.5, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 12, height: 12)
+                .background(Circle().fill(.background))
+                .overlay {
+                    Circle()
+                        .strokeBorder(tint.opacity(hovering ? 0.9 : 0.55), lineWidth: 1)
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(String(localized: help))
+        .accessibilityLabel(Text(help))
     }
 }
 
