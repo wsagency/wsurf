@@ -48,6 +48,10 @@
 	<key>WSurfCommit</key>
 	<string>$(WSURF_COMMIT)</string>
 
+	<!-- Public EdDSA key for WSurf's own Sparkle update signing key. -->
+	<key>SUPublicEDKey</key>
+	<string>Wbs/WK0ZlsqLGfVP8q8VkVX5IZfPEVBlxE+yMNiSDL8=</string>
+
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
