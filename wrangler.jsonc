@@ -4,7 +4,19 @@
   "compatibility_date": "2026-09-28",
   "workers_dev": false,
   "main": "worker/index.ts",
-  "observability": { "enabled": false },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
   "assets": {
     "directory": "./wsurf.app",
     "binding": "ASSETS",
