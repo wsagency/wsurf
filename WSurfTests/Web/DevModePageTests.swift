@@ -719,6 +719,7 @@ struct DevModePageTests {
         root.addSubview(container)
 
         let page = BrowserPage(webKit: WebViewPool.makeConfiguration().makeWebView(), context: context)
+        defer { page.beginClose() }
         page.frame = container.bounds
         page.autoresizingMask = [.width, .height]
         container.addSubview(page)
@@ -785,7 +786,9 @@ struct DevModePageTests {
         let container = NSView(frame: NSRect(x: 8, y: 8, width: 1264, height: 804))
         root.addSubview(container)
 
-        let pageURL = try #require(URL(string: "http://app.localhost:5173/"))
+        let fixture = try await server()
+        defer { withExtendedLifetime(fixture) {} }
+        let pageURL = try address(fixture, host: "app.localhost")
         let tab = try await park(rig.browser, at: pageURL)
         let webView = try #require(tab.page.webKit)
 
@@ -826,7 +829,11 @@ struct DevModePageTests {
         if abs(webView.frame.height - tab.page.bounds.height) < 1 {
             #expect(await waitUntil { abs(docked.frame.height - tab.page.bounds.height) < 1 && abs(docked.frame.minY) < 1 })
         } else {
-            #expect(await waitUntil { abs(docked.frame.minY) < 1 && webView.frame.minY > 0 })
+            #expect(await waitUntil {
+                abs(docked.frame.minY) < 1
+                    && webView.frame.minY > 0
+                    && abs(webView.frame.maxY - tab.page.bounds.height) < 1
+            })
         }
     }
 }

@@ -44,7 +44,7 @@ extension PageDriver {
         guard await validateObservation(in: view, ref: ref) else { return staleMessage }
         let point = CGPoint(x: x * view.pageZoom, y: y * view.pageZoom)
         // The page's own hit test cannot see a window clip: a development-viewport pane can be smaller than the page.
-        guard pageReceivesPointer(at: view.convert(point, to: nil), in: view, window: window) else {
+        guard pageReceivesPointer(at: view.convert(pageLocalPoint(point, in: view), to: nil), in: view, window: window) else {
             return "The element is not reachable by the real pointer: it is clipped by the window, covered by another view, or a sheet is open."
         }
         do {

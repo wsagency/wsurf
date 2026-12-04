@@ -395,11 +395,22 @@ extension PageDriver {
         }
     }
 
-    private static func showAssistantPointer(at point: CGPoint, in view: BrowserPage) async {
+    /// Converts a top-left page point to `view`'s local AppKit coordinate space.
+    static func pageLocalPoint(_ point: CGPoint, in view: BrowserPage) -> CGPoint {
+        CGPoint(x: point.x, y: view.isFlipped ? point.y : view.bounds.height - point.y)
+    }
+
+    /// Computes the frame origin for `AssistantPointerView` so its tip lands on `point` regardless of page flip state.
+    static func assistantPointerOrigin(for point: CGPoint, in view: BrowserPage) -> NSPoint {
+        let local = pageLocalPoint(point, in: view)
+        // `AssistantPointerView` is flipped (24×26) with its tip at (2, 2); in an unflipped superview its origin is bottom-left.
+        return NSPoint(x: local.x - 2, y: view.isFlipped ? local.y - 2 : local.y - 24)
+    }
+
+    static func showAssistantPointer(at point: CGPoint, in view: BrowserPage) async {
         let pointer = view.subviews.compactMap { $0 as? AssistantPointerView }.first ?? AssistantPointerView(frame: .zero)
         pointer.identifier = NSUserInterfaceItemIdentifier("assistant-pointer")
-        let localY = view.isFlipped ? point.y : view.bounds.height - point.y
-        let destination = NSPoint(x: point.x - 2, y: localY - 2)
+        let destination = assistantPointerOrigin(for: point, in: view)
         pointer.hideTask?.cancel()
         if pointer.superview == nil {
             pointer.frame = NSRect(origin: destination, size: NSSize(width: 24, height: 26))
@@ -436,7 +447,7 @@ extension PageDriver {
         guard PageAutomationGuard.allowsExecution, view.window === window else { throw PageComputerFailure.stale }
         // No chooser or menu nobody planned follows an agent's native mouse input (`BrowserPage.markAutomatedInput`).
         view.markAutomatedInput()
-        let local = CGPoint(x: point.x, y: view.isFlipped ? point.y : view.bounds.height - point.y)
+        let local = pageLocalPoint(point, in: view)
         let type: NSEvent.EventType
         switch (button, phase) {
         case (_, "move"):

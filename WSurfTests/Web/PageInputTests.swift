@@ -445,4 +445,46 @@ struct PageInputTests {
             #expect(log.contains { $0["type"] as? String == "mousemove" && $0["trusted"] as? Bool == true }, "the pointer moved: \(log)")
         }
     }
+
+    // MARK: Unflipped & flipped coordinates
+
+    @Test(arguments: BrowserEngine.allCases)
+    func topLeftPointsMapToWindowHitTestAndAssistantPointer(engine: BrowserEngine) async throws {
+        try await withPage(engine: engine, html: "<p>Coord</p>") { view, window in
+            #expect(view.isFlipped == (engine == .chromium))
+
+            let root = NSView(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
+            view.removeFromSuperview()
+            view.frame = root.bounds
+            root.addSubview(view)
+            let cover = NSView(frame: NSRect(x: 0, y: 0, width: 500, height: 200))
+            root.addSubview(cover)
+            window.contentView = root
+            defer {
+                view.subviews
+                    .filter { $0.identifier == NSUserInterfaceItemIdentifier("assistant-pointer") }
+                    .forEach { $0.removeFromSuperview() }
+                cover.removeFromSuperview()
+                view.removeFromSuperview()
+                window.contentView = nil
+            }
+
+            let top = CGPoint(x: 120, y: 60)
+            let topLocal = PageDriver.pageLocalPoint(top, in: view)
+            #expect(PageDriver.pageReceivesPointer(at: view.convert(topLocal, to: nil), in: view, window: window))
+
+            await PageDriver.showAssistantPointer(at: top, in: view)
+            let pointer = try #require(view.subviews.first { $0.identifier == NSUserInterfaceItemIdentifier("assistant-pointer") })
+            let tipInView = pointer.convert(NSPoint(x: 2, y: 2), to: view)
+            #expect(abs(tipInView.x - topLocal.x) < 0.5)
+            #expect(abs(tipInView.y - topLocal.y) < 0.5)
+            let tipInRoot = pointer.convert(NSPoint(x: 2, y: 2), to: root)
+            #expect(abs(tipInRoot.x - top.x) < 0.5)
+            #expect(abs(tipInRoot.y - (root.bounds.height - top.y)) < 0.5)
+
+            let bottom = CGPoint(x: 120, y: 340)
+            let bottomLocal = PageDriver.pageLocalPoint(bottom, in: view)
+            #expect(!PageDriver.pageReceivesPointer(at: view.convert(bottomLocal, to: nil), in: view, window: window))
+        }
+    }
 }
