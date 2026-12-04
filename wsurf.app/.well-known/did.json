@@ -1,0 +1,27 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/did/v1"
+  ],
+  "id": "did:web:wsurf.app",
+  "alsoKnownAs": [
+    "https://wsurf.app/",
+    "https://github.com/wsagency/wsurf"
+  ],
+  "service": [
+    {
+      "id": "did:web:wsurf.app#ard",
+      "type": "AgenticResourceDiscovery",
+      "serviceEndpoint": "https://wsurf.app/.well-known/ard.json"
+    },
+    {
+      "id": "did:web:wsurf.app#mcp-docs",
+      "type": "ModelContextProtocol",
+      "serviceEndpoint": "https://wsurf.app/api/mcp"
+    },
+    {
+      "id": "did:web:wsurf.app#nlweb",
+      "type": "NLWeb",
+      "serviceEndpoint": "https://wsurf.app/ask"
+    }
+  ]
+}

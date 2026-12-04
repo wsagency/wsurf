@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "wsurf",
+      "type": "skill-md",
+      "description": "Use WSurf, an open-source macOS 26+ Apple silicon browser with dual WebKit and Chromium engines, local AI privacy, and revocable MCP v2 agent-browser pairing with Blind Vault Fill and one-click Take Over. Covers both connecting coding agents to a local WSurf app via stdio MCP and querying WSurf public docs, NLWeb search, and release stats on wsurf.app.",
+      "url": "/.well-known/agent-skills/wsurf/SKILL.md",
+      "digest": "sha256:fa0cd43b77806199a405b151899403924123c6dd85c32f91600b4261eb16b5bc"
+    }
+  ]
+}

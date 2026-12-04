@@ -185,6 +185,10 @@
     }
   },
   "walkthroughs": {
+    "hero": {
+      "film": "../media/demos/hero.mp4",
+      "poster": "../media/demos/hero.jpg"
+    },
     "spaces": {
       "film": "../media/demos/spaces.mp4",
       "poster": "../media/demos/spaces.jpg"
