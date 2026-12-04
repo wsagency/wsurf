@@ -37,11 +37,10 @@ the WSurf modification record.
 
 Requires **macOS 26 or later** and **Apple silicon**.
 
-WSurf does not yet have a verified public signed release. Do not treat an
-unsigned local build as a release artifact. When a WSurf release is published,
-download the disk image from the
-[latest release](https://github.com/wsagency/wsurf/releases/latest), open it,
-and drag WSurf to Applications.
+Get the signed and notarized disk image from [Download WSurf](https://wsurf.app/download).
+Open it and drag WSurf to Applications. [GitHub Releases](https://github.com/wsagency/wsurf/releases)
+hosts the original files and release notes and is the fallback until a public
+signed release is available. See [public download stats](https://wsurf.app/downloads/).
 
 This README describes the current source. See the [release notes](CHANGELOG.md)
 for upstream historical release facts and WSurf changes; historical entries are
@@ -331,14 +330,22 @@ the website deployment.
 
 ### Cloudflare Workers
 
-[`wrangler.jsonc`](wrangler.jsonc) defines the assets-only Worker `wsurf-site`
+[`wrangler.jsonc`](wrangler.jsonc) defines the Worker `wsurf-site`
 with `./wsurf.app` as its document root and `workers_dev` disabled. The existing
 `wsurf.app` Custom Domain is managed separately: the configuration deliberately
 omits `routes`, so recurring deployments do not need DNS or domain permissions.
 [`wsurf.app/_headers`](wsurf.app/_headers) sets the association file's
 `Content-Type: application/json`. The existing hidden `.well-known` file and
-its app identity are preserved. No JavaScript Worker, website build, or
-application dependencies are required.
+its app identity are preserved.
+
+The [download Worker](worker/index.ts) redirects to disk images on GitHub
+Releases, which also hosts the Sparkle appcast and update archives. Its
+SQLite-backed Durable Object stores aggregate counts. It reconciles
+website download starts with GitHub counts and shows daily totals in UTC.
+GitHub-only downloads appear on the day the Worker sees the increase.
+The website uses no cookies or client scripts and the counter stores no
+IP addresses or user-agent strings. Wrangler provisions the Durable
+Object as part of deployment.
 
 The sole production deploy path is GitHub Actions: a PR merged into `main` in
 `wsagency/wsurf` triggers the existing `CI` workflow. After that exact commit's

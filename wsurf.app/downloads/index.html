@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Public daily download counts for WSurf disk images and Sparkle updates.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://wsurf.app/downloads/">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/design-system/tokens.css">
+  <link rel="stylesheet" href="/design-system/components/bundle.css">
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/downloads/downloads.css">
+  <title>Downloads — WSurf</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a class="ws-lockup" href="/" aria-label="WSurf home">
+      <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/design-system/assets/Lockup/lockup-dark.svg">
+          <img src="/design-system/assets/Lockup/lockup-light.svg" width="146" height="32" alt="">
+        </picture>
+    </a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/#features">Features</a>
+      <a href="/#assistant">Assistant</a>
+      <a href="/design-system/">Design system</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/downloads/" aria-current="page">Downloads</a>
+      <a href="/#build">Build</a>
+      <a href="https://github.com/wsagency/wsurf">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="main" class="downloads-page wrap">
+    <h1 class="hero-title">Downloads</h1>
+    <p class="meta-caption" data-ws-static>Live counts are available on <a href="https://wsurf.app/downloads/">wsurf.app</a>.</p>
+
+    <div class="downloads-grid" data-ws-live hidden>
+      <section class="panel" aria-labelledby="total-title">
+        <h2 class="card-title" id="total-title">Total DMG downloads</h2>
+        <p class="download-number" data-ws-total>0</p>
+      </section>
+      <section class="panel" aria-labelledby="recent-title">
+        <h2 class="card-title" id="recent-title">Recent downloads</h2>
+        <dl class="downloads-recent">
+          <div><dt>Today (UTC)</dt><dd class="download-number" data-ws-today>0</dd></div>
+          <div><dt>Last 30 days</dt><dd class="download-number" data-ws-month>0</dd></div>
+        </dl>
+      </section>
+      <section class="panel" aria-labelledby="latest-title">
+        <h2 class="card-title" id="latest-title">Latest version</h2>
+        <p class="download-version" data-ws-latest>No public signed release yet</p>
+        <a class="ws-button ws-button--primary home-btn" href="/download" data-ws-download hidden>Download WSurf</a>
+      </section>
+    </div>
+
+    <section class="downloads-section" aria-labelledby="daily-title" data-ws-live hidden>
+      <div class="section-heading">
+        <h2 class="section-title" id="daily-title">Daily DMG downloads</h2>
+        <p class="section-lede">Last 30 days, in UTC.</p>
+      </div>
+      <div class="panel">
+        <svg class="download-chart" viewBox="0 0 720 120" role="img" aria-labelledby="chart-title">
+          <title id="chart-title">Daily DMG downloads, last 30 days</title>
+          <g data-ws-bars></g>
+        </svg>
+        <div class="download-chart-labels" aria-hidden="true"><span data-ws-first-day></span><span>Today</span></div>
+      </div>
+      <table class="downloads-table">
+        <caption>Daily counts</caption>
+        <thead><tr><th scope="col">Date (UTC)</th><th scope="col">DMG downloads</th></tr></thead>
+        <tbody data-ws-daily></tbody>
+      </table>
+    </section>
+
+    <section class="downloads-section" aria-labelledby="versions-title" data-ws-version-table hidden>
+      <h2 class="section-title" id="versions-title">Downloads by version</h2>
+      <table class="downloads-table" aria-labelledby="versions-title">
+        <thead><tr><th scope="col">Version</th><th scope="col">Published (UTC)</th><th scope="col">DMG downloads</th><th scope="col">Sparkle updates</th></tr></thead>
+        <tbody data-ws-versions></tbody>
+      </table>
+    </section>
+
+    <p class="body-copy downloads-note">Counted on the server when a download starts, combined with GitHub Release counts. No cookies, no IP addresses, no client scripts.</p>
+  </main>
+
+  <footer class="site-footer wrap">
+    <div class="footer-brand">
+      <a class="ws-lockup ws-lockup--footer" href="/" aria-label="WSurf home">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/design-system/assets/Lockup/lockup-dark.svg">
+          <img src="/design-system/assets/Lockup/lockup-light.svg" width="109" height="24" alt="">
+        </picture>
+      </a>
+      <p>We love open source. Made by <a href="https://lukacin.com">Kristijan Lukacin</a> @ <a href="https://ws.agency">ws.agency</a></p>
+    </div>
+    <div class="footer-legal">
+      <nav aria-label="Project links">
+        <a href="/design-system/">Design system</a>
+        <a href="/changelog/">Changelog</a>
+        <a href="/downloads/" aria-current="page">Downloads</a>
+        <a href="https://github.com/wsagency/wsurf/blob/main/LICENSE">License</a>
+        <a href="https://github.com/wsagency/wsurf/blob/main/NOTICE">Attributions</a>
+        <a href="https://github.com/wsagency/wsurf/blob/main/SECURITY.md">Security</a>
+        <a href="https://github.com/wsagency/wsurf/blob/main/MCP.md">MCP</a>
+        <a href="https://github.com/wsagency/wsurf/blob/main/CONTRIBUTING.md">Contribute</a>
+      </nav>
+      <p>An independent fork of <a href="https://github.com/kavoye/linen-browser">Linen by Kavoye</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>
