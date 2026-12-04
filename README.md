@@ -343,9 +343,11 @@ Releases, which also hosts the Sparkle appcast and update archives. Its
 SQLite-backed Durable Object stores aggregate counts. It reconciles
 website download starts with GitHub counts and shows daily totals in UTC.
 GitHub-only downloads appear on the day the Worker sees the increase.
-The website uses no cookies or client scripts and the counter stores no
-IP addresses or user-agent strings. Wrangler provisions the Durable
-Object as part of deployment.
+The website sets no cookies; it uses cookie-free Cloudflare Web Analytics
+and Workers Observability (plus first-party `/webmcp.js` on `/`, `/docs/`
+and `/mcp/`), while the counter's storage holds no IP addresses or
+user-agent strings. Wrangler provisions the Durable Object as part of
+deployment.
 
 The sole production deploy path is GitHub Actions: a PR merged into `main` in
 `wsagency/wsurf` triggers the existing `CI` workflow. After that exact commit's
