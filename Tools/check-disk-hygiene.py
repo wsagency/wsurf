@@ -9,6 +9,7 @@ WSURF_FREE_DISK_GB_OVERRIDE pointing into it, so the real X directory and /tmp/w
 
 from __future__ import annotations  # /usr/bin/python3 is 3.9
 
+import json
 import os
 import subprocess
 import tempfile
@@ -164,8 +165,11 @@ def check_instructions() -> None:
     assert "## Pro Disk Hygiene Rules (MANDATORY" in agents
     for needle in ("code_sign_clone", "wsurf-run-XXXXXX", "/tmp/wsurf-cvs/pro.lock", ".xcresult", "git worktree prune",
                    "30 GB", "wsurf-site", ".github/workflows/deploy-site.yml", "CLOUDFLARE_API_TOKEN",
-                   ".well-known/apple-app-site-association", "_headers", "wrangler.jsonc"):
+                   ".well-known/apple-app-site-association", "_headers", "wrangler.jsonc",
+                   "Co-Authored-By"):
         assert needle in agents, f"AGENTS.md lacks {needle}"
+    claude_settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
+    assert claude_settings.get("attribution") == {"commit": "", "pr": ""}, claude_settings
 
 
 def check_cleaner(tmp: Path) -> None:

@@ -11,6 +11,7 @@ These rules apply to all code, documentation, and configuration changes in this 
 - Keep build output and DerivedData local to your worktree; do not reuse another worktree's build directory.
 - Integrate changes only through a PR targeting `main`, after review and required CI checks pass. Never commit or push changes directly to `main`.
 - Remotes: `origin` is `wsagency/wsurf`; `upstream` is `kavoye/linen-browser`, the project WSurf is based on. Always push to `origin` and open PRs against `wsagency/wsurf` `main` (with `gh`, pass `--repo wsagency/wsurf`).
+- Commit attribution: Never add `Co-Authored-By:` trailers or AI/agent attribution footers (Claude, Anthropic, Codex, Antigravity, etc.) to commit messages or pull request descriptions. All commits are authored solely under the maintainer's configured Git identity (`klukacin`).
 - Local development builds, tests, and PR validation builds are allowed on feature branches. Release builds and deployments, including signed previews, use only PR-merged commits on `main` after CI passes. Release tags must point to commits on `main`; never deploy a feature branch or dirty working tree.
 
 Follow [CONTRIBUTING.md](CONTRIBUTING.md#development-workflow) for the worktree setup and PR checklist, and [RELEASING.md](RELEASING.md#source-and-deployment-policy) for release and deployment gates.
