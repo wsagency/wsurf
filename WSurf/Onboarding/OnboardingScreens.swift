@@ -240,6 +240,70 @@ extension OnboardingUI {
         }
     }
 
+    struct PasswordsScreen: View {
+        let coordinator: AppCoordinator
+        let model: OnboardingModel
+        let clock: ShimmerClock
+
+        var body: some View {
+            Screen {
+                Heading(
+                    title: "Import your passwords",
+                    caption: "Move passwords, passkeys and verification codes from Apple Passwords into WSurf’s encrypted vault."
+                )
+
+                SettingsCard {
+                    DetailRow(
+                        title: "Apple Passwords",
+                        caption: "In Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically."
+                    ) {
+                        SettingsButton(
+                            title: "Open Apple Passwords",
+                            minWidth: OnboardingUI.actionWidth
+                        ) {
+                            model.openApplePasswords()
+                        }
+                    }
+
+                    RowSeparator()
+
+                    DetailRow(
+                        title: "CSV or backup file",
+                        caption: "Create a vault and import a CSV file or WSurf backup in Settings → Autofill."
+                    ) {
+                        SettingsButton(
+                            title: "Open Settings",
+                            minWidth: OnboardingUI.actionWidth
+                        ) {
+                            OnboardingUI.openPasswordSettings(model: model, coordinator: coordinator)
+                        }
+                    }
+                }
+                .frame(width: OnboardingUI.columnWidth)
+                .multilineTextAlignment(.leading)
+                .padding(.top, 24)
+
+                if model.applePasswordsUnavailable {
+                    Text("Open the Passwords app from Applications, then choose File → Export Data to Another App…")
+                        .font(Theme.Font.label)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: OnboardingUI.columnWidth)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                }
+
+                Actions(
+                    primary: "Continue",
+                    primaryAction: {
+                        OnboardingUI.advance(model: model, coordinator: coordinator, clock: clock)
+                    },
+                    secondary: "Back",
+                    secondaryAction: { OnboardingUI.back(model: model) }
+                )
+            }
+        }
+    }
+
     struct FinishScreen: View {
         let coordinator: AppCoordinator
         let model: OnboardingModel

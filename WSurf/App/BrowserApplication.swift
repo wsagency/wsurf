@@ -754,7 +754,11 @@ final class BrowserApplication {
 
     /// Opens the credential page in the window external links go to: never a private window, which keeps no vault.
     private func showCredentialExchange() {
-        (externalLinkTarget ?? newWindow(profile: ProfileStore.shared.current)).openSettings(.autofill)
+        let target = externalLinkTarget ?? newWindow(profile: ProfileStore.shared.current)
+        target.openSettings(.autofill)
+        if target.onboarding.isPresented {
+            OnboardingUI.finish(model: target.onboarding, coordinator: target)
+        }
     }
 
     var canReopenWindow: Bool {
