@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Accessibility — WCAG 2.2 Level AA statement for WSurf</title>
+  <meta name="description" content="WSurf&#x27;s WCAG 2.2 Level AA accessibility statement for wsurf.app and the native macOS app: contrast in Day and Night, keyboard and VoiceOver support, reduced motion, focus visibility and target sizes.">
+  <meta name="author" content="WS Agency">
+  <meta name="robots" content="index, follow">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://wsurf.app/accessibility/">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="WSurf for AI agents">
+  <link rel="service-desc" type="application/json" href="/openapi.json">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="WSurf">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Accessibility — WCAG 2.2 Level AA statement for WSurf">
+  <meta property="og:description" content="WSurf&#x27;s WCAG 2.2 Level AA accessibility statement for wsurf.app and the native macOS app: contrast in Day and Night, keyboard and VoiceOver support, reduced motion, focus visibility and target sizes.">
+  <meta property="og:url" content="https://wsurf.app/accessibility/">
+  <meta property="og:image" content="https://wsurf.app/media/og-wsurf.png">
+  <meta property="og:image:alt" content="WSurf, the source-available macOS browser. Fully private. Fully yours.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Accessibility — WCAG 2.2 Level AA statement for WSurf">
+  <meta name="twitter:description" content="WSurf&#x27;s WCAG 2.2 Level AA accessibility statement for wsurf.app and the native macOS app: contrast in Day and Night, keyboard and VoiceOver support, reduced motion, focus visibility and target sizes.">
+  <meta name="twitter:image" content="https://wsurf.app/media/og-wsurf.png">
+  <link rel="stylesheet" href="/design-system/tokens.css">
+  <link rel="stylesheet" href="/design-system/components/bundle.css">
+  <link rel="stylesheet" href="/pages.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://ws.agency/#organization",
+        "name": "WS Agency",
+        "legalName": "WEB rješenja d.o.o.",
+        "url": "https://ws.agency/",
+        "email": "hello@ws.agency",
+        "telephone": "+38513445884",
+        "taxID": "97669668809",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Markuševečka cesta 115",
+          "postalCode": "10040",
+          "addressLocality": "Zagreb",
+          "addressCountry": "HR"
+        }
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://wsurf.app/accessibility/#webpage",
+        "url": "https://wsurf.app/accessibility/",
+        "name": "Accessibility — WCAG 2.2 Level AA statement for WSurf",
+        "description": "WSurf's WCAG 2.2 Level AA accessibility statement for wsurf.app and the native macOS app: contrast in Day and Night, keyboard and VoiceOver support, reduced motion, focus visibility and target sizes.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@type": "WebSite",
+          "@id": "https://wsurf.app/#website",
+          "name": "WSurf",
+          "url": "https://wsurf.app/"
+        },
+        "about": {
+          "@id": "https://wsurf.app/#software"
+        },
+        "publisher": {
+          "@id": "https://ws.agency/#organization"
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header wrap">
+    <a class="ws-lockup" href="/" aria-label="WSurf home">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="/design-system/assets/Lockup/lockup-dark.svg">
+        <img src="/design-system/assets/Lockup/lockup-light.svg" width="146" height="32" alt="">
+      </picture>
+    </a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/#features">Features</a>
+      <a href="/#assistant">Assistant</a>
+      <a href="/mcp/">MCP</a>
+      <a href="/docs/">Docs</a>
+      <a href="/pricing/">Pricing</a>
+      <a href="/changelog/">Changelog</a>
+      <a href="/downloads/">Downloads</a>
+      <a href="https://github.com/wsagency/wsurf">GitHub <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="page-head wrap" aria-labelledby="page-title">
+      <p class="ws-eyebrow eyebrow">Accessibility statement</p>
+      <h1 class="hero-title" id="page-title">WCAG 2.2 <span>Level AA.</span></h1>
+      <p class="section-lede">WS Agency is committed to making WSurf and wsurf.app usable by everyone. This statement describes how the website conforms to the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA, how the native macOS app supports assistive technology, and how to tell us about a barrier.</p>
+      <ul class="badge-row" aria-label="Accessibility at a glance">
+        <li class="badge badge--accent"><span class="badge__dot" aria-hidden="true"></span>WCAG 2.2 AA target</li>
+        <li class="badge">Day &amp; Night verified</li>
+        <li class="badge">Keyboard &amp; VoiceOver</li>
+        <li class="badge">Reduced motion</li>
+      </ul>
+    </section>
+
+    <div class="page-section wrap doc-layout">
+      <nav class="doc-toc" aria-labelledby="toc-title">
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#status">Conformance status</a></li>
+          <li><a href="#contrast">Contrast</a></li>
+          <li><a href="#website">Website measures</a></li>
+          <li><a href="#app">The macOS app</a></li>
+          <li><a href="#limits">Known limitations</a></li>
+          <li><a href="#feedback">Feedback</a></li>
+        </ol>
+      </nav>
+
+      <article class="prose">
+        <h2 id="status">Conformance status</h2>
+        <p>The website at <strong>wsurf.app</strong> is designed and tested to conform to <strong>WCAG 2.2 Level AA</strong>. Every page is static, server-rendered HTML with a strict Content Security Policy: all content and navigation work without JavaScript, third-party code or cookies.</p>
+        <p>This statement is based on a self-assessment that includes an automated audit of every page and stylesheet: colour contrast in both appearances, page language, a single <code class="inline-code">h1</code> with no skipped heading levels, a skip link and <code class="inline-code">main</code> landmark, table header scopes, target sizes, anchor offsets, reduced-motion fallbacks and the absence of inline styles.</p>
+
+        <h2 id="contrast">Contrast in Day and Night</h2>
+        <p>Text meets at least <strong>4.5:1</strong> against every surface it sits on; large headings, focus rings and control borders meet at least <strong>3:1</strong>. The lowest measured ratio for each text role:</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="contrast-caption">
+          <table class="data-table">
+            <caption id="contrast-caption">Lowest contrast ratio of each text role across page, card, sidebar and tinted surfaces.</caption>
+            <thead><tr><th scope="col">Role</th><th scope="col">Day</th><th scope="col">Night</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Primary text</th><td>13.67:1</td><td>10.32:1</td></tr>
+              <tr><th scope="row">Secondary text</th><td>4.86:1</td><td>4.76:1</td></tr>
+              <tr><th scope="row">Links and actions (violet)</th><td>7.41:1</td><td>4.89:1</td></tr>
+              <tr><th scope="row">Assistant status (mint)</th><td>4.67:1</td><td>6.11:1</td></tr>
+              <tr><th scope="row">Primary button label</th><td>9.12:1</td><td>4.78:1</td></tr>
+              <tr><th scope="row">Focus ring</th><td>7.41:1</td><td>5.33:1</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>To keep that margin, the website lifts Night secondary text to <code class="inline-code">#A1A1A6</code> and deepens the Day success, warning and danger inks so they also pass on the recessed sidebar surface.</p>
+
+        <h2 id="website">Website measures</h2>
+        <ul>
+          <li><strong>Keyboard.</strong> Every link, button, disclosure and scrollable region is reachable with <kbd>Tab</kbd>, in reading order. A “Skip to content” link is the first stop on every page.</li>
+          <li><strong>Visible focus.</strong> A solid 2&nbsp;px focus ring with a 2&nbsp;px offset marks the focused element, and nothing sticky can cover it.</li>
+          <li><strong>Target size.</strong> Navigation links, buttons and footer links are at least 44&nbsp;px tall, above the 24&nbsp;px WCAG 2.2 minimum.</li>
+          <li><strong>Reduced motion.</strong> With Reduce Motion turned on, the homepage film is replaced by a still image, smooth scrolling and animations stop, and every product film keeps its controls and a text description.</li>
+          <li><strong>Films.</strong> Films are muted, carry playback controls and have a written description of each act.</li>
+          <li><strong>Tables.</strong> Comparison and data tables use header cells with scopes and captions. Wide tables scroll inside a labelled, focusable region so the page itself never scrolls sideways.</li>
+          <li><strong>Structure.</strong> Each page declares English, has one main heading, uses landmarks for header, navigation, main content and footer, and gives every anchored section a scroll offset.</li>
+          <li><strong>Resize and reflow.</strong> Layouts reflow down to 320&nbsp;px wide and text can be enlarged to 200% without loss of content.</li>
+          <li><strong>Colour independence.</strong> Violet marks people’s actions and mint marks assistant activity, but both always come with text such as “Reading 2 tabs”.</li>
+        </ul>
+
+        <h2 id="app">The native macOS app</h2>
+        <ul>
+          <li>WSurf is built with SwiftUI and AppKit and uses standard macOS controls and menus that VoiceOver and Full Keyboard Access understand.</li>
+          <li>Settings rows keep visible labels, keyboard behaviour and VoiceOver descriptions; the connected-agent badge is announced by VoiceOver, and its <strong>Stop</strong> button works from the keyboard (<kbd>⌥⌘.</kbd>).</li>
+          <li>Window modes, Passwords and the assistant have keyboard shortcuts, listed in the <a href="/docs/#windows">docs</a>.</li>
+          <li>Themes follow the system appearance, sidebar rows respond to Increase Contrast, and the app checks theme colours for readable contrast.</li>
+          <li>Sidebar reveals, the Reader and voice visuals respect Reduce Motion.</li>
+        </ul>
+
+        <h2 id="limits">Known limitations</h2>
+        <ul>
+          <li>Product films are illustrated walkthroughs without speech; their text descriptions convey the same steps.</li>
+          <li>Accessibility inside webpages you visit depends on those websites and on the WebKit or Chromium engine rendering them.</li>
+          <li>Embedded Chromium tabs give VoiceOver less than WebKit tabs (for example, no live focus or text-selection tracking); WebKit stays the default engine for every site.</li>
+        </ul>
+
+        <h2 id="feedback">Feedback and contact</h2>
+        <p>If you meet a barrier on wsurf.app or in WSurf, write to <a href="mailto:hello@ws.agency?subject=Accessibility">hello@ws.agency</a> with the page or screen and what you were trying to do, or open a <a href="https://github.com/wsagency/wsurf/issues">GitHub issue</a>. You can also reach WS Agency by phone on <a href="tel:+38513445884">+385 1 3445 884</a> or by post at Markuševečka cesta 115, 10040 Zagreb, Croatia.</p>
+        <p class="meta-caption">Statement prepared on 4 December 2026 by WS Agency through self-assessment.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer site-footer--full">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="ws-lockup ws-lockup--footer" href="/" aria-label="WSurf home">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="/design-system/assets/Lockup/lockup-dark.svg">
+            <img src="/design-system/assets/Lockup/lockup-light.svg" width="109" height="24" alt="">
+          </picture>
+        </a>
+        <p class="footer-owner">WSurf is developed and owned by <strong>WS Agency</strong> (<span lang="hr">WEB rješenja d.o.o.</span>), Zagreb, Croatia. An independent fork of <a href="https://github.com/kavoye/linen-browser">Linen by Kavoye</a>, with upstream attribution kept in <a href="https://github.com/wsagency/wsurf/blob/main/NOTICE">NOTICE</a>.</p>
+        <a class="wcag-badge" href="/accessibility/"><span class="wcag-badge__mark" aria-hidden="true">AA</span><span>WCAG 2.2 Level AA</span></a>
+        <a class="wsa-credit" data-identity="original" data-appearance="auto" href="https://ws.agency/" aria-label="Made with love by WS Agency"><span class="wsa-credit-symbols"><svg class="wsa-heart" width="20.48" height="20" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0.67 0.17 22.66 22.13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M12 21C10 19 2 13 2 7a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 6-8 12-10 14Z"/></svg><img class="wsa-on-light" src="/brand/ws-agency/sign-color.svg" width="48" height="20" alt=""><img class="wsa-on-dark" src="/brand/ws-agency/sign-white.svg" width="48" height="20" alt=""></span></a>
+      </div>
+      <nav class="footer-nav" aria-label="Site">
+        <div class="footer-col">
+          <h2 class="footer-heading">Product</h2>
+          <ul>
+            <li><a href="/#features">Features</a></li>
+            <li><a href="/#benchmarks">Benchmarks</a></li>
+            <li><a href="/#compare">Compare browsers</a></li>
+            <li><a href="/pricing/">Pricing</a></li>
+            <li><a href="/downloads/">Downloads</a></li>
+            <li><a href="/changelog/">Changelog</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2 class="footer-heading">Developers</h2>
+          <ul>
+            <li><a href="/mcp/">MCP</a></li>
+            <li><a href="/docs/">Docs</a></li>
+            <li><a href="/design-system/">Design system</a></li>
+            <li><a href="https://github.com/wsagency/wsurf">GitHub <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/MCP.md">MCP.md <span aria-hidden="true">↗</span></a></li>
+            <li><a href="/llms.txt">For AI agents: /llms.txt</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h2 class="footer-heading">Company</h2>
+          <ul>
+            <li><a href="/about/">About</a></li>
+            <li><a href="/contact/">Contact</a></li>
+            <li><a href="/privacy/">Privacy</a></li>
+            <li><a href="/accessibility/" aria-current="page">Accessibility</a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/LICENSE">LICENSE <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/NOTICE">NOTICE <span aria-hidden="true">↗</span></a></li>
+            <li><a href="https://github.com/wsagency/wsurf/blob/main/SECURITY.md">SECURITY <span aria-hidden="true">↗</span></a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="wrap footer-base">
+      <p>© 2026 WS Agency (<span lang="hr">WEB rješenja d.o.o.</span>). Source-available under the Business Source License 1.1.</p>
+      <p>No cookies. No analytics. No client tracking.</p>
+    </div>
+  </footer>
+</body>
+</html>
