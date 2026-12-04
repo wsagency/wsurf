@@ -181,6 +181,10 @@ final class BrowserPage: NSView {
     }
     var observations: [NSKeyValueObservation] = []
     var nativeAudioObserver: NativeAudioObserver?
+    var inspectorFrameObserver: NSObjectProtocol?
+    var inspectorObscuredObserver: NSKeyValueObservation?
+    weak var observedInspectorView: WKWebView?
+    var isAdjustingInspectorLayout = false
     private let navigations = NSMapTable<WKNavigation, PageNavigation>(keyOptions: .weakMemory, valueOptions: .weakMemory)
     static let owners = NSMapTable<WKWebView, BrowserPage>(keyOptions: .weakMemory, valueOptions: .weakMemory)
     private static let scriptWorlds = NSMapTable<WKUserScript, WKContentWorld>(keyOptions: .weakMemory, valueOptions: .strongMemory)
@@ -222,8 +226,35 @@ final class BrowserPage: NSView {
     required init?(coder: NSCoder) {
         nil
     }
+
+    isolated deinit {
+        stopObservingInspector()
+    }
+
+    /// WebKit's docked Web Inspector lays out its sibling `WKWebView` using unflipped AppKit coordinates
+    /// (`y = 0` at the bottom), so WebKit pages stay unflipped while Chromium keeps top-left coordinates.
     override var isFlipped: Bool {
-        true
+        chromium != nil
+    }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        handleAddedInspectorSubview(subview)
+    }
+
+    override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        handleRemovedInspectorSubview(subview)
+    }
+
+    override func layout() {
+        super.layout()
+        normalizeDockedInspectorLayout()
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        normalizeDockedInspectorLayout()
     }
     override var acceptsFirstResponder: Bool {
         !closed
