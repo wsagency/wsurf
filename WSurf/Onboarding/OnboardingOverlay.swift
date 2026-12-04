@@ -75,7 +75,7 @@ enum OnboardingUI {
         }
     }
 
-    /// Routes directly to Settings → Autofill & Passwords before dismissing onboarding so `isShowingSettings`
+    /// Routes directly to Settings → Autofill before dismissing onboarding so `isShowingSettings`
     /// keeps `finish` from pulling focus back to the address bar.
     static func openPasswordSettings(model: OnboardingModel, coordinator: AppCoordinator) {
         coordinator.openSettings(.autofill)

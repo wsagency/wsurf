@@ -51,13 +51,13 @@ final class OnboardingModel {
     /// What asks the system to make WSurf the default. A test passes a counter, so none reaches LaunchServices.
     private let defaultBrowserRequest: @MainActor () async -> DefaultBrowser.Outcome
     /// Launches Apple Passwords when requested during setup. Injected in tests so none launches system apps.
-    private let applePasswordsLauncher: @MainActor () -> Bool
+    private let applePasswordsLauncher: @MainActor () async -> Bool
 
     init(
         defaults: UserDefaults = .standard,
         defaultBrowserCheck: @escaping () -> Bool = { DefaultBrowser.isCurrent },
         defaultBrowserRequest: @escaping @MainActor () async -> DefaultBrowser.Outcome = { await DefaultBrowser.request() },
-        applePasswordsLauncher: @escaping @MainActor () -> Bool = { OnboardingModel.launchApplePasswords() }
+        applePasswordsLauncher: @escaping @MainActor () async -> Bool = { await OnboardingModel.launchApplePasswords() }
     ) {
         self.defaults = defaults
         self.defaultBrowserCheck = defaultBrowserCheck
@@ -134,14 +134,20 @@ final class OnboardingModel {
 
     /// Opens macOS Passwords so the user can export logins and passkeys to WSurf via Credential Exchange.
     func openApplePasswords() {
-        applePasswordsUnavailable = !applePasswordsLauncher()
+        Task {
+            applePasswordsUnavailable = !(await applePasswordsLauncher())
+        }
     }
 
-    private static func launchApplePasswords() -> Bool {
+    private static func launchApplePasswords() async -> Bool {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Passwords") else {
             return false
         }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-        return true
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            return true
+        } catch {
+            return false
+        }
     }
 }

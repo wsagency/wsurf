@@ -177,7 +177,7 @@ struct OnboardingModelTests {
         #expect(await waitUntil { requests == 1 })
     }
 
-    @Test func openApplePasswordsLaunchesThroughInjectedHandlerAndTracksAvailability() {
+    @Test func openApplePasswordsLaunchesThroughInjectedHandlerAndTracksAvailability() async {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
         var launches = 0
@@ -193,18 +193,16 @@ struct OnboardingModelTests {
         #expect(!model.applePasswordsUnavailable)
 
         model.openApplePasswords()
-        #expect(launches == 1)
+        #expect(await waitUntil { launches == 1 })
         #expect(!model.applePasswordsUnavailable)
 
         available = false
         model.openApplePasswords()
-        #expect(launches == 2)
-        #expect(model.applePasswordsUnavailable)
+        #expect(await waitUntil { launches == 2 && model.applePasswordsUnavailable })
 
         available = true
         model.openApplePasswords()
-        #expect(launches == 3)
-        #expect(!model.applePasswordsUnavailable)
+        #expect(await waitUntil { launches == 3 && !model.applePasswordsUnavailable })
     }
 
     private func makeDefaults() -> (UserDefaults, String) {

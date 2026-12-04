@@ -15468,13 +15468,13 @@
         }
       }
     },
-    "Create a vault and import a CSV file or WSurf backup in Settings → Passwords." : {
+    "Create a vault and import a CSV file or WSurf backup in Settings → Autofill." : {
       "comment" : "Caption under CSV or backup file on the password import onboarding screen.",
       "localizations" : {
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Izradite trezor i uvezite CSV datoteku ili WSurf sigurnosnu kopiju u Postavke → Lozinke."
+            "value" : "Izradite trezor i uvezite CSV datoteku ili WSurf sigurnosnu kopiju u Settings → Autofill."
           }
         }
       }
@@ -15512,8 +15512,19 @@
         }
       }
     },
+    "Open Apple Passwords" : {
+      "comment" : "Button on the password import onboarding screen that opens Apple’s Passwords app. Title Case.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvori Apple Lozinke"
+          }
+        }
+      }
+    },
     "Open Settings" : {
-      "comment" : "Button on the password import onboarding screen that opens Settings → Passwords.",
+      "comment" : "Button on the password import onboarding screen that opens Settings → Autofill.",
       "localizations" : {
         "hr" : {
           "stringUnit" : {

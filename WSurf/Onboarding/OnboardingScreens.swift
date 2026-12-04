@@ -258,7 +258,7 @@ extension OnboardingUI {
                         caption: "In Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically."
                     ) {
                         SettingsButton(
-                            title: "Open Passwords",
+                            title: "Open Apple Passwords",
                             minWidth: OnboardingUI.actionWidth
                         ) {
                             model.openApplePasswords()
@@ -269,7 +269,7 @@ extension OnboardingUI {
 
                     DetailRow(
                         title: "CSV or backup file",
-                        caption: "Create a vault and import a CSV file or WSurf backup in Settings → Passwords."
+                        caption: "Create a vault and import a CSV file or WSurf backup in Settings → Autofill."
                     ) {
                         SettingsButton(
                             title: "Open Settings",
@@ -287,6 +287,8 @@ extension OnboardingUI {
                     Text("Open the Passwords app from Applications, then choose File → Export Data to Another App…")
                         .font(Theme.Font.label)
                         .foregroundStyle(.secondary)
+                        .frame(maxWidth: OnboardingUI.columnWidth)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 10)
                 }
 
