@@ -602,6 +602,7 @@ final class BrowserApplication {
     func newWindow(
         opening url: URL,
         openerSignIn: BrowserTab.OpenerSignIn?,
+        inheritedEngine: BrowserEngine? = nil,
         linkPlacement: BrowserModel.LinkPlacement? = nil,
         profile: Profile,
         settingsOwner: Profile,
@@ -612,7 +613,14 @@ final class BrowserApplication {
             profile: profile, settingsOwner: settingsOwner, windowID: UUID(), kind: .standard,
             joining: nil, profileCatalog: profileCatalog ?? self.profileCatalog
         )
-        coordinator.prepareBrowser(restoring: false, show: show, urls: [url], openerSignIn: openerSignIn, linkPlacement: linkPlacement)
+        coordinator.prepareBrowser(
+            restoring: false,
+            show: show,
+            urls: [url],
+            openerSignIn: openerSignIn,
+            inheritedEngine: inheritedEngine,
+            linkPlacement: linkPlacement
+        )
         finishNewWindow(coordinator, show: show)
         return coordinator
     }

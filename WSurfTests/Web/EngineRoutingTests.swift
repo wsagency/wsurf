@@ -11,6 +11,8 @@ import WebKit
 /// Google refuses sign-in from embedded Chromium, so its sign-in runs in WebKit, and the redirect chain after it stays
 /// there instead of bouncing between engines.
 @MainActor
+// Window-spawning tests share ProfileStore.shared.current, so this suite runs serialized.
+@Suite(.serialized)
 struct EngineRoutingTests {
     func temporaryPermissions() -> SitePermissions {
         SitePermissions(storageURL: FileManager.default.temporaryDirectory
@@ -645,11 +647,7 @@ extension EngineRoutingTests {
     }
 
     @Test(.boundedWebViews) func openLinkInNewWindowInheritsSignInWithoutClobberingPinsAndNeverInPrivateWindows() async throws {
-        let app = BrowserApplication()
-        let profile = Profile(id: UUID(), name: "Meet window test", symbol: "person", color: .gray)
-        Profile.dataStoreForTesting[profile.id] = .nonPersistent()
-        var failure: Error?
-        do {
+        try await withIsolatedProfile("Meet window test") { app, profile in
             let calendar = try #require(URL(string: "https://calendar.google.com/calendar/u/0/r/week?pli=1"))
             let signIn = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
             let meet = try #require(URL(string: "https://meet.google.com/uag-ohsc-hbw?authuser=1"))
@@ -682,20 +680,10 @@ extension EngineRoutingTests {
             #expect(privateTab.pendingOpenerSignIn == nil)
             privateWindow.browser.sitePermissions.setEngine(.chromium, for: SitePermissions.origin(for: meet))
             #expect(privateTab.preferredEngine(for: meet) == .chromium)
-        } catch {
-            failure = error
-        }
-        app.windows.forEach { $0.closeWindow() }
-        try? await app.clearDataOnQuitIfNeeded()
-        BrowserProfileContext.forget(profile.id)
-        try? await Profile.eraseLocalData(profile)
-        Profile.dataStoreForTesting[profile.id] = nil
-        if let failure {
-            throw failure
         }
     }
 
-    @Test(.boundedWebViews) func chromiumSignInPopupKeepsSameSitePopupsInChromiumAndFallsBackForUnrelatedSites() async throws {
+    @Test(.boundedWebViews) func chromiumSignInPopupKeepsUnrelatedPopupsInChromiumWithoutLeakingSignIn() async throws {
         let permissions = temporaryPermissions()
         let source = try #require(URL(string: "https://source.example/login"))
         let google = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
@@ -716,7 +704,7 @@ extension EngineRoutingTests {
         try #require(tab.permitsEngineNavigation(submission, isMainFrame: true))
         try #require(tab.signInEngine == .chromium)
 
-        // Same-site popup configured to WebKit stays in Chromium and resolves pendingOpenerSignIn.
+        // Same-site popup stays in Chromium and resolves pendingOpenerSignIn.
         let sameSitePage = tab.openChromiumPopup(sameSitePopup, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
         try #require(sameSitePage != nil)
         let sameSiteTab = try #require(browser.tabs.first { $0.liveView?.chromium === sameSitePage })
@@ -725,23 +713,45 @@ extension EngineRoutingTests {
         #expect(sameSiteTab.signInEngine == .chromium)
         #expect(sameSiteTab.pendingOpenerSignIn == nil)
 
-        // Unrelated WebKit popup falls back to a plain WebKit tab without inheriting Chromium sign-in.
+        // Unrelated popup inherits Chromium from the Chromium opener without inheriting its signInEngine hold,
+        // and still falls back to WebKit for WebKit-only origins.
         let unrelatedPage = tab.openChromiumPopup(unrelated, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
-        #expect(unrelatedPage == nil)
-        let unrelatedTab = try #require(browser.tabs.first { $0.urlString == unrelated.absoluteString })
-        _ = await unrelatedTab.waitForPendingNavigation()
+        try #require(unrelatedPage != nil)
+        let unrelatedTab = try #require(browser.tabs.first { $0.liveView?.chromium === unrelatedPage })
+        #expect(unrelatedTab.inheritedEngine == .chromium)
+        #expect(unrelatedTab.permitsEngineNavigation(URLRequest(url: unrelated), isMainFrame: true))
         #expect(unrelatedTab.signInEngine == nil)
+        #expect(unrelatedTab.pendingOpenerSignIn == nil)
+        #expect(unrelatedTab.loadedEngine == .chromium)
+        #expect(!unrelatedTab.permitsEngineNavigation(URLRequest(url: google), isMainFrame: true))
+        _ = await unrelatedTab.waitForPendingNavigation()
         #expect(unrelatedTab.loadedEngine == .webKit)
 
-        // about:blank popup stays in Chromium with deferred sign-in and leaves Chromium on unrelated navigation.
+        // about:blank popup stays in Chromium with deferred sign-in; navigating to an unrelated site drops signInEngine
+        // while staying Chromium via inheritedEngine, then switches to WebKit for WebKit-only origins.
         let blankPage = tab.openChromiumPopup(aboutBlank, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
         try #require(blankPage != nil)
         let blankTab = try #require(browser.tabs.first { $0.liveView?.chromium === blankPage })
+        #expect(blankTab.inheritedEngine == .chromium)
         #expect(blankTab.pendingOpenerSignIn == BrowserTab.OpenerSignIn(engine: .chromium, origin: "https://source.example"))
-        #expect(!blankTab.permitsEngineNavigation(URLRequest(url: unrelated), isMainFrame: true))
-        _ = await blankTab.waitForPendingNavigation()
+        #expect(blankTab.permitsEngineNavigation(URLRequest(url: unrelated), isMainFrame: true))
         #expect(blankTab.signInEngine == nil)
+        #expect(blankTab.pendingOpenerSignIn == nil)
+        #expect(blankTab.loadedEngine == .chromium)
+        #expect(!blankTab.permitsEngineNavigation(URLRequest(url: google), isMainFrame: true))
+        _ = await blankTab.waitForPendingNavigation()
         #expect(blankTab.loadedEngine == .webKit)
+
+        // A non-sign-in Chromium tab still opens a WebKit-only popup in WebKit.
+        let plainChromium = browser.makeTab(for: source)
+        browser.tabs.append(plainChromium)
+        plainChromium.urlString = source.absoluteString
+        try #require(plainChromium.page.engine == .chromium && plainChromium.signInEngine == nil)
+        let googlePage = plainChromium.openChromiumPopup(google, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
+        #expect(googlePage == nil)
+        let googleTab = try #require(browser.tabs.last { $0.urlString == google.absoluteString })
+        _ = await googleTab.waitForPendingNavigation()
+        #expect(googleTab.loadedEngine == .webKit)
     }
 
     @Test(.boundedWebViews, arguments: ["comparisonTab", "comparisonTabWithSignIn", "pinnedTab"])

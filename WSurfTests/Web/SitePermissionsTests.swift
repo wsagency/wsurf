@@ -37,7 +37,16 @@ struct SitePermissionsStoreTests {
         await reader.waitForPendingSave()
         let restored = SitePermissions(storageURL: file)
         #expect(restored.engine(for: "https://example.com") == .webKit)
+        #expect(restored.storedEngine(for: "https://example.com") == .webKit)
         #expect(restored.policy(for: "https://example.com", .camera) == .allow)
+
+        restored.clearEngine(for: "https://example.com")
+        await restored.waitForPendingSave()
+        let cleared = SitePermissions(storageURL: file)
+        #expect(cleared.storedEngine(for: "https://example.com") == nil)
+        #expect(!cleared.hasEngineSetting(for: "https://example.com"))
+        #expect(cleared.engine(for: "https://example.com") == .webKit)
+        #expect(cleared.policy(for: "https://example.com", .camera) == .allow)
     }
 
     @Test func googleSignInAlwaysOpensInWebKitAndOtherChoicesStay() async throws {

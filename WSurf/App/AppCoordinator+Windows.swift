@@ -169,6 +169,7 @@ extension AppCoordinator {
         return app.newWindow(
             opening: url,
             openerSignIn: opensPrivately ? nil : opener?.openerSignInContext,
+            inheritedEngine: opener?.linkInheritedEngine,
             linkPlacement: placement,
             profile: opensPrivately ? .privateBrowsing() : profiles.current,
             settingsOwner: settingsOwner,

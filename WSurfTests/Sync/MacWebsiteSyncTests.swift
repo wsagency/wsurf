@@ -749,9 +749,11 @@ struct MacWebsiteSyncTests {
         let b = try MacSettingsFixture(profile: profile, folder: folder.appending(path: "air"))
         defer { a.cleanup(); b.cleanup() }
         let url = "https://app.example.com:8443"
+        let webKitURL = "https://webkit.example.com"
         a.stores.permissions.set(.allow, for: url, .camera)
         a.stores.permissions.setAssistantAccess(.control, for: url)
         a.stores.permissions.setEngine(.chromium, for: url)
+        a.stores.permissions.setEngine(.webKit, for: webKitURL)
         a.stores.zoom.set(1.5, for: "www.example.com", defaultZoom: 1)
         a.stores.blocker.setExempt(true, for: "www.example.com")
         b.stores.permissions.set(.deny, for: url, .camera)
@@ -764,6 +766,7 @@ struct MacWebsiteSyncTests {
         #expect(b.stores.permissions.policy(for: url, .camera) == .deny)
         #expect(b.stores.permissions.assistantAccess(for: url) == .ask)
         #expect(b.stores.permissions.engine(for: url) == .chromium)
+        #expect(b.stores.permissions.storedEngine(for: webKitURL) == .webKit)
         #expect(b.stores.permissions.engine(for: "https://app.example.com") == .webKit)
         #expect(b.stores.zoom.level(for: "www.example.com") == 1.5)
         #expect(b.stores.zoom.level(for: "example.com") == nil)
@@ -784,6 +787,8 @@ struct MacWebsiteSyncTests {
         for key in records.keys {
             try b.adapter.apply(nil, key: key, for: .websiteSettings, profileID: profile.id)
         }
+        #expect(b.stores.permissions.storedEngine(for: url) == nil)
+        #expect(b.stores.permissions.storedEngine(for: webKitURL) == nil)
         #expect(b.stores.permissions.popups(for: "https://local.test") == .block)
         #expect(b.stores.permissions.policy(for: url, .camera) == .ask)
         #expect(b.stores.zoom.level(for: "www.example.com") == nil)
