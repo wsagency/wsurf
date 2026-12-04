@@ -583,6 +583,9 @@ final class BrowserModel {
     ) -> BrowserTab {
         if !tab.isMaterialised {
             tab.engine = tab.preferredEngine(for: url)
+            if tab.inheritedEngine != nil, tab.inheritedEngine != tab.engine {
+                tab.inheritedEngine = nil
+            }
         }
         // An assistant or MCP client may close the tab it opened without asking, so it stays out of the other windows.
         if transition == .agent {
@@ -676,6 +679,9 @@ final class BrowserModel {
         tab.applyOpenerSignIn(opener?.openerSignInContext, for: url)
         if !tab.isMaterialised {
             tab.engine = tab.preferredEngine(for: url)
+            if tab.inheritedEngine != nil, tab.inheritedEngine != tab.engine {
+                tab.inheritedEngine = nil
+            }
         }
         let keepsSession = tab.signInEngine != nil || tab.pendingOpenerSignIn != nil
         tab.load(url, transition: .link, startedByUser: !keepsSession, byPerson: true)

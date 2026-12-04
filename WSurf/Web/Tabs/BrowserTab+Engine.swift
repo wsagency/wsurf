@@ -62,6 +62,21 @@ extension BrowserTab {
         return loadedEngine ?? engine
     }
 
+    func canInheritLinkEngine(to destination: String) -> Bool {
+        guard extensionBaseURL == nil,
+              engineOverride == nil,
+              defaultEngineOverride == nil,
+              !destination.isEmpty,
+              !signInOrigin.isEmpty,
+              destination != signInOrigin,
+              !SitePermissions.webKitOnlyOrigins.contains(destination),
+              sitePermissions.storedEngine(for: destination) == nil,
+              pinnedEngine?.origin != destination else {
+            return false
+        }
+        return true
+    }
+
     /// The engine a newly opened tab in this window would choose for `origin` without a sign-in hold,
     /// single-tab pin, or comparison override.
     func newTabDefaultEngine(for origin: String) -> BrowserEngine {

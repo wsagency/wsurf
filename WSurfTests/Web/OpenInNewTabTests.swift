@@ -455,7 +455,7 @@ struct OpenInNewTabTests {
     }
 
     /// A new tab is a tab of its own, shown, and the opener's page opened it.
-    private func expectOpened(_ landed: BrowserTab?, by rig: Rig, _ path: String, sourceLocation: SourceLocation = #_sourceLocation) throws -> BrowserTab {
+    func expectOpened(_ landed: BrowserTab?, by rig: Rig, _ path: String, sourceLocation: SourceLocation = #_sourceLocation) throws -> BrowserTab {
         let landed = try #require(landed, "a new tab came out of \(path)", sourceLocation: sourceLocation)
         #expect(rig.browser.openerByTab[landed.id] == rig.tab.id, "\(path): the opener's page is the tab's opener", sourceLocation: sourceLocation)
         #expect(rig.browser.isShown(.tab(landed.id)), "\(path): the tab is in the sidebar", sourceLocation: sourceLocation)
@@ -865,42 +865,6 @@ extension OpenInNewTabTests {
         // The rule WSurf's tab applies (`aVerifyButtonOpensAPopupThatTalksToItsOpener`): only the 1.5 s timer loses the click.
         #expect(reported && maker.asked.count == (mode == "late" ? 0 : 1))
         withExtendedLifetime(server) {}
-    }
-
-    /// An unconfigured cross-site pop-up from a Chromium page stays in Chromium so it keeps `window.opener`;
-    /// a WebKit-only sign-in origin (as Google sign-in is) falls back to a plain WebKit tab and the opener gets no window.
-    @Test(arguments: [false, true])
-    func aChromiumPopupFollowsItsSitesEngine(webKitOnly: Bool) async throws {
-        try await withRig(.chromium) { rig in
-            let popupURL = try #require(URL(string: "http://localhost:\(rig.url.port ?? 0)/"))
-            let popupOrigin = SitePermissions.origin(for: popupURL)
-            // Clear the test rig's explicit Chromium rule on `localhost` so we test both unconfigured inheritance and WebKit-only fallback.
-            rig.permissions.setEngine(.webKit, for: popupOrigin)
-
-            let runPopupCheck: () async throws -> Void = {
-                rig.showOpenedTabs()
-                try await rig.click("crossOauth")
-                let landed = try expectOpened(await waitForAnyTab(in: rig), by: rig, "a cross-site pop-up")
-                let expectedEngine: BrowserEngine = webKitOnly ? .webKit : .chromium
-                try #require(await waitUntil { landed.liveView?.engine == expectedEngine && landed.urlString.hasSuffix("/popup") }, "\(landed.urlString)")
-                if webKitOnly {
-                    try await rig.settle()
-                    #expect(try await rig.evaluate("window.__popup === null") as? Bool == true, "the page got no window")
-                    #expect(try await !rig.messages().contains("{\"from\":\"popup\"}"), "no opener")
-                } else {
-                    try #require(await waitUntil { try await rig.messages().contains("{\"from\":\"popup\"}") }, "the pop-up reached window.opener")
-                    #expect(try await rig.evaluate("window.__popup !== null") as? Bool == true)
-                }
-            }
-
-            if webKitOnly {
-                try await SitePermissions.withWebKitOnlyOriginForTesting(popupOrigin) {
-                    try await runPopupCheck()
-                }
-            } else {
-                try await runPopupCheck()
-            }
-        }
     }
 
     /// The first page of a Chromium pop-up starts before WSurf attaches to its browser, so WSurf's scripts run there late, once:

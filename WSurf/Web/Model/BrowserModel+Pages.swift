@@ -173,18 +173,28 @@ extension BrowserModel {
         return SitePermissions.origin(for: url)
     }
     func setEngine(_ engine: BrowserEngine, for origin: String) async -> Bool {
+        await updateEngine(engine, for: origin)
+    }
+
+    /// Clears any website-specific engine override for `origin` and switches open tabs back to the unconfigured default.
+    func resetEngine(for origin: String) async -> Bool {
+        await updateEngine(nil, for: origin)
+    }
+
+    private func updateEngine(_ engine: BrowserEngine?, for origin: String) async -> Bool {
         let permissions = sitePermissions
         let canonical = SitePermissions.origin(for: URL(string: origin))
+        let targetEngine = engine ?? .webKit
         guard let scheme = URL(string: canonical)?.scheme?.lowercased(),
               scheme == "http" || scheme == "https"
         else { return false }
         guard !SitePermissions.webKitOnlyOrigins.contains(canonical) else {
             // Only WebKit is offered there; choosing it clears a Chromium record kept from before.
-            sitePermissions.setEngine(.webKit, for: canonical)
-            return engine == .webKit
+            sitePermissions.clearEngine(for: canonical)
+            return targetEngine == .webKit
         }
         let affected = context.tabs(sharingSitePermissionsWith: self).filter {
-            siteOrigin(for: $0) == canonical && $0.engineOverride == nil && $0.signInEngine == nil && $0.isMaterialised && $0.engine != engine
+            siteOrigin(for: $0) == canonical && $0.engineOverride == nil && $0.signInEngine == nil && $0.isMaterialised && $0.engine != targetEngine
         }
         let protected = affected.contains {
             $0.intrinsicProtectionReason != nil || downloads.hasActiveDownload(for: $0.id)
@@ -205,7 +215,11 @@ extension BrowserModel {
         for tab in context.tabs(sharingSitePermissionsWith: self) where siteOrigin(for: tab) == canonical {
             tab.inheritedEngine = nil
         }
-        sitePermissions.setEngine(engine, for: canonical)
+        if let engine {
+            sitePermissions.setEngine(engine, for: canonical)
+        } else {
+            sitePermissions.clearEngine(for: canonical)
+        }
         await applyStoredEngine(to: canonical)
         return true
     }

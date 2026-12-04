@@ -156,7 +156,6 @@ extension AppCoordinator {
                 browser.openTab(
                     url,
                     openerSignIn: isPrivate ? nil : tab.openerSignInContext,
-                    inheritedEngine: tab.linkInheritedEngine,
                     placement: isPrivate ? nil : browser.linkPlacement(from: tab),
                     transition: .agent,
                     byPerson: false
