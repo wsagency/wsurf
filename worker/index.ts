@@ -1262,6 +1262,22 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
     );
   }
 
+  const rawProtocolHeader = request.headers.get("MCP-Protocol-Version");
+  if (rawProtocolHeader !== null) {
+    const headerVersion = rawProtocolHeader.trim();
+    if (!(MCP_SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(headerVersion)) {
+      return jsonResponse(
+        rpcErrorObject(
+          null,
+          -32600,
+          `Unsupported MCP-Protocol-Version header "${headerVersion}". Supported versions: ${MCP_SUPPORTED_PROTOCOL_VERSIONS.join(", ")}.`,
+        ),
+        400,
+        "no-store",
+      );
+    }
+  }
+
   let payload: unknown;
   try {
     payload = await request.json();

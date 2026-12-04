@@ -206,6 +206,18 @@
         "operationId": "callMcp",
         "summary": "Send a JSON-RPC 2.0 request to WSurf Docs MCP",
         "description": "Streamable HTTP JSON-RPC 2.0 endpoint implementing MCP protocol versions 2025-06-18 and 2025-03-26 (initialize, notifications/initialized, ping, tools/list, tools/call), supporting single request objects and JSON-RPC 2.0 batch arrays (up to 20 items).",
+        "parameters": [
+          {
+            "name": "MCP-Protocol-Version",
+            "in": "header",
+            "required": false,
+            "description": "MCP protocol version header. If omitted, the server assumes 2025-03-26. Unsupported values return HTTP 400 with JSON-RPC error -32600.",
+            "schema": {
+              "type": "string",
+              "enum": ["2025-06-18", "2025-03-26"]
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {

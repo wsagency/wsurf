@@ -113,10 +113,10 @@ function sync() {
   return site.scheduled(undefined, env);
 }
 
-function mcpRpc(body: unknown) {
+function mcpRpc(body: unknown, extraHeaders?: Record<string, string>) {
   return send("/api/mcp", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...extraHeaders },
     body: JSON.stringify(body),
   });
 }
@@ -654,6 +654,17 @@ test("POST /api/mcp implements Streamable HTTP JSON-RPC 2.0 protocol cleanly", a
   });
   expect(invalidJson.status).toBe(400);
   expect((await invalidJson.json()).error.code).toBe(-32700);
+
+  // MCP-Protocol-Version HTTP header enforcement per MCP 2025-06-18 transport spec
+  expect((await mcpRpc({ jsonrpc: "2.0", id: 30, method: "ping" })).status).toBe(200);
+  expect((await mcpRpc({ jsonrpc: "2.0", id: 31, method: "ping" }, { "MCP-Protocol-Version": "2025-03-26" })).status).toBe(200);
+  expect((await mcpRpc({ jsonrpc: "2.0", id: 32, method: "ping" }, { "MCP-Protocol-Version": "2025-06-18" })).status).toBe(200);
+
+  for (const badVersion of ["2099-01-01", ""]) {
+    const badHeaderResp = await mcpRpc({ jsonrpc: "2.0", id: 33, method: "ping" }, { "MCP-Protocol-Version": badVersion });
+    expect(badHeaderResp.status).toBe(400);
+    expect((await badHeaderResp.json()).error.code).toBe(-32600);
+  }
 });
 
 test("Markdown content negotiation on / and agent-friendly 404 honor Accept and User-Agent", async () => {
