@@ -3,6 +3,7 @@
 // Modified for WSurf by wsagency in 2026; based on Linen by Kavoye.
 // Linen portions: Apache-2.0; WSurf modifications: BUSL-1.1. See NOTICE.
 
+import Foundation
 import Testing
 import WebKit
 
@@ -77,5 +78,16 @@ struct WebViewConfigurationTests {
         let second = pool.makeColdView()
 
         #expect(first.configuration.preferences !== second.configuration.preferences)
+    }
+
+    /// WebKit web content needs plain HTTP loads (including http:// -> https:// redirects)
+    /// without ATS -1022 failures, while remote app URLSession traffic stays strictly ATS-enforced.
+    @Test func appTransportSecurityAllowsWebContentAndLocalNetworkingOnly() throws {
+        let ats = try #require(
+            Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any]
+        )
+        #expect(ats["NSAllowsArbitraryLoadsInWebContent"] as? Bool == true)
+        #expect(ats["NSAllowsLocalNetworking"] as? Bool == true)
+        #expect(ats["NSAllowsArbitraryLoads"] as? Bool != true)
     }
 }
