@@ -1,6 +1,11 @@
 /.well-known/apple-app-site-association
   Content-Type: application/json
 
+/.well-known/did.json
+  Content-Type: application/did+json; charset=utf-8
+  X-Content-Type-Options: nosniff
+  Access-Control-Allow-Origin: *
+
 /.well-known/ard.json
   Content-Type: application/json; charset=utf-8
   X-Content-Type-Options: nosniff

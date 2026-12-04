@@ -21,7 +21,7 @@
     {
       "type": "streamable-http",
       "url": "https://wsurf.app/api/mcp",
-      "supportedProtocolVersions": ["2025-03-26"]
+      "supportedProtocolVersions": ["2025-06-18", "2025-03-26"]
     }
   ],
   "kind": "docs",
@@ -43,6 +43,7 @@
         "properties": {
           "query": {
             "type": "string",
+            "maxLength": 512,
             "description": "Keywords or question about WSurf (for example: pricing, mcp pairing, benchmarks, chromium, vault)."
           },
           "limit": {
@@ -119,7 +120,7 @@
     },
     {
       "name": "get_wsurf_downloads",
-      "description": "Retrieve live public macOS release metadata and privacy-preserving download statistics for WSurf, including the latest signed DMG tag, total DMG downloads, Sparkle updates, and 30-day UTC daily totals. Use when asked about current release versions or adoption.",
+      "description": "Retrieve live public macOS release metadata and privacy-preserving download statistics for WSurf, including the latest published signed DMG tag when available, total DMG downloads, Sparkle updates, and 30-day UTC daily totals. Use when asked about current release versions or adoption.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,

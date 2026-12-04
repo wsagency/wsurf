@@ -6,8 +6,8 @@
 - Source repository: https://github.com/wsagency/wsurf
 - Upstream provenance: Independent fork of Kavoye's Linen (Apache 2.0)
 - License: Business Source License 1.1 (BUSL-1.1); converts to Apache 2.0 four years after each version's first public release
-- Pricing: $0 USD (Free on macOS, zero billed tiers)
-- Platforms: macOS 26.0+ on Apple silicon (`arm64`) available now; iOS and iPadOS coming soon
+- Pricing: €0 (EUR — Free on macOS, zero billed tiers)
+- Platforms: macOS 26.0+ on Apple silicon (`arm64`; build from source today, signed DMG via `/download` when published); iOS and iPadOS coming soon
 - Accessibility: WCAG 2.2 AA commitment (https://wsurf.app/accessibility/)
 
 ---
@@ -151,6 +151,6 @@ All public APIs on `https://wsurf.app` are read-only and unauthenticated:
 - `GET /ask?query=...` & `POST /ask` — NLWeb v0.55 search over WSurf documentation returning ranked results with canonical URLs.
 - `GET /api/mcp/server-card` — Branded MCP server card for WSurf Docs MCP.
 - `POST /api/mcp` — Streamable HTTP JSON-RPC 2.0 Docs MCP server (`initialize`, `ping`, `tools/list`, `tools/call` for `search_wsurf_docs`, `get_wsurf_page`, `get_wsurf_downloads`).
-- `GET /download` & `GET /download/<tag>` — HTTP 302 redirect to the signed, notarized macOS DMG on GitHub Releases.
+- `GET /download` & `GET /download/<tag>` — HTTP 302 redirect to the latest signed, notarized macOS DMG on GitHub Releases when published (otherwise redirects to GitHub Releases).
 - `GET /` with `Accept: text/markdown` — Negotiated Markdown homepage with `Vary: Accept, User-Agent`.
 - Discovery files: `/.well-known/ard.json`, `/.well-known/ai-catalog.json`, `/.well-known/agent-skills/index.json`, `/.well-known/mcp/server-card.json`, `/openapi.json`, `/llms.txt`, `/llms-full.txt`, `/agents.md`, `/sitemap.xml`, `/robots.txt`, and `/webmcp.js`.

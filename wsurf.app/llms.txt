@@ -20,7 +20,7 @@ How an agent should call WSurf:
 
 ## Pricing
 
-- **Free on macOS**: $0 USD with zero billed tiers and no account required.
+- **Free on macOS**: €0 (EUR) with zero billed tiers and no account required.
 - **License**: Source-available under the [Business Source License 1.1](https://github.com/wsagency/wsurf/blob/main/LICENSE) (`BUSL-1.1`) for personal and internal business use; each version converts to Apache License 2.0 four years after its first public release. Inherited Linen portions remain under Apache 2.0. Commercial redistribution licensing is available through WS Agency.
 - See [Pricing](https://wsurf.app/pricing/) for full license and commercial terms.
 
@@ -38,7 +38,7 @@ Enforced in CI via [Tools/check-performance.sh](https://github.com/wsagency/wsur
 
 ## Platform & mobile status
 
-- **macOS**: Available on macOS 26.0+ (Apple silicon, `arm64`). Signed and notarized DMG at `https://wsurf.app/download`.
+- **macOS**: Requires macOS 26.0+ on Apple silicon (`arm64`). Source-available today; when a public signed release is published, `https://wsurf.app/download` serves the signed and notarized DMG (otherwise redirects to GitHub Releases).
 - **iOS & iPadOS**: Coming soon.
 
 ## API & MCP endpoints
@@ -56,9 +56,9 @@ All public web endpoints on `https://wsurf.app` are read-only and require no aut
 
 - [Full documentation (single file)](https://wsurf.app/llms-full.txt): Complete WSurf product, architecture, MCP, and API reference
 - [Agent integration guide](https://wsurf.app/agents.md): Request examples for `/ask`, `/api/mcp`, `/api/product`, `/api/downloads`, Markdown negotiation, and local MCP pairing
-- [Pricing](https://wsurf.app/pricing/): Free macOS availability, BSL-1.1 terms, and commercial licensing
+- [Pricing](https://wsurf.app/pricing/): Free macOS availability, BUSL-1.1 terms, and commercial licensing
 - [MCP & Agents](https://wsurf.app/mcp/): Local MCP v2 pairing, scopes, Blind Vault Fill, Take Over, and Docs MCP server
-- [Docs](https://wsurf.app/docs/): Developer documentation, public APIs, benchmarks, and build instructions
+- [Docs](https://wsurf.app/docs/): Developer documentation, public APIs, and build instructions (verified CI benchmarks live at [wsurf.app/#benchmarks](https://wsurf.app/#benchmarks))
 - [Downloads](https://wsurf.app/downloads/): Live privacy-preserving download statistics and signed release CTA
 - [Changelog](https://wsurf.app/changelog/): Release notes and change history
 - [Design system](https://wsurf.app/design-system/): Tandem artwork, Dock icons, tokens, and component examples
@@ -69,7 +69,7 @@ All public web endpoints on `https://wsurf.app` are read-only and require no aut
 
 ## Discovery manifests & repository
 
-- [ARD Catalog](https://wsurf.app/.well-known/ard.json): Agentic Resource Discovery v0.91 canonical catalog
+- [ARD Catalog](https://wsurf.app/.well-known/ard.json): Agentic Resource Discovery (ARD 1.0) canonical catalog
 - [AI Catalog](https://wsurf.app/.well-known/ai-catalog.json): AI Catalog Standard v1.0 manifest
 - [Agent Skills Index](https://wsurf.app/.well-known/agent-skills/index.json): Agent Skills v0.2.0 discovery index with SHA-256 digest
 - [GitHub Repository](https://github.com/wsagency/wsurf): Full source code

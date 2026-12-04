@@ -6,7 +6,7 @@
       "type": "skill-md",
       "description": "Use WSurf, a source-available macOS 26+ Apple silicon browser with dual WebKit and Chromium engines, local AI privacy, and revocable MCP v2 agent-browser pairing with Blind Vault Fill and one-click Take Over. Covers both connecting coding agents to a local WSurf app via stdio MCP and querying WSurf public docs, NLWeb search, and release stats on wsurf.app.",
       "url": "/.well-known/agent-skills/wsurf/SKILL.md",
-      "digest": "sha256:6deba4d611f64ce3367265b964c6231f51894dd5ef8484b53ccf95cb75ee90cf"
+      "digest": "sha256:31dded1ced26db53d19857e0594f63f126faf4b55ec178a1d36ce98178492751"
     }
   ]
 }

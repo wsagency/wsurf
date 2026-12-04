@@ -383,7 +383,14 @@ test("routes degrade gracefully when the Durable Object throws and return struct
   expect((await productResp.json()).latestRelease).toBeNull();
 });
 
-test("GET /api/product returns complete product metadata with live latestRelease", async () => {
+test("GET /api/product returns complete product metadata with dynamic macOS release status", async () => {
+  releases = [];
+  const beforeSync = await send("/api/product");
+  expect(beforeSync.status).toBe(200);
+  const beforeData = await beforeSync.json();
+  expect(beforeData.platforms.macos.status).toBe("source_available");
+  expect(beforeData.latestRelease).toBeNull();
+
   releases = [release("v0.2.5", undefined, 12)];
   await sync();
   const response = await send("/api/product");
@@ -393,7 +400,9 @@ test("GET /api/product returns complete product metadata with live latestRelease
   const data = await response.json();
   expect(data.name).toBe("WSurf");
   expect(data.owner.name).toBe("WS Agency (WEB rješenja d.o.o.)");
-  expect(data.pricing).toMatchObject({ model: "free", price: 0, currency: "USD", billedTiers: 0 });
+  expect(data.pricing).toMatchObject({ model: "free", price: 0, currency: "EUR", billedTiers: 0 });
+  expect(data.pricing.commercialLicenseNote).toContain("BUSL-1.1");
+  expect(data.pricing.commercialLicenseNote).not.toContain("BSL-1.1");
   expect(data.license.spdx).toBe("BUSL-1.1");
   expect(data.platforms).toMatchObject({
     macos: { minVersion: "26.0", arch: "arm64", status: "available" },
@@ -464,6 +473,19 @@ test("GET and POST /ask support NLWeb v0.55 search and return structured 400 err
   });
   expect(invalidJson.status).toBe(400);
   expect((await invalidJson.json()).error.code).toBe("invalid_json");
+
+  const tooLongQuery = "x".repeat(513);
+  const tooLongGet = await send(`/ask?query=${tooLongQuery}`);
+  expect(tooLongGet.status).toBe(400);
+  expect((await tooLongGet.json()).error.code).toBe("query_too_long");
+
+  const tooLongPost = await send("/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query: { text: tooLongQuery } }),
+  });
+  expect(tooLongPost.status).toBe(400);
+  expect((await tooLongPost.json()).error.code).toBe("query_too_long");
 });
 
 test("GET /api/mcp/server-card matches static well-known card and exposes branded fields", async () => {
@@ -499,6 +521,24 @@ test("POST /api/mcp implements Streamable HTTP JSON-RPC 2.0 protocol cleanly", a
     },
   });
   expect(initData.result.instructions.length).toBeGreaterThan(40);
+
+  const initModernResp = await mcpRpc({
+    jsonrpc: "2.0",
+    id: 10,
+    method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1.0" } },
+  });
+  expect(initModernResp.status).toBe(200);
+  expect((await initModernResp.json()).result.protocolVersion).toBe("2025-06-18");
+
+  const initFallbackResp = await mcpRpc({
+    jsonrpc: "2.0",
+    id: 11,
+    method: "initialize",
+    params: { protocolVersion: "2099-01-01", capabilities: {} },
+  });
+  expect(initFallbackResp.status).toBe(200);
+  expect((await initFallbackResp.json()).result.protocolVersion).toBe("2025-06-18");
 
   const notifResp = await mcpRpc({ jsonrpc: "2.0", method: "notifications/initialized" });
   expect(notifResp.status).toBe(202);
@@ -573,6 +613,40 @@ test("POST /api/mcp implements Streamable HTTP JSON-RPC 2.0 protocol cleanly", a
   const unknownMethod = await mcpRpc({ jsonrpc: "2.0", id: 9, method: "resources/list" });
   expect((await unknownMethod.json()).error.code).toBe(-32601);
 
+  const tooLongCall = await mcpRpc({
+    jsonrpc: "2.0",
+    id: 12,
+    method: "tools/call",
+    params: { name: "search_wsurf_docs", arguments: { query: "q".repeat(513) } },
+  });
+  const tooLongCallData = await tooLongCall.json();
+  expect(tooLongCallData.result.isError).toBe(true);
+  expect(tooLongCallData.result.content[0].text).toContain("512");
+
+  const batchMixed = await mcpRpc([
+    { jsonrpc: "2.0", id: 20, method: "ping" },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 21, method: "tools/call", params: { name: "get_wsurf_page", arguments: { slug: "memory-benchmarks" } } },
+  ]);
+  expect(batchMixed.status).toBe(200);
+  const batchData = await batchMixed.json();
+  expect(Array.isArray(batchData)).toBe(true);
+  expect(batchData).toHaveLength(2);
+  expect(batchData[0]).toEqual({ jsonrpc: "2.0", id: 20, result: {} });
+  expect(batchData[1].id).toBe(21);
+  expect(batchData[1].result.structuredContent.url).toBe("https://wsurf.app/#benchmarks");
+
+  const batchNotifOnly = await mcpRpc([{ jsonrpc: "2.0", method: "notifications/initialized" }]);
+  expect(batchNotifOnly.status).toBe(202);
+
+  const emptyBatch = await mcpRpc([]);
+  expect(emptyBatch.status).toBe(400);
+  expect((await emptyBatch.json()).error.code).toBe(-32600);
+
+  const oversizedBatch = await mcpRpc(Array.from({ length: 21 }, (_, idx) => ({ jsonrpc: "2.0", id: idx, method: "ping" })));
+  expect(oversizedBatch.status).toBe(400);
+  expect((await oversizedBatch.json()).error.code).toBe(-32600);
+
   const invalidJson = await send("/api/mcp", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -617,14 +691,28 @@ test("Markdown content negotiation on / and agent-friendly 404 honor Accept and 
   expect(md404Body).toContain("sitemap.xml");
 });
 
-test("structured JSON errors on /api/* cover 400, 404, 405, and 503", async () => {
+test("structured JSON errors and CORS OPTIONS preflight on /api/* and /ask", async () => {
+  for (const [path, methods, allowHeaders] of [
+    ["/api/product", "GET, HEAD, OPTIONS", "Content-Type, Accept"],
+    ["/api/downloads", "GET, HEAD, OPTIONS", "Content-Type, Accept"],
+    ["/api/mcp/server-card", "GET, HEAD, OPTIONS", "Content-Type, Accept"],
+    ["/api/mcp", "POST, OPTIONS", "Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id"],
+    ["/ask", "GET, HEAD, POST, OPTIONS", "Content-Type, Accept"],
+  ] as const) {
+    const preflight = await send(path, { method: "OPTIONS" });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(preflight.headers.get("Access-Control-Allow-Methods")).toBe(methods);
+    expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe(allowHeaders);
+  }
+
   for (const [path, method, allow] of [
-    ["/api/product", "POST", "GET, HEAD"],
-    ["/api/downloads", "DELETE", "GET, HEAD"],
-    ["/api/mcp/server-card", "POST", "GET, HEAD"],
-    ["/api/mcp", "GET", "POST"],
-    ["/api/mcp", "DELETE", "POST"],
-    ["/ask", "DELETE", "GET, HEAD, POST"],
+    ["/api/product", "POST", "GET, HEAD, OPTIONS"],
+    ["/api/downloads", "DELETE", "GET, HEAD, OPTIONS"],
+    ["/api/mcp/server-card", "POST", "GET, HEAD, OPTIONS"],
+    ["/api/mcp", "GET", "POST, OPTIONS"],
+    ["/api/mcp", "DELETE", "POST, OPTIONS"],
+    ["/ask", "DELETE", "GET, HEAD, POST, OPTIONS"],
   ] as const) {
     const resp = await send(path, { method });
     expect(resp.status).toBe(405);
@@ -648,7 +736,7 @@ test("static agentic discovery manifests, schemas, webmcp.js, and SKILL.md SHA-2
   const readText = (rel: string) => Bun.file(new URL(`../wsurf.app/${rel}`, import.meta.url)).text();
   const readJson = (rel: string) => Bun.file(new URL(`../wsurf.app/${rel}`, import.meta.url)).json();
 
-  // ARD v0.91 catalog
+  // ARD 1.0 catalog
   const ard = await readJson(".well-known/ard.json");
   expect(ard.specVersion).toBe("1.0");
   expect(ard.host).toEqual({
@@ -702,9 +790,17 @@ test("static agentic discovery manifests, schemas, webmcp.js, and SKILL.md SHA-2
   expect(serverCard.icons[0]).toEqual({ src: "https://wsurf.app/apple-touch-icon.png", mimeType: "image/png" });
   expect(JSON.stringify(serverCard.tools)).not.toContain("$ref");
 
+  // did:web document for ard.json trustManifest
+  const did = await readJson(".well-known/did.json");
+  expect(did.id).toBe("did:web:wsurf.app");
+  expect(did.service.map((s: { serviceEndpoint: string }) => s.serviceEndpoint)).toContain(
+    "https://wsurf.app/.well-known/ard.json",
+  );
+
   // OpenAPI 3.1.0
   const openapi = await readJson("openapi.json");
   expect(openapi.openapi).toBe("3.1.0");
+  expect(openapi.security).toEqual([]);
   expect(Object.keys(openapi.paths)).toEqual([
     "/api/product",
     "/api/downloads",
@@ -796,6 +892,7 @@ test("static agentic discovery manifests, schemas, webmcp.js, and SKILL.md SHA-2
   // _headers
   const headersFile = await readText("_headers");
   expect(headersFile).toContain("/.well-known/apple-app-site-association\n  Content-Type: application/json");
+  expect(headersFile).toContain("/.well-known/did.json");
   expect(headersFile).toContain("/.well-known/ard.json");
   expect(headersFile).toContain("/.well-known/ai-catalog.json");
   expect(headersFile).toContain("/.well-known/agent-skills/index.json");

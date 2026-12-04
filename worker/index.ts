@@ -6,7 +6,10 @@ const GITHUB_API = "https://api.github.com/repos/wsagency/wsurf/releases?per_pag
 const CSP_STATS = "default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
 const CSP_WEBMCP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
 const DISCOVERY_LINK = '</.well-known/ard.json>; rel="ard", </llms.txt>; rel="describedby"';
-const MCP_PROTOCOL_VERSION = "2025-03-26";
+const MCP_SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"] as const;
+const MCP_DEFAULT_PROTOCOL_VERSION = MCP_SUPPORTED_PROTOCOL_VERSIONS[0];
+const MAX_QUERY_LENGTH = 512;
+const MAX_MCP_BATCH_SIZE = 20;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -97,9 +100,9 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
     slug: "pricing",
     name: "Pricing and Business Source License 1.1",
     url: `${ORIGIN}/pricing/`,
-    description: "WSurf is free on macOS ($0 USD, zero billed tiers) and source-available under Business Source License 1.1 (BUSL-1.1) for personal and internal business use, converting to Apache 2.0 four years after each version's first public release.",
+    description: "WSurf is free on macOS (€0, zero billed tiers) and source-available under Business Source License 1.1 (BUSL-1.1) for personal and internal business use, converting to Apache 2.0 four years after each version's first public release.",
     tags: ["pricing", "price", "cost", "free", "license", "bsl", "busl", "apache", "commercial", "tiers", "billing"],
-    content: `# Pricing and License\n\nWSurf is **free on macOS** ($0 USD) with **zero billed tiers**, no subscription, and no mandatory account.\n\n- **License**: WSurf's own code is under Business Source License 1.1 (BUSL-1.1). Personal and internal business use, modification, and non-commercial redistribution are permitted.\n- **Change license**: Each version automatically converts to Apache License 2.0 four years after its first public release.\n- **Upstream provenance**: Inherited Linen portions keep their Apache 2.0 license and attributions.\n- **Commercial licensing**: Selling, hosting as a service, or shipping a commercial/rebranded derivative requires a commercial license from WS Agency (WEB rješenja d.o.o.).`,
+    content: `# Pricing and License\n\nWSurf is **free on macOS** (€0) with **zero billed tiers**, no subscription, and no mandatory account.\n\n- **License**: WSurf's own code is under Business Source License 1.1 (BUSL-1.1). Personal and internal business use, modification, and non-commercial redistribution are permitted.\n- **Change license**: Each version automatically converts to Apache License 2.0 four years after its first public release.\n- **Upstream provenance**: Inherited Linen portions keep their Apache 2.0 license and attributions.\n- **Commercial licensing**: Selling, hosting as a service, or shipping a commercial/rebranded derivative requires a commercial license from WS Agency (WEB rješenja d.o.o.).`,
     links: [`${ORIGIN}/pricing/`, "https://github.com/wsagency/wsurf/blob/main/LICENSE", `${ORIGIN}/contact/`],
   },
   {
@@ -132,7 +135,7 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
   {
     slug: "memory-benchmarks",
     name: "Quiet Memory and Verified CI Performance Benchmarks",
-    url: `${ORIGIN}/docs/#benchmarks`,
+    url: `${ORIGIN}/#benchmarks`,
     description: "Sleep inactive tabs and Free Memory unload idle pages across WebKit and Chromium while protecting active tabs, Favorites, media, calls, downloads, forms, and MCP tabs. Verified CI budgets in Tools/check-performance.sh.",
     tags: ["memory", "benchmarks", "performance", "speed", "sleep", "free-memory", "ram", "unload", "budgets", "ci"],
     content: `# Quiet Memory and Performance Benchmarks\n\nWSurf keeps memory quiet via **Sleep inactive tabs** and **File › Free Memory** across both WebKit and Chromium, while keeping active tabs, split panes, Favorites, media/PiP, camera/mic/screen-share, downloads, unsaved forms, private tabs, and active AI/MCP tabs awake.\n\n### Verified CI budgets (\`Tools/check-performance.sh\`)\n- **First usable start page tab**: ≤ 0.100 s, ≤ 4,096 kB\n- **500 tab activations (crowded session)**: ≤ 0.035 s, ≤ 8,192 kB\n- **50 space switches among 300 tabs**: ≤ 0.212 s (Pro baseline 0.10585 s), ≤ 4,096 kB\n- **Ten Standard/Minimal style switches (300 tabs)**: ≤ 0.232 s (gate mean ~0.115 s), ≤ 4,457 kB\n- **500-tab stale sweep (50 archived)**: ≤ 0.250 s (Pro baseline 0.12355 s), ≤ 4,096 kB\n- **500-entry command palette query**: ≤ 0.0018 s, ≤ 4,096 kB\n- **30-entry archive search among 300 open tabs**: ≤ 0.00072 s (Pro baseline 0.36 ms), ≤ 4,096 kB`,
@@ -144,7 +147,7 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
     url: `${ORIGIN}/#sync`,
     description: "Browsing stays local by default; opt in to iCloud Shared Spaces to sync tab opens, moves, closes, pins, Favorites, and selected encrypted vaults between Macs. iOS and iPadOS editions are coming soon.",
     tags: ["icloud", "sync", "spaces", "shared-spaces", "mobile", "ios", "ipados", "iphone", "ipad", "platforms"],
-    content: `# Opt-in iCloud Spaces and Mobile Status\n\n- **Local by default**: Nothing syncs to iCloud unless you explicitly enable it.\n- **Shared Spaces**: Publish a Space (such as Work) on one Mac and join it on another so tab opens, moves, and closes stay synchronized while each Mac retains its own active tab and local Spaces.\n- **Shared pins and vaults**: Linked profiles share pins, Favorites, and pinned folders, and can opt in to sync selected encrypted vaults.\n- **Mobile status**: WSurf is currently available for **macOS 26.0+ on Apple silicon**. **iOS and iPadOS** apps are **coming soon**.`,
+    content: `# Opt-in iCloud Spaces and Mobile Status\n\n- **Local by default**: Nothing syncs to iCloud unless you explicitly enable it.\n- **Shared Spaces**: Publish a Space (such as Work) on one Mac and join it on another so tab opens, moves, and closes stay synchronized while each Mac retains its own active tab and local Spaces.\n- **Shared pins and vaults**: Linked profiles share pins, Favorites, and pinned folders, and can opt in to sync selected encrypted vaults.\n- **Mobile status**: WSurf targets **macOS 26.0+ on Apple silicon** (build from source today, or install the signed DMG from \`/download\` when a public release is published). **iOS and iPadOS** apps are **coming soon**.`,
     links: [`${ORIGIN}/#sync`, `${ORIGIN}/api/product`, `${ORIGIN}/downloads/`],
   },
   {
@@ -178,9 +181,9 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
     slug: "downloads",
     name: "Downloads, Releases and Building from Source",
     url: `${ORIGIN}/downloads/`,
-    description: "Download the signed and notarized macOS 26+ Apple silicon DMG from /download, inspect privacy-preserving 30-day UTC download statistics at /downloads/ and /api/downloads, or build from source with Xcode 27.0+.",
+    description: "Build WSurf from source with Xcode 27.0+ or download the signed and notarized macOS 26+ Apple silicon DMG from /download when published, and inspect privacy-preserving 30-day UTC download statistics at /downloads/ and /api/downloads.",
     tags: ["downloads", "download", "dmg", "install", "release", "sparkle", "stats", "build", "xcode", "github"],
-    content: `# Downloads and Building from Source\n\n- **Install**: Requires **macOS 26.0 or later** on **Apple silicon**. \`GET https://wsurf.app/download\` redirects (HTTP 302) to the latest signed, notarized DMG on GitHub Releases.\n- **Public stats**: \`https://wsurf.app/downloads/\` and \`GET https://wsurf.app/api/downloads\` publish aggregate DMG download totals, Sparkle update counts, and 30-day UTC daily totals without cookies, IP addresses, or client scripts.\n- **Build from source**: Clone \`https://github.com/wsagency/wsurf.git\`, open \`WSurf.xcodeproj\` in Xcode 27.0+ with the Metal toolchain, select the \`WSurf\` target, set your signing team, and run.`,
+    content: `# Downloads and Building from Source\n\n- **Install**: Requires **macOS 26.0 or later** on **Apple silicon**. Build from source today; when a public signed release is published, \`GET https://wsurf.app/download\` redirects (HTTP 302) to the latest signed, notarized DMG on GitHub Releases (otherwise redirects to GitHub Releases).\n- **Public stats**: \`https://wsurf.app/downloads/\` and \`GET https://wsurf.app/api/downloads\` publish aggregate DMG download totals, Sparkle update counts, and 30-day UTC daily totals without cookies, IP addresses, or client scripts.\n- **Build from source**: Clone \`https://github.com/wsagency/wsurf.git\`, open \`WSurf.xcodeproj\` in Xcode 27.0+ with the Metal toolchain, select the \`WSurf\` target, set your signing team, and run.`,
     links: [`${ORIGIN}/downloads/`, `${ORIGIN}/download`, `${ORIGIN}/api/downloads`, RELEASES],
   },
   {
@@ -189,7 +192,7 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
     url: `${ORIGIN}/docs/`,
     description: "Unauthenticated read-only APIs on wsurf.app: GET /api/product, GET /api/downloads, GET/POST /ask (NLWeb v0.55), POST /api/mcp (Streamable HTTP Docs MCP), /openapi.json, /llms.txt, ARD/AI Catalog manifests, and WebMCP.",
     tags: ["api", "openapi", "nlweb", "ask", "rest", "json-rpc", "ard", "ai-catalog", "webmcp", "llms", "discovery", "docs", "endpoints"],
-    content: `# Public APIs and Agentic Discovery\n\nAll public endpoints on \`https://wsurf.app\` are read-only and require no authentication:\n\n- \`GET /api/product\` — Product specs, pricing, platforms, CI performance budgets, accessibility, and live latest release.\n- \`GET /api/downloads\` — Live signed release metadata, lifetime totals, Sparkle updates, and 30-day UTC daily series.\n- \`GET /ask?query=...\` & \`POST /ask\` — NLWeb v0.55 search over WSurf documentation.\n- \`POST /api/mcp\` & \`GET /api/mcp/server-card\` — Streamable HTTP JSON-RPC 2.0 Docs MCP server (\`search_wsurf_docs\`, \`get_wsurf_page\`, \`get_wsurf_downloads\`).\n- \`GET /openapi.json\` — Complete OpenAPI 3.1.0 specification.\n- \`GET /\` with \`Accept: text/markdown\` — Negotiated Markdown homepage with \`Vary: Accept, User-Agent\`.\n- Discovery files: \`/.well-known/ard.json\`, \`/.well-known/ai-catalog.json\`, \`/.well-known/agent-skills/index.json\`, \`/.well-known/mcp/server-card.json\`, \`/llms.txt\`, \`/llms-full.txt\`, \`/agents.md\`, \`/webmcp.js\`.`,
+    content: `# Public APIs and Agentic Discovery\n\nAll public endpoints on \`https://wsurf.app\` are read-only and require no authentication:\n\n- \`GET /api/product\` — Product specs, pricing, platforms, CI performance budgets, accessibility, and live latest release.\n- \`GET /api/downloads\` — Live macOS release metadata when published, lifetime totals, Sparkle updates, and 30-day UTC daily series.\n- \`GET /ask?query=...\` & \`POST /ask\` — NLWeb v0.55 search over WSurf documentation.\n- \`POST /api/mcp\` & \`GET /api/mcp/server-card\` — Streamable HTTP JSON-RPC 2.0 Docs MCP server (\`search_wsurf_docs\`, \`get_wsurf_page\`, \`get_wsurf_downloads\`).\n- \`GET /openapi.json\` — Complete OpenAPI 3.1.0 specification.\n- \`GET /\` with \`Accept: text/markdown\` — Negotiated Markdown homepage with \`Vary: Accept, User-Agent\`.\n- Discovery files: \`/.well-known/ard.json\`, \`/.well-known/ai-catalog.json\`, \`/.well-known/agent-skills/index.json\`, \`/.well-known/mcp/server-card.json\`, \`/llms.txt\`, \`/llms-full.txt\`, \`/agents.md\`, \`/webmcp.js\`.`,
     links: [`${ORIGIN}/docs/`, `${ORIGIN}/openapi.json`, `${ORIGIN}/llms.txt`, `${ORIGIN}/agents.md`, `${ORIGIN}/.well-known/ard.json`],
   },
 ];
@@ -209,6 +212,7 @@ const MCP_TOOLS = [
       properties: {
         query: {
           type: "string",
+          maxLength: MAX_QUERY_LENGTH,
           description: "Keywords or question about WSurf (for example: pricing, mcp pairing, benchmarks, chromium, vault).",
         },
         limit: {
@@ -285,7 +289,7 @@ const MCP_TOOLS = [
   },
   {
     name: "get_wsurf_downloads",
-    description: "Retrieve live public macOS release metadata and privacy-preserving download statistics for WSurf, including the latest signed DMG tag, total DMG downloads, Sparkle updates, and 30-day UTC daily totals. Use when asked about current release versions or adoption.",
+    description: "Retrieve live public macOS release metadata and privacy-preserving download statistics for WSurf, including the latest published signed DMG tag when available, total DMG downloads, Sparkle updates, and 30-day UTC daily totals. Use when asked about current release versions or adoption.",
     annotations: {
       readOnlyHint: true,
       destructiveHint: false,
@@ -381,7 +385,7 @@ const MCP_SERVER_CARD = {
     {
       type: "streamable-http",
       url: `${ORIGIN}/api/mcp`,
-      supportedProtocolVersions: [MCP_PROTOCOL_VERSION],
+      supportedProtocolVersions: [...MCP_SUPPORTED_PROTOCOL_VERSIONS],
     },
   ],
   kind: "docs",
@@ -686,6 +690,19 @@ function jsonError(
   return jsonResponse({ error: { code, message, hint } }, status, "no-store", extraHeaders);
 }
 
+function corsPreflight(allowMethods: string, allowHeaders = "Content-Type, Accept"): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": allowMethods,
+      "Access-Control-Allow-Headers": allowHeaders,
+      "Access-Control-Max-Age": "86400",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
 function acceptQuality(accept: string, target: string): number | null {
   const parts = accept.split(",");
   let best: number | null = null;
@@ -757,7 +774,7 @@ An opinionated, free, source-available browser for **macOS 26+ on Apple silicon*
 ## Live status
 
 ${releaseLine}
-- **Pricing**: Free on macOS ($0 USD, zero billed tiers) — [Pricing](${ORIGIN}/pricing/)
+- **Pricing**: Free on macOS (€0, zero billed tiers) — [Pricing](${ORIGIN}/pricing/)
 - **Accessibility**: WCAG 2.2 AA commitment — [Accessibility](${ORIGIN}/accessibility/)
 
 ## Key capabilities
@@ -865,9 +882,9 @@ function buildProductPayload(data: DownloadStatsData | null) {
     pricing: {
       model: "free",
       price: 0,
-      currency: "USD",
+      currency: "EUR",
       billedTiers: 0,
-      commercialLicenseNote: "Free for personal and internal business use under BSL-1.1. Contact WS Agency for commercial redistribution licensing.",
+      commercialLicenseNote: "Free for personal and internal business use under BUSL-1.1. Contact WS Agency for commercial redistribution licensing.",
       pricingUrl: `${ORIGIN}/pricing/`,
     },
     license: {
@@ -882,7 +899,7 @@ function buildProductPayload(data: DownloadStatsData | null) {
       macos: {
         minVersion: "26.0",
         arch: "arm64",
-        status: "available",
+        status: data?.latest ? "available" : "source_available",
         downloadUrl: `${ORIGIN}/download`,
       },
       ios: { status: "coming_soon" },
@@ -981,13 +998,16 @@ function searchDocs(query: string, limit = 5) {
 }
 
 async function handleAsk(request: Request): Promise<Response> {
+  if (request.method === "OPTIONS") {
+    return corsPreflight("GET, HEAD, POST, OPTIONS");
+  }
   if (request.method !== "GET" && request.method !== "HEAD" && request.method !== "POST") {
     return jsonError(
       405,
       "method_not_allowed",
       `HTTP method ${request.method} is not supported on /ask.`,
       "Use GET /ask?query=... or POST /ask with JSON body {\"query\":{\"text\":\"...\"}}.",
-      { Allow: "GET, HEAD, POST" },
+      { Allow: "GET, HEAD, POST, OPTIONS" },
     );
   }
 
@@ -1040,6 +1060,15 @@ async function handleAsk(request: Request): Promise<Response> {
     );
   }
 
+  if (queryText.length > MAX_QUERY_LENGTH) {
+    return jsonError(
+      400,
+      "query_too_long",
+      `Query exceeds maximum length of ${MAX_QUERY_LENGTH} characters.`,
+      `Shorten the query to ${MAX_QUERY_LENGTH} characters or fewer and retry.`,
+    );
+  }
+
   const { results } = searchDocs(queryText, limit);
   const response = jsonResponse({
     schema_version: "0.55",
@@ -1053,12 +1082,23 @@ async function handleAsk(request: Request): Promise<Response> {
   return response;
 }
 
-function rpcResult(id: string | number | null, result: unknown): Response {
-  return jsonResponse({ jsonrpc: "2.0", id, result }, 200, "no-store");
+function rpcResultObject(id: string | number | null, result: unknown): Record<string, unknown> {
+  return { jsonrpc: "2.0", id, result };
 }
 
-function rpcError(id: string | number | null, code: number, message: string, status = 200): Response {
-  return jsonResponse({ jsonrpc: "2.0", id, error: { code, message } }, status, "no-store");
+function rpcErrorObject(id: string | number | null, code: number, message: string): Record<string, unknown> {
+  return { jsonrpc: "2.0", id, error: { code, message } };
+}
+
+function acceptedResponse(): Response {
+  return new Response(null, {
+    status: 202,
+    headers: {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Access-Control-Allow-Origin": "*",
+    },
+  });
 }
 
 async function fetchStatsData(env: Env): Promise<DownloadStatsData | null> {
@@ -1071,61 +1111,44 @@ async function fetchStatsData(env: Env): Promise<DownloadStatsData | null> {
   return null;
 }
 
-async function handleMcp(request: Request, env: Env): Promise<Response> {
-  if (request.method !== "POST") {
-    return jsonError(
-      405,
-      "method_not_allowed",
-      `HTTP method ${request.method} is not supported on /api/mcp.`,
-      "Send Streamable HTTP JSON-RPC 2.0 requests via POST /api/mcp, or read GET /api/mcp/server-card for server metadata.",
-      { Allow: "POST" },
-    );
-  }
-
-  let payload: unknown;
-  try {
-    payload = await request.json();
-  } catch {
-    return rpcError(null, -32700, "Parse error: request body must be valid JSON.", 400);
-  }
-
+async function handleMcpMessage(payload: unknown, env: Env): Promise<Record<string, unknown> | null> {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    return rpcError(null, -32600, "Invalid Request: expected a JSON-RPC 2.0 request object.", 400);
+    return rpcErrorObject(null, -32600, "Invalid Request: expected a JSON-RPC 2.0 request object.");
   }
 
   const rpc = payload as Record<string, unknown>;
   const id = (typeof rpc.id === "string" || typeof rpc.id === "number" || rpc.id === null) ? rpc.id : undefined;
   const method = typeof rpc.method === "string" ? rpc.method : "";
   if (rpc.jsonrpc !== "2.0" || !method) {
-    return rpcError(id ?? null, -32600, "Invalid Request: jsonrpc must be \"2.0\" and method must be a non-empty string.", 400);
+    return rpcErrorObject(id ?? null, -32600, "Invalid Request: jsonrpc must be \"2.0\" and method must be a non-empty string.");
   }
 
   if (method === "notifications/initialized" || id === undefined) {
-    return new Response(null, {
-      status: 202,
-      headers: {
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Access-Control-Allow-Origin": "*",
-      },
-    });
+    return null;
   }
 
   if (method === "initialize") {
-    return rpcResult(id, {
-      protocolVersion: MCP_PROTOCOL_VERSION,
+    const params = (rpc.params && typeof rpc.params === "object" && !Array.isArray(rpc.params))
+      ? rpc.params as Record<string, unknown>
+      : null;
+    const requestedVersion = typeof params?.protocolVersion === "string" ? params.protocolVersion : "";
+    const protocolVersion = (MCP_SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requestedVersion)
+      ? requestedVersion
+      : MCP_DEFAULT_PROTOCOL_VERSION;
+    return rpcResultObject(id, {
+      protocolVersion,
       capabilities: { tools: {} },
       serverInfo: { name: "wsurf-docs", version: "1.0.0" },
-      instructions: "Read-only documentation and release statistics MCP server for WSurf, a source-available macOS browser. Start with search_wsurf_docs to find relevant topics, call get_wsurf_page with a page slug for full Markdown details, or call get_wsurf_downloads for live signed macOS release versions and download totals.",
+      instructions: "Read-only documentation and release statistics MCP server for WSurf, a source-available macOS browser. Start with search_wsurf_docs to find relevant topics, call get_wsurf_page with a page slug for full Markdown details, or call get_wsurf_downloads for live macOS release status and download totals.",
     });
   }
 
   if (method === "ping") {
-    return rpcResult(id, {});
+    return rpcResultObject(id, {});
   }
 
   if (method === "tools/list") {
-    return rpcResult(id, { tools: MCP_TOOLS });
+    return rpcResultObject(id, { tools: MCP_TOOLS });
   }
 
   if (method === "tools/call") {
@@ -1138,7 +1161,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
       : {};
 
     if (!name || !MCP_TOOLS.some((tool) => tool.name === name)) {
-      return rpcError(
+      return rpcErrorObject(
         id,
         -32602,
         `Unknown tool "${name}". Available tools: search_wsurf_docs, get_wsurf_page, get_wsurf_downloads.`,
@@ -1148,9 +1171,15 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
     if (name === "search_wsurf_docs") {
       const query = typeof args.query === "string" ? args.query.trim() : "";
       if (!query) {
-        return rpcResult(id, {
+        return rpcResultObject(id, {
           isError: true,
           content: [{ type: "text", text: "Invalid arguments: provide a non-empty string for \"query\" (for example, {\"query\": \"pricing\"})." }],
+        });
+      }
+      if (query.length > MAX_QUERY_LENGTH) {
+        return rpcResultObject(id, {
+          isError: true,
+          content: [{ type: "text", text: `Invalid arguments: "query" must be ${MAX_QUERY_LENGTH} characters or fewer.` }],
         });
       }
       const limit = typeof args.limit === "number" && Number.isInteger(args.limit) && args.limit >= 1 && args.limit <= 10
@@ -1158,7 +1187,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
         : 5;
       const { totalMatches, results } = searchDocs(query, limit);
       const structuredContent = { query, totalMatches, results };
-      return rpcResult(id, {
+      return rpcResultObject(id, {
         isError: false,
         content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
         structuredContent,
@@ -1170,7 +1199,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
       const doc = KNOWLEDGE_DOCS.find((entry) => entry.slug === slug);
       if (!doc) {
         const available = KNOWLEDGE_DOCS.map((entry) => entry.slug).join(", ");
-        return rpcResult(id, {
+        return rpcResultObject(id, {
           isError: true,
           content: [{ type: "text", text: `Page "${slug}" was not found. Provide one of these slugs: ${available}.` }],
         });
@@ -1183,7 +1212,7 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
         content: doc.content,
         links: doc.links,
       };
-      return rpcResult(id, {
+      return rpcResultObject(id, {
         isError: false,
         content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
         structuredContent,
@@ -1209,14 +1238,61 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
         daily: [],
         updatedAt: null,
       };
-    return rpcResult(id, {
+    return rpcResultObject(id, {
       isError: false,
       content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
       structuredContent,
     });
   }
 
-  return rpcError(id, -32601, `Method not found: ${method}. Supported methods: initialize, notifications/initialized, ping, tools/list, tools/call.`);
+  return rpcErrorObject(id, -32601, `Method not found: ${method}. Supported methods: initialize, notifications/initialized, ping, tools/list, tools/call.`);
+}
+
+async function handleMcp(request: Request, env: Env): Promise<Response> {
+  if (request.method === "OPTIONS") {
+    return corsPreflight("POST, OPTIONS", "Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id");
+  }
+  if (request.method !== "POST") {
+    return jsonError(
+      405,
+      "method_not_allowed",
+      `HTTP method ${request.method} is not supported on /api/mcp.`,
+      "Send Streamable HTTP JSON-RPC 2.0 requests via POST /api/mcp, or read GET /api/mcp/server-card for server metadata.",
+      { Allow: "POST, OPTIONS" },
+    );
+  }
+
+  let payload: unknown;
+  try {
+    payload = await request.json();
+  } catch {
+    return jsonResponse(rpcErrorObject(null, -32700, "Parse error: request body must be valid JSON."), 400, "no-store");
+  }
+
+  if (Array.isArray(payload)) {
+    if (payload.length === 0 || payload.length > MAX_MCP_BATCH_SIZE) {
+      return jsonResponse(
+        rpcErrorObject(null, -32600, `Invalid Request: JSON-RPC batch must contain 1 to ${MAX_MCP_BATCH_SIZE} requests.`),
+        400,
+        "no-store",
+      );
+    }
+    const responses: Record<string, unknown>[] = [];
+    for (const item of payload) {
+      const response = await handleMcpMessage(item, env);
+      if (response !== null) responses.push(response);
+    }
+    return responses.length === 0 ? acceptedResponse() : jsonResponse(responses, 200, "no-store");
+  }
+
+  const response = await handleMcpMessage(payload, env);
+  if (response === null) {
+    return acceptedResponse();
+  }
+  if ("error" in response && (response.error as { code?: number }).code === -32600) {
+    return jsonResponse(response, 400, "no-store");
+  }
+  return jsonResponse(response, 200, "no-store");
 }
 
 const worker = {
@@ -1227,13 +1303,16 @@ const worker = {
     if (path === "/api/mcp") return handleMcp(request, env);
 
     if (path === "/api/mcp/server-card") {
+      if (request.method === "OPTIONS") {
+        return corsPreflight("GET, HEAD, OPTIONS");
+      }
       if (request.method !== "GET" && request.method !== "HEAD") {
         return jsonError(
           405,
           "method_not_allowed",
           `HTTP method ${request.method} is not supported on /api/mcp/server-card.`,
           "Use GET /api/mcp/server-card to read the WSurf Docs MCP server card.",
-          { Allow: "GET, HEAD" },
+          { Allow: "GET, HEAD, OPTIONS" },
         );
       }
       const response = jsonResponse(MCP_SERVER_CARD, 200, "public, max-age=300");
@@ -1245,13 +1324,16 @@ const worker = {
     }
 
     if (path === "/api/product") {
+      if (request.method === "OPTIONS") {
+        return corsPreflight("GET, HEAD, OPTIONS");
+      }
       if (request.method !== "GET" && request.method !== "HEAD") {
         return jsonError(
           405,
           "method_not_allowed",
           `HTTP method ${request.method} is not supported on /api/product.`,
           "Use GET /api/product to retrieve structured WSurf product metadata.",
-          { Allow: "GET, HEAD" },
+          { Allow: "GET, HEAD, OPTIONS" },
         );
       }
       const data = await fetchStatsData(env);
@@ -1298,6 +1380,10 @@ const worker = {
       return asset;
     }
 
+    if (isAPI && request.method === "OPTIONS") {
+      return corsPreflight("GET, HEAD, OPTIONS");
+    }
+
     if (request.method !== "GET" && request.method !== "HEAD") {
       if (isAPI) {
         return jsonError(
@@ -1305,7 +1391,7 @@ const worker = {
           "method_not_allowed",
           `HTTP method ${request.method} is not supported on /api/downloads.`,
           "Use GET /api/downloads to retrieve public download statistics.",
-          { Allow: "GET, HEAD" },
+          { Allow: "GET, HEAD, OPTIONS" },
         );
       }
       return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });

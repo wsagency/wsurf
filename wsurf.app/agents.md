@@ -32,7 +32,7 @@ curl -sS --get https://wsurf.app/ask \
     {
       "url": "https://wsurf.app/pricing/",
       "name": "Pricing and Business Source License 1.1",
-      "description": "WSurf is free on macOS ($0 USD, zero billed tiers) under Business Source License 1.1 (BUSL-1.1), converting to Apache 2.0 four years after release.",
+      "description": "WSurf is free on macOS (€0, zero billed tiers) under Business Source License 1.1 (BUSL-1.1), converting to Apache 2.0 four years after release.",
       "score": 1
     }
   ]
@@ -43,16 +43,16 @@ Missing or empty queries return HTTP `400` with a structured JSON error (`{ "err
 
 ## 2. Docs MCP Server (Streamable HTTP JSON-RPC 2.0)
 
-Endpoint: `https://wsurf.app/api/mcp`  
-Server card: `https://wsurf.app/api/mcp/server-card` (also at `https://wsurf.app/.well-known/mcp/server-card.json`)  
-Protocol version: `2025-03-26` (stateless Streamable HTTP, read-only, no OAuth or API key required).
+- Endpoint: `https://wsurf.app/api/mcp`
+- Server card: `https://wsurf.app/api/mcp/server-card` (also at `https://wsurf.app/.well-known/mcp/server-card.json`)
+- Protocol versions: `2025-06-18` and `2025-03-26` (stateless Streamable HTTP, JSON-RPC 2.0 single and batch requests, read-only, no OAuth or API key required).
 
 ### Initialize
 
 ```bash
 curl -sS https://wsurf.app/api/mcp \
   -H 'Content-Type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"example-agent","version":"1.0.0"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"example-agent","version":"1.0.0"}}}'
 ```
 
 ### List tools (`tools/list`)
@@ -67,7 +67,7 @@ Exposed read-only tools (each declares `annotations.readOnlyHint: true`, typed `
 
 1. `search_wsurf_docs` — Keyword search across WSurf documentation pages (`{ "query": "...", "limit": 5 }`).
 2. `get_wsurf_page` — Fetch complete Markdown content for one topic slug (`overview`, `pricing`, `engines`, `customization`, `windows`, `memory-benchmarks`, `sync-mobile`, `vault`, `mcp`, `privacy-accessibility`, `downloads`, `api`).
-3. `get_wsurf_downloads` — Live signed macOS release metadata, total DMG downloads, Sparkle updates, and 30-day UTC daily series.
+3. `get_wsurf_downloads` — Live macOS release metadata when published, total DMG downloads, Sparkle updates, and 30-day UTC daily series.
 
 ### Call a tool (`tools/call`)
 
@@ -87,7 +87,7 @@ Successful tool calls return both `content: [{ "type": "text", "text": "..." }]`
 curl -sS https://wsurf.app/api/product
 ```
 
-Returns JSON with product identity, owner (`WS Agency (WEB rješenja d.o.o.)`), pricing (`0` USD, `BUSL-1.1`), platform status (`macos` 26.0+ `arm64` available; `ios` and `ipados` `coming_soon`), live `latestRelease`, verified CI performance budgets, `WCAG 2.2 AA` accessibility metadata, capabilities, and discovery URLs.
+Returns JSON with product identity, owner (`WS Agency (WEB rješenja d.o.o.)`), pricing (`0` EUR, `BUSL-1.1`), platform status (`macos` 26.0+ `arm64`: `available` when a signed release is published, otherwise `source_available`; `ios` and `ipados` `coming_soon`), live `latestRelease`, verified CI performance budgets, `WCAG 2.2 AA` accessibility metadata, capabilities, and discovery URLs.
 
 ### Live download statistics (`GET /api/downloads`)
 

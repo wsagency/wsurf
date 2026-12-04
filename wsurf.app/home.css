@@ -1177,9 +1177,9 @@
   font-weight: 800;
 }
 
-.compare-table .mark-yes::before { content: "✓"; color: var(--accent-text); }
-.compare-table .mark-no::before { content: "—"; color: var(--muted); }
-.compare-table .mark-soon::before { content: "◔"; color: var(--accent-text); }
+.compare-table .mark-yes::before { content: "✓"; content: "✓" / ""; color: var(--accent-text); }
+.compare-table .mark-no::before { content: "—"; content: "—" / ""; color: var(--muted); }
+.compare-table .mark-soon::before { content: "◔"; content: "◔" / ""; color: var(--accent-text); }
 
 .compare-note {
   margin-top: 16px;
