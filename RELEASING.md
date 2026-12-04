@@ -128,21 +128,21 @@ Once, in the Apple Developer portal:
 
 1. Open Certificates, Identifiers & Profiles › Identifiers.
 2. Select the `io.wsagency.wsurf` App ID, or register it. Enable Associated
-   Domains and the credential provider capability on it. Do not enable the
-   managed Web Browser Public Key Credential Requests capability; WSurf does
-   not request it.
+   Domains, the credential provider, iCloud with the
+   `iCloud.io.wsagency.wsurf` CloudKit container, and Push Notifications.
+   Leave the managed Web Browser Public Key Credential Requests capability
+   disabled.
 3. Open Profiles and add a Developer ID profile.
 4. Select the `io.wsagency.wsurf` App ID and your Developer ID Application
    certificate.
 5. Give the profile a name, for example `WSurf Developer ID`. Do not use the
    characters `&`, `<` or `>`. The export step puts the name in a plist.
 6. Download the profile as `WSurf.provisionprofile`.
-7. Run this command and confirm the profile grants `keychain-access-groups`,
-   `com.apple.developer.associated-domains`, and
-   `com.apple.developer.authentication-services.autofill-credential-provider`:
+7. Check that the host profile grants the Keychain group, associated domain,
+   credential provider, and Production CloudKit and push entitlements.
 
    ```bash
-   security cms -D -i WSurf.provisionprofile | plutil -extract Entitlements xml1 -o - -
+   python3 Tools/check-icloud-production-signing.py prepare WSurf.provisionprofile > /dev/null
    ```
 
    Release and tip validation separately require the exported app and exchange
@@ -158,8 +158,18 @@ the remaining restricted entitlements; release and tip checks fail if a grant
 is missing or if either signed bundle includes the browser entitlement.
 
 Make the profile again when it expires, and when you add a restricted
-entitlement. The release then fails at the Install provisioning profile step,
-and at the checks after the export.
+entitlement. Invalid host profiles stop release and tip before the archive.
+Both exported bundles must pass signing verification before notarization.
+
+### One-time: deploy the Production CloudKit schema
+
+Before publishing a Developer ID release or tip build, open the
+`iCloud.io.wsagency.wsurf` container in CloudKit Console. In the Development
+environment, confirm the schema includes all seven `SyncRecordType` types:
+`Device`, `DeviceSession`, `Vault`, `Item`, `SharedSpaceItem`, `SharedPin`, and
+`MacSetting`. Use **Deploy Schema Changes to Production**, then confirm the
+seven types appear in Production. Repeat the deployment whenever the schema
+changes.
 
 ## One-time: the credential exchange profile
 
@@ -178,8 +188,12 @@ in the portal:
 2. Make a Developer ID profile for it with your Developer ID Application
    certificate. Do not use `&`, `<` or `>` in the name. Download it as
    `WSurf-CredentialExchange.provisionprofile`.
-3. Run the command from the previous section. The output must contain
+3. Confirm that the profile grants
    `com.apple.developer.authentication-services.autofill-credential-provider`.
+
+   ```bash
+   security cms -D -i WSurf-CredentialExchange.provisionprofile | plutil -extract Entitlements xml1 -o - -
+   ```
 4. Put the profile in the `DEVELOPER_ID_CREDENTIAL_EXCHANGE_PROVISIONING_PROFILE`
    secret below. Regenerate the app profile after the App ID changes.
 
@@ -283,10 +297,10 @@ the previous release. A first release or a new major or minor version such as
 
 1. Confirms the tag is on `main`.
 2. Runs the selected CI tier on that commit and stops if it fails.
-3. Builds an archive.
-4. Installs the app and credential exchange profiles, then signs both with the
-   Developer ID certificate. After export, it checks each embedded profile, each
-   signature, and the provider entitlement in both bundles.
+3. Installs both Developer ID profiles and prepares the host's Production
+   CloudKit entitlements before archiving.
+4. Exports the app and verifies the Developer ID signatures, profile grants,
+   and signed entitlements of the host and credential exchange extension.
 5. Sends the app to Apple for notarization.
 6. Staples the notarization ticket to the app.
 7. Builds a zip file.
@@ -558,9 +572,13 @@ python3 Tools/check-icloud-development-signing.py verify \
 
 `WSURF_HOST_ENTITLEMENTS` selects the host plist in Debug and Release. The extension
 uses its own plist and profile. Ordinary builds use `WSurf/WSurf.entitlements`.
-Developer ID release and tip use their regular profiles. Enabling CloudKit for those
-exports requires Production grants, production push and deployment of the Production
-schema. Each category requires the test user’s consent in **Settings → Sync**.
+Developer ID release and tip use `Tools/check-icloud-production-signing.py`
+to prepare host entitlements before archiving and verify both bundles after
+export. The host uses `iCloud.io.wsagency.wsurf`, the `Production` CloudKit
+environment, and `production` push. The credential exchange extension carries
+its own provider entitlement. Production sync requires the
+[deployed CloudKit schema](#one-time-deploy-the-production-cloudkit-schema).
+Each category requires the test user’s consent in **Settings → Sync**.
 
 Use the standalone probe from the validated merge to check private CloudKit
 on Studio and Air. The automated website settings trial sends a disposable
@@ -623,8 +641,8 @@ The workflow:
    such as `0.1.2 (4)`.
 2. Uses the tag alone when that count is zero, such as `0.1.2`. The commit is
    the release itself.
-3. Builds an archive, signs the app and credential exchange extension with their
-   profiles, checks both after export, and sends the app to Apple for notarization.
+3. Prepares Production CloudKit signing, archives and exports the app, and
+   verifies both bundles before sending the app to Apple for notarization.
 4. Builds a zip file, and no disk image.
 5. Signs the app for Sparkle and writes `appcast-tip.xml`.
 6. Moves the `tip` tag to that commit.
