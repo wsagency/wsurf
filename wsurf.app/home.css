@@ -123,7 +123,7 @@
 .hero-section::before {
   content: "";
   position: absolute;
-  inset: -120px -20vw auto;
+  inset: -120px calc(-1 * var(--gutter)) auto;
   z-index: -1;
   height: 820px;
   background: var(--hero-glow);
