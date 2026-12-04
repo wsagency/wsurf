@@ -75,6 +75,13 @@ enum OnboardingUI {
         }
     }
 
+    /// Routes directly to Settings → Autofill & Passwords before dismissing onboarding so `isShowingSettings`
+    /// keeps `finish` from pulling focus back to the address bar.
+    static func openPasswordSettings(model: OnboardingModel, coordinator: AppCoordinator) {
+        coordinator.openSettings(.autofill)
+        finish(model: model, coordinator: coordinator)
+    }
+
     private static func applyModelChoice(model: OnboardingModel, coordinator: AppCoordinator) {
         switch model.modelChoice {
         case .onDevice:
@@ -153,6 +160,8 @@ extension OnboardingUI {
                 ExtensionsScreen(coordinator: coordinator, model: model, clock: clock)
             case .bookmarks:
                 BookmarksScreen(coordinator: coordinator, model: model, clock: clock)
+            case .passwords:
+                PasswordsScreen(coordinator: coordinator, model: model, clock: clock)
             case .finish:
                 FinishScreen(coordinator: coordinator, model: model)
             case nil:

@@ -15445,6 +15445,94 @@
     },
     "Switch Tab Engine" : {
       "comment" : "Display title of the MCP setTabEngine tool."
+    },
+    "Apple Passwords" : {
+      "comment" : "Row title on the password import onboarding screen naming Apple’s built-in Passwords app.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Lozinke"
+          }
+        }
+      }
+    },
+    "CSV or backup file" : {
+      "comment" : "Row title on the password import onboarding screen for importing a CSV file or WSurf vault backup.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CSV ili sigurnosna kopija"
+          }
+        }
+      }
+    },
+    "Create a vault and import a CSV file or WSurf backup in Settings → Passwords." : {
+      "comment" : "Caption under CSV or backup file on the password import onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izradite trezor i uvezite CSV datoteku ili WSurf sigurnosnu kopiju u Postavke → Lozinke."
+          }
+        }
+      }
+    },
+    "Import your passwords" : {
+      "comment" : "Heading of the password import onboarding screen, where the user learns how to bring passwords, passkeys, and verification codes from Apple Passwords into WSurf.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uvezite svoje lozinke"
+          }
+        }
+      }
+    },
+    "In Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically." : {
+      "comment" : "Caption on the Apple Passwords row during onboarding explaining how to export credentials from Apple’s Passwords app into WSurf.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U aplikaciji Lozinke odaberite Datoteka → Izvoz podataka u drugu aplikaciju… i izaberite WSurf. WSurf će automatski otvoriti pregled."
+          }
+        }
+      }
+    },
+    "Move passwords, passkeys and verification codes from Apple Passwords into WSurf’s encrypted vault." : {
+      "comment" : "Subtitle under Import your passwords on the password import onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prenesite lozinke, pristupne ključeve i kodove za provjeru iz Apple Lozinki u šifrirani trezor WSurfa."
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "comment" : "Button on the password import onboarding screen that opens Settings → Passwords.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvori Postavke"
+          }
+        }
+      }
+    },
+    "Open the Passwords app from Applications, then choose File → Export Data to Another App…" : {
+      "comment" : "Fallback note shown on the password import onboarding screen when com.apple.Passwords cannot be opened automatically.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otvorite aplikaciju Lozinke iz mape Aplikacije i odaberite Datoteka → Izvoz podataka u drugu aplikaciju…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
