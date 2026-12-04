@@ -293,6 +293,10 @@ final class BrowserTab: Identifiable {
     var defaultEngineOverride: BrowserEngine?
     /// The engine chosen for this tab on one origin. Explicitly setting the website default clears it.
     var pinnedEngine: (origin: String, engine: BrowserEngine)?
+    /// The engine inherited from a page that opened or navigated this tab via a link, pop-up, peek,
+    /// or new window. Applies when the destination has no explicit saved engine and is not a WebKit-only
+    /// sign-in origin; cleared on fresh address-bar visits or explicit engine switches.
+    var inheritedEngine: BrowserEngine?
     /// Holds a sign-in's redirects in the engine that accepted its first request.
     var signInEngine: BrowserEngine? {
         didSet {
@@ -338,6 +342,7 @@ final class BrowserTab: Identifiable {
     /// The page a load left when it moved the tab to the other engine, whose history starts empty: Back from its first page
     /// returns there (`goBackAcrossEngines`), with its engine's saved history.
     var pageBeforeEngineSwitch: (url: URL, state: Data?)?
+    @ObservationIgnored var inheritedEngineBeforeSwitch: BrowserEngine?
     /// For a tab a page opened: whether that page's tab is still open in the window, and going back to it, which closes this
     /// tab. Back ends there once the tab's own history is spent, as in Safari (`BrowserModel.bindCallbacks`).
     var hasOpener: (() -> Bool)?
@@ -363,7 +368,7 @@ final class BrowserTab: Identifiable {
         if let engineOverride {
             return engineOverride
         }
-        guard !origin.isEmpty else { return defaultEngineOverride ?? .webKit }
+        guard !origin.isEmpty else { return defaultEngineOverride ?? inheritedEngine ?? .webKit }
         if keepingSignIn, let signInEngine {
             return signInEngine
         }
@@ -373,7 +378,10 @@ final class BrowserTab: Identifiable {
         if let defaultEngineOverride {
             return defaultEngineOverride
         }
-        return sitePermissions.engine(for: origin)
+        if let stored = sitePermissions.storedEngine(for: origin) {
+            return stored
+        }
+        return inheritedEngine ?? .webKit
     }
 
     func resumeFavoriteSignIn(for url: URL?) {

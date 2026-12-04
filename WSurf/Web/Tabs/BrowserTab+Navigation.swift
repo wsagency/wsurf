@@ -77,9 +77,12 @@ extension BrowserTab {
     ) -> PageNavigation? {
         guard !isClosed, authorized?() ?? true else { return nil }
         let sourceSignIn = signInEngine
+        let sourceInheritedEngine = inheritedEngine
+        let keepsInheritedEngine = transition == .link || transition == .reload || transition == .backForward
+            || transition == .formSubmit || transition == .inPage
         let deferNavigationState = authorized != nil
         if !deferNavigationState {
-            noteNavigation(to: url, startedByUser: startedByUser)
+            noteNavigation(to: url, startedByUser: startedByUser, preservesInheritedEngine: keepsInheritedEngine)
         }
         pendingNavigationTask?.cancel()
         let desired = preferredEngine(for: url, keepingSignIn: !deferNavigationState || !startedByUser)
@@ -110,11 +113,12 @@ extension BrowserTab {
                 }
                 guard ready, !Task.isCancelled, authorized?() ?? true else { return nil }
                 if deferNavigationState {
-                    noteNavigation(to: url, startedByUser: startedByUser)
+                    noteNavigation(to: url, startedByUser: startedByUser, preservesInheritedEngine: keepsInheritedEngine)
                     prepareNavigation(to: url, engine: desired, transition: transition)
                 }
                 if let left {
                     pageBeforeEngineSwitch = left
+                    inheritedEngineBeforeSwitch = sourceInheritedEngine
                 }
                 let result = loadDirect(url, byPerson: byPerson, authorized: authorized)
                 lastRequestedNavigation = result
@@ -124,7 +128,7 @@ extension BrowserTab {
         }
         pendingNavigationTask = nil
         if deferNavigationState {
-            noteNavigation(to: url, startedByUser: startedByUser)
+            noteNavigation(to: url, startedByUser: startedByUser, preservesInheritedEngine: keepsInheritedEngine)
             prepareNavigation(to: url, engine: desired, transition: transition)
         }
         let result = loadDirect(url, byPerson: byPerson, authorized: authorized)
@@ -145,7 +149,10 @@ extension BrowserTab {
         lastRequestedNavigation = nil
         pendingNavigationTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return nil }
+            let restoredInherited = inheritedEngineBeforeSwitch
+            inheritedEngineBeforeSwitch = nil
             noteNavigation(to: left.url, startedByUser: true)
+            inheritedEngine = restoredInherited
             if let state = left.state, BrowserPage.webKitHistory(in: state)?.keepsSignIn == true {
                 resumeFavoriteSignIn(for: left.url)
             }

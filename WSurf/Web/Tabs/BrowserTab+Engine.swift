@@ -54,6 +54,14 @@ extension BrowserTab {
         return nil
     }
 
+    /// The engine this page passes to links, pop-ups, peeks and new windows opened from it.
+    /// Only real HTTP(S) web pages propagate their running engine; system pages, extension pages,
+    /// and side-by-side comparison tabs (`engineOverride`) do not.
+    var linkInheritedEngine: BrowserEngine? {
+        guard extensionBaseURL == nil, engineOverride == nil, !signInOrigin.isEmpty else { return nil }
+        return loadedEngine ?? engine
+    }
+
     /// The engine a newly opened tab in this window would choose for `origin` without a sign-in hold,
     /// single-tab pin, or comparison override.
     func newTabDefaultEngine(for origin: String) -> BrowserEngine {
@@ -99,7 +107,7 @@ extension BrowserTab {
             pendingOpenerSignIn = nil
             return
         }
-        if preferredEngine(for: url, keepingSignIn: false) != pending.engine {
+        if newTabDefaultEngine(for: destination) != pending.engine {
             pendingOpenerSignIn = nil
             signInEngine = pending.engine
             let isProviderFlow = SitePermissions.webKitOnlyOrigins.contains(pending.origin)
@@ -318,6 +326,9 @@ extension BrowserTab {
         retiredView = nil
         liveView = nil
         self.engine = engine
+        if inheritedEngine != nil, inheritedEngine != engine {
+            inheritedEngine = nil
+        }
         stoppedNavigation = false
         awaitsVisit = false
         provisionalNavigation = nil

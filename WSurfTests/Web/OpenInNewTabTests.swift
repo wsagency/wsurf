@@ -867,23 +867,38 @@ extension OpenInNewTabTests {
         withExtendedLifetime(server) {}
     }
 
-    /// The site's engine setting wins over the opener: a Chromium page's pop-up of a site set to WebKit (as Google sign-in is) opens
-    /// as a plain WebKit tab, and the page gets no window, as before the pop-up kept its opener. One of a site set to Chromium keeps it.
-    @Test(arguments: [BrowserEngine.webKit, .chromium])
-    func aChromiumPopupFollowsItsSitesEngine(site: BrowserEngine) async throws {
+    /// An unconfigured cross-site pop-up from a Chromium page stays in Chromium so it keeps `window.opener`;
+    /// a WebKit-only sign-in origin (as Google sign-in is) falls back to a plain WebKit tab and the opener gets no window.
+    @Test(arguments: [false, true])
+    func aChromiumPopupFollowsItsSitesEngine(webKitOnly: Bool) async throws {
         try await withRig(.chromium) { rig in
-            rig.permissions.setEngine(site, for: SitePermissions.origin(for: URL(string: "http://localhost:\(rig.url.port ?? 0)/")))
-            rig.showOpenedTabs()
-            try await rig.click("crossOauth")
-            let landed = try expectOpened(await waitForAnyTab(in: rig), by: rig, "a cross-site pop-up")
-            try #require(await waitUntil { landed.liveView?.engine == site && landed.urlString.hasSuffix("/popup") }, "\(landed.urlString)")
-            if site == .chromium {
-                try #require(await waitUntil { try await rig.messages().contains("{\"from\":\"popup\"}") }, "the pop-up reached window.opener")
-                #expect(try await rig.evaluate("window.__popup !== null") as? Bool == true)
+            let popupURL = try #require(URL(string: "http://localhost:\(rig.url.port ?? 0)/"))
+            let popupOrigin = SitePermissions.origin(for: popupURL)
+            // Clear the test rig's explicit Chromium rule on `localhost` so we test both unconfigured inheritance and WebKit-only fallback.
+            rig.permissions.setEngine(.webKit, for: popupOrigin)
+
+            let runPopupCheck: () async throws -> Void = {
+                rig.showOpenedTabs()
+                try await rig.click("crossOauth")
+                let landed = try expectOpened(await waitForAnyTab(in: rig), by: rig, "a cross-site pop-up")
+                let expectedEngine: BrowserEngine = webKitOnly ? .webKit : .chromium
+                try #require(await waitUntil { landed.liveView?.engine == expectedEngine && landed.urlString.hasSuffix("/popup") }, "\(landed.urlString)")
+                if webKitOnly {
+                    try await rig.settle()
+                    #expect(try await rig.evaluate("window.__popup === null") as? Bool == true, "the page got no window")
+                    #expect(try await !rig.messages().contains("{\"from\":\"popup\"}"), "no opener")
+                } else {
+                    try #require(await waitUntil { try await rig.messages().contains("{\"from\":\"popup\"}") }, "the pop-up reached window.opener")
+                    #expect(try await rig.evaluate("window.__popup !== null") as? Bool == true)
+                }
+            }
+
+            if webKitOnly {
+                try await SitePermissions.withWebKitOnlyOriginForTesting(popupOrigin) {
+                    try await runPopupCheck()
+                }
             } else {
-                try await rig.settle()
-                #expect(try await rig.evaluate("window.__popup === null") as? Bool == true, "the page got no window")
-                #expect(try await !rig.messages().contains("{\"from\":\"popup\"}"), "no opener")
+                try await runPopupCheck()
             }
         }
     }

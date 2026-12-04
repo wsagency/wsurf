@@ -386,10 +386,17 @@ final class SitePermissions {
     nonisolated static let webKitOnlySites: Set<String> = Set(webKitOnlyOrigins.map(site(for:)))
     #endif
 
-    func engine(for origin: String) -> BrowserEngine {
+    /// Returns the explicitly stored engine for `origin` (or `.webKit` for WebKit-only sign-in origins),
+    /// or `nil` when no website-specific engine override is stored.
+    func storedEngine(for origin: String) -> BrowserEngine? {
         let key = normalizeEngineOrigin(origin)
-        guard !Self.webKitOnlyOrigins.contains(key) else { return .webKit }
-        return BrowserEngine(rawValue: engineRecords[key] ?? "webkit") ?? .webKit
+        guard !key.isEmpty else { return nil }
+        if Self.webKitOnlyOrigins.contains(key) { return .webKit }
+        return engineRecords[key].flatMap(BrowserEngine.init(rawValue:))
+    }
+
+    func engine(for origin: String) -> BrowserEngine {
+        storedEngine(for: origin) ?? .webKit
     }
 
     func setEngine(_ engine: BrowserEngine, for origin: String) {

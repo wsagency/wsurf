@@ -198,9 +198,12 @@ extension BrowserModel {
         }
         guard sitePermissions === permissions else { return false }
 
-        // A tab can be away from the website for which it has a temporary choice.
+        // A tab can be away from the website for which it has a temporary choice or inherited link engine.
         for tab in context.tabs(sharingSitePermissionsWith: self) where tab.pinnedEngine?.origin == canonical {
             tab.pinnedEngine = nil
+        }
+        for tab in context.tabs(sharingSitePermissionsWith: self) where siteOrigin(for: tab) == canonical {
+            tab.inheritedEngine = nil
         }
         sitePermissions.setEngine(engine, for: canonical)
         await applyStoredEngine(to: canonical)
@@ -228,6 +231,7 @@ extension BrowserModel {
         if tab.engineOverride != nil {
             tab.engineOverride = engine
         } else {
+            tab.inheritedEngine = nil
             tab.pinnedEngine = sitePermissions.engine(for: origin) == engine ? nil : (origin, engine)
         }
         if tab.isMaterialised {
@@ -252,7 +256,10 @@ extension BrowserModel {
         if let defaultEngine = tab.defaultEngineOverride {
             return defaultEngine
         }
-        return sitePermissions.engine(for: origin)
+        if !origin.isEmpty, let stored = sitePermissions.storedEngine(for: origin) {
+            return stored
+        }
+        return tab.inheritedEngine ?? .webKit
     }
 
     func applyStoredEngine(to origin: String) async {

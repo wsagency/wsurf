@@ -11,6 +11,7 @@ import WebKit
 /// Google refuses sign-in from embedded Chromium, so its sign-in runs in WebKit, and the redirect chain after it stays
 /// there instead of bouncing between engines.
 @MainActor
+@Suite(.serialized)
 struct EngineRoutingTests {
     func temporaryPermissions() -> SitePermissions {
         SitePermissions(storageURL: FileManager.default.temporaryDirectory
@@ -695,7 +696,7 @@ extension EngineRoutingTests {
         }
     }
 
-    @Test(.boundedWebViews) func chromiumSignInPopupKeepsSameSitePopupsInChromiumAndFallsBackForUnrelatedSites() async throws {
+    @Test(.boundedWebViews) func chromiumSignInPopupKeepsUnrelatedPopupsInChromiumWithoutLeakingSignIn() async throws {
         let permissions = temporaryPermissions()
         let source = try #require(URL(string: "https://source.example/login"))
         let google = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
@@ -716,7 +717,7 @@ extension EngineRoutingTests {
         try #require(tab.permitsEngineNavigation(submission, isMainFrame: true))
         try #require(tab.signInEngine == .chromium)
 
-        // Same-site popup configured to WebKit stays in Chromium and resolves pendingOpenerSignIn.
+        // Same-site popup stays in Chromium and resolves pendingOpenerSignIn.
         let sameSitePage = tab.openChromiumPopup(sameSitePopup, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
         try #require(sameSitePage != nil)
         let sameSiteTab = try #require(browser.tabs.first { $0.liveView?.chromium === sameSitePage })
@@ -725,23 +726,45 @@ extension EngineRoutingTests {
         #expect(sameSiteTab.signInEngine == .chromium)
         #expect(sameSiteTab.pendingOpenerSignIn == nil)
 
-        // Unrelated WebKit popup falls back to a plain WebKit tab without inheriting Chromium sign-in.
+        // Unrelated popup inherits Chromium from the Chromium opener without inheriting its signInEngine hold,
+        // and still falls back to WebKit for WebKit-only origins.
         let unrelatedPage = tab.openChromiumPopup(unrelated, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
-        #expect(unrelatedPage == nil)
-        let unrelatedTab = try #require(browser.tabs.first { $0.urlString == unrelated.absoluteString })
-        _ = await unrelatedTab.waitForPendingNavigation()
+        try #require(unrelatedPage != nil)
+        let unrelatedTab = try #require(browser.tabs.first { $0.liveView?.chromium === unrelatedPage })
+        #expect(unrelatedTab.inheritedEngine == .chromium)
+        #expect(unrelatedTab.permitsEngineNavigation(URLRequest(url: unrelated), isMainFrame: true))
         #expect(unrelatedTab.signInEngine == nil)
+        #expect(unrelatedTab.pendingOpenerSignIn == nil)
+        #expect(unrelatedTab.loadedEngine == .chromium)
+        #expect(!unrelatedTab.permitsEngineNavigation(URLRequest(url: google), isMainFrame: true))
+        _ = await unrelatedTab.waitForPendingNavigation()
         #expect(unrelatedTab.loadedEngine == .webKit)
 
-        // about:blank popup stays in Chromium with deferred sign-in and leaves Chromium on unrelated navigation.
+        // about:blank popup stays in Chromium with deferred sign-in; navigating to an unrelated site drops signInEngine
+        // while staying Chromium via inheritedEngine, then switches to WebKit for WebKit-only origins.
         let blankPage = tab.openChromiumPopup(aboutBlank, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
         try #require(blankPage != nil)
         let blankTab = try #require(browser.tabs.first { $0.liveView?.chromium === blankPage })
+        #expect(blankTab.inheritedEngine == .chromium)
         #expect(blankTab.pendingOpenerSignIn == BrowserTab.OpenerSignIn(engine: .chromium, origin: "https://source.example"))
-        #expect(!blankTab.permitsEngineNavigation(URLRequest(url: unrelated), isMainFrame: true))
-        _ = await blankTab.waitForPendingNavigation()
+        #expect(blankTab.permitsEngineNavigation(URLRequest(url: unrelated), isMainFrame: true))
         #expect(blankTab.signInEngine == nil)
+        #expect(blankTab.pendingOpenerSignIn == nil)
+        #expect(blankTab.loadedEngine == .chromium)
+        #expect(!blankTab.permitsEngineNavigation(URLRequest(url: google), isMainFrame: true))
+        _ = await blankTab.waitForPendingNavigation()
         #expect(blankTab.loadedEngine == .webKit)
+
+        // A non-sign-in Chromium tab still opens a WebKit-only popup in WebKit.
+        let plainChromium = browser.makeTab(for: source)
+        browser.tabs.append(plainChromium)
+        plainChromium.urlString = source.absoluteString
+        try #require(plainChromium.page.engine == .chromium && plainChromium.signInEngine == nil)
+        let googlePage = plainChromium.openChromiumPopup(google, userGesture: true, sourceURL: source, sourceFrame: nil, click: .other)
+        #expect(googlePage == nil)
+        let googleTab = try #require(browser.tabs.last { $0.urlString == google.absoluteString })
+        _ = await googleTab.waitForPendingNavigation()
+        #expect(googleTab.loadedEngine == .webKit)
     }
 
     @Test(.boundedWebViews, arguments: ["comparisonTab", "comparisonTabWithSignIn", "pinnedTab"])
@@ -798,5 +821,219 @@ extension EngineRoutingTests {
         #expect(meetTab.signInEngine == .webKit, "the sign-in stays active until the external document commits")
         meetTab.navigationCommitted(departure)
         #expect(meetTab.signInEngine == nil)
+    }
+
+    @Test(.boundedWebViews, arguments: ["savedChromium", "pinnedChromium"])
+    func sameTabLinksInheritChromiumAcrossUnconfiguredSitesAndSwitchForWebKitOnly(mode: String) async throws {
+        let permissions = temporaryPermissions()
+        let first = try #require(URL(string: "https://first.example/start"))
+        let second = try #require(URL(string: "https://second.example/next"))
+        let third = try #require(URL(string: "https://third.example/deep"))
+        let google = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
+        if mode == "savedChromium" {
+            permissions.setEngine(.chromium, for: SitePermissions.origin(for: first))
+        }
+        let browser = BrowserModel(database: .temporary(), sitePermissions: permissions)
+        defer { browser.closeAllTabs(saving: false) }
+
+        let tab = browser.makeTab(for: mode == "savedChromium" ? first : nil)
+        browser.tabs.append(tab)
+        tab.urlString = first.absoluteString
+        if mode == "pinnedChromium" {
+            #expect(await browser.setEngine(.chromium, for: tab))
+        } else {
+            try #require(tab.page.engine == .chromium)
+        }
+        tab.committedURL = first
+
+        // Link from first (CR) -> second (unconfigured) inherits CR instead of bouncing to WK.
+        #expect(tab.permitsEngineNavigation(URLRequest(url: second), isMainFrame: true))
+        #expect(tab.inheritedEngine == .chromium)
+        #expect(tab.loadedEngine == .chromium)
+        tab.committedURL = second
+        tab.urlString = second.absoluteString
+
+        // Transitive link from second (CR via inheritance) -> third (unconfigured) stays CR.
+        #expect(tab.permitsEngineNavigation(URLRequest(url: third), isMainFrame: true))
+        #expect(tab.inheritedEngine == .chromium)
+        #expect(tab.loadedEngine == .chromium)
+        tab.committedURL = third
+        tab.urlString = third.absoluteString
+
+        // Navigating from CR to a WebKit-only origin still switches to WebKit and clears incompatible inheritedEngine.
+        #expect(!tab.permitsEngineNavigation(URLRequest(url: google), isMainFrame: true))
+        _ = await tab.waitForPendingNavigation()
+        #expect(tab.loadedEngine == .webKit)
+        #expect(tab.inheritedEngine == nil)
+    }
+
+    @Test(.boundedWebViews) func newTabScriptTabPeekAndNewWindowsInheritSourceEngineAndHonorExplicitOverrides() async throws {
+        let app = BrowserApplication()
+        let profile = Profile(id: UUID(), name: "Engine inherit window test", symbol: "person", color: .gray)
+        Profile.dataStoreForTesting[profile.id] = .nonPersistent()
+        var failure: Error?
+        do {
+            let sourceCR = try #require(URL(string: "https://source-cr.example/home"))
+            let sourceWK = try #require(URL(string: "https://source-wk.example/home"))
+            let unconfigured = try #require(URL(string: "https://unconfigured.example/article"))
+            let explicitCR = try #require(URL(string: "https://explicit-cr.example/app"))
+            let google = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
+
+            let coordinator = app.newWindow(profile: profile, settingsOwner: profile, show: false)
+            coordinator.browser.sitePermissions.setEngine(.chromium, for: SitePermissions.origin(for: sourceCR))
+            coordinator.browser.sitePermissions.setEngine(.chromium, for: SitePermissions.origin(for: explicitCR))
+
+            let crTab = coordinator.browser.makeTab(for: sourceCR)
+            coordinator.browser.tabs.append(crTab)
+            crTab.urlString = sourceCR.absoluteString
+            try #require(crTab.page.engine == .chromium)
+            crTab.committedURL = sourceCR
+
+            // New tab (Ctrl/Cmd-click / context menu) from CR inherits CR.
+            crTab.onOpenInNewTab?(unconfigured, true)
+            let crChildTab = try #require(coordinator.browser.tabs.first { $0 !== crTab && $0.urlString == unconfigured.absoluteString })
+            _ = await crChildTab.waitForPendingNavigation()
+            #expect(crChildTab.inheritedEngine == .chromium)
+            #expect(crChildTab.loadedEngine == .chromium)
+
+            // Script-opened tab from CR inherits CR.
+            crTab.onOpenScriptTab?(unconfigured)
+            let crScriptTab = try #require(coordinator.browser.tabs.last { $0 !== crTab && $0 !== crChildTab && $0.urlString == unconfigured.absoluteString })
+            _ = await crScriptTab.waitForPendingNavigation()
+            #expect(crScriptTab.inheritedEngine == .chromium)
+            #expect(crScriptTab.loadedEngine == .chromium)
+
+            // Peek from CR inherits CR.
+            let peekTab = coordinator.browser.makePeekTab(unconfigured, from: crTab)
+            _ = await peekTab.waitForPendingNavigation()
+            #expect(peekTab.inheritedEngine == .chromium)
+            #expect(peekTab.loadedEngine == .chromium)
+            peekTab.detach()
+
+            // New Window and New Private Window from CR inherit CR without leaking signInEngine.
+            let regularWin = try #require(coordinator.openLinkInNewWindow(unconfigured, isPrivate: false, from: crTab))
+            let regularOpened = try #require(regularWin.browser.activeTab)
+            _ = await regularOpened.waitForPendingNavigation()
+            #expect(regularOpened.inheritedEngine == .chromium)
+            #expect(regularOpened.loadedEngine == .chromium)
+
+            let privateWin = try #require(coordinator.openLinkInNewWindow(unconfigured, isPrivate: true, from: crTab))
+            let privateOpened = try #require(privateWin.browser.activeTab)
+            _ = await privateOpened.waitForPendingNavigation()
+            #expect(privateOpened.inheritedEngine == .chromium)
+            #expect(privateOpened.signInEngine == nil)
+            #expect(privateOpened.loadedEngine == .chromium)
+
+            // Google sign-in opened in new tab from CR still opens in WK.
+            crTab.onOpenInNewTab?(google, true)
+            let googleTab = try #require(coordinator.browser.tabs.first { $0.urlString == google.absoluteString })
+            _ = await googleTab.waitForPendingNavigation()
+            #expect(googleTab.loadedEngine == .webKit)
+
+            // From a WK page: unconfigured link stays WK, explicit CR site still switches to CR.
+            let wkTab = coordinator.browser.makeTab(for: sourceWK)
+            coordinator.browser.tabs.append(wkTab)
+            wkTab.urlString = sourceWK.absoluteString
+            try #require(wkTab.page.engine == .webKit)
+            wkTab.committedURL = sourceWK
+
+            wkTab.onOpenInNewTab?(unconfigured, true)
+            let wkChild = try #require(coordinator.browser.tabs.last { $0 !== wkTab && $0.urlString == unconfigured.absoluteString })
+            _ = await wkChild.waitForPendingNavigation()
+            #expect(wkChild.inheritedEngine == .webKit)
+            #expect(wkChild.loadedEngine == .webKit)
+
+            wkTab.onOpenInNewTab?(explicitCR, true)
+            let explicitChild = try #require(coordinator.browser.tabs.first { $0.urlString == explicitCR.absoluteString })
+            _ = await explicitChild.waitForPendingNavigation()
+            #expect(explicitChild.loadedEngine == .chromium)
+        } catch {
+            failure = error
+        }
+        app.windows.forEach { $0.closeWindow() }
+        try? await app.clearDataOnQuitIfNeeded()
+        BrowserProfileContext.forget(profile.id)
+        try? await Profile.eraseLocalData(profile)
+        Profile.dataStoreForTesting[profile.id] = nil
+        if let failure {
+            throw failure
+        }
+    }
+
+    @Test(.boundedWebViews) func addressBarReloadBackAndExplicitSwitchUpdateInheritedEngine() async throws {
+        let permissions = temporaryPermissions()
+        let first = try #require(URL(string: "https://cr-origin.example/"))
+        let unconfigured = try #require(URL(string: "https://linked.example/page"))
+        let unconfiguredTwo = try #require(URL(string: "https://linked-two.example/page"))
+        let google = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
+        permissions.setEngine(.chromium, for: SitePermissions.origin(for: first))
+        let browser = BrowserModel(database: .temporary(), sitePermissions: permissions)
+        defer { browser.closeAllTabs(saving: false) }
+
+        let opener = browser.makeTab(for: first)
+        browser.tabs.append(opener)
+        opener.urlString = first.absoluteString
+        try #require(opener.page.engine == .chromium)
+        opener.committedURL = first
+
+        // Open linked tab in CR via inheritance.
+        opener.onOpenInNewTab?(unconfigured, true)
+        let tab = try #require(browser.tabs.first { $0 !== opener })
+        _ = await tab.waitForPendingNavigation()
+        #expect(tab.inheritedEngine == .chromium)
+        #expect(tab.loadedEngine == .chromium)
+        tab.committedURL = unconfigured
+
+        // Reload preserves inheritedEngine and stays CR.
+        tab.load(unconfigured, transition: .reload, startedByUser: true, byPerson: true)
+        _ = await tab.waitForPendingNavigation()
+        #expect(tab.inheritedEngine == .chromium)
+        #expect(tab.loadedEngine == .chromium)
+        tab.committedURL = unconfigured
+
+        // Switching to a WebKit-only origin via link saves inheritedEngineBeforeSwitch; Back restores CR + inheritedEngine.
+        #expect(!tab.permitsEngineNavigation(URLRequest(url: google), isMainFrame: true))
+        _ = await tab.waitForPendingNavigation()
+        #expect(tab.loadedEngine == .webKit)
+        #expect(tab.inheritedEngine == nil)
+        #expect(tab.inheritedEngineBeforeSwitch == .chromium)
+        #expect(tab.pageBeforeEngineSwitch?.url == unconfigured)
+        tab.goBack()
+        _ = await tab.waitForPendingNavigation()
+        #expect(tab.inheritedEngine == .chromium)
+        #expect(tab.loadedEngine == .chromium)
+
+        // Fresh address bar visit clears inheritedEngine and returns to WK for unconfigured sites.
+        tab.load(unconfiguredTwo, transition: .typed, startedByUser: true, byPerson: true)
+        _ = await tab.waitForPendingNavigation()
+        #expect(tab.inheritedEngine == nil)
+        #expect(tab.loadedEngine == .webKit)
+
+        // Explicit toolbar engine switch clears inheritedEngine.
+        opener.onOpenInNewTab?(unconfigured, true)
+        let switchedTab = try #require(browser.tabs.last { $0 !== opener && $0 !== tab })
+        _ = await switchedTab.waitForPendingNavigation()
+        #expect(switchedTab.inheritedEngine == .chromium)
+        #expect(await browser.setEngine(.webKit, for: switchedTab))
+        #expect(switchedTab.inheritedEngine == nil)
+        #expect(switchedTab.loadedEngine == .webKit)
+        switchedTab.committedURL = unconfigured
+        #expect(switchedTab.permitsEngineNavigation(URLRequest(url: unconfiguredTwo), isMainFrame: true))
+        #expect(switchedTab.inheritedEngine == .webKit)
+        #expect(switchedTab.loadedEngine == .webKit)
+
+        // Explicit Website Settings default switch clears inheritedEngine on tabs showing that origin.
+        opener.onOpenInNewTab?(unconfigured, true)
+        let settingsSwitchedTab = try #require(browser.tabs.last { $0 !== opener && $0 !== tab && $0 !== switchedTab })
+        _ = await settingsSwitchedTab.waitForPendingNavigation()
+        #expect(settingsSwitchedTab.inheritedEngine == .chromium)
+        #expect(settingsSwitchedTab.loadedEngine == .chromium)
+        #expect(await browser.setEngine(.webKit, for: SitePermissions.origin(for: unconfigured)))
+        #expect(settingsSwitchedTab.inheritedEngine == nil)
+        #expect(settingsSwitchedTab.loadedEngine == .webKit)
+        settingsSwitchedTab.committedURL = unconfigured
+        #expect(settingsSwitchedTab.permitsEngineNavigation(URLRequest(url: unconfiguredTwo), isMainFrame: true))
+        #expect(settingsSwitchedTab.inheritedEngine == .webKit)
+        #expect(settingsSwitchedTab.loadedEngine == .webKit)
     }
 }

@@ -200,11 +200,19 @@ extension BrowserTab {
     /// Keep sign-in in one engine from the first request to the return redirect so every hop uses the same session.
     /// A new visit the user starts ends the hold. Links within the same website and sign-in redirects keep it.
     /// The provider hop also records the sites the flow came from (`signInChainOrigins`), so its callbacks may return to them.
-    func noteNavigation(to url: URL, startedByUser: Bool, submittingWith engine: BrowserEngine? = nil) {
+    func noteNavigation(
+        to url: URL,
+        startedByUser: Bool,
+        submittingWith engine: BrowserEngine? = nil,
+        preservesInheritedEngine: Bool = false
+    ) {
         if SitePermissions.webKitOnlyOrigins.contains(SitePermissions.origin(for: url)) {
             leavingSignIn = nil
             pendingOpenerSignIn = nil
             inheritedSignInOrigin = nil
+            if startedByUser && !preservesInheritedEngine {
+                inheritedEngine = nil
+            }
             let ongoing = startedByUser ? nil : signInEngine
             // An address the person opened starts no flow from the sites before it.
             if startedByUser {
@@ -220,12 +228,30 @@ extension BrowserTab {
             leavingSignIn = nil
             pendingOpenerSignIn = nil
             inheritedSignInOrigin = nil
+            if !preservesInheritedEngine {
+                inheritedEngine = nil
+            }
             signInEngine = nil
             signInChain = SignInChain()
         } else if signInChainDeadline != nil, SitePermissions.webKitOnlyOrigins.contains(signInOrigin) {
             // The provider's callback starts a fresh window, however long the person spent on its pages.
             signInChainDeadline = signInClock().addingTimeInterval(SignInChain.lifetime)
         }
+    }
+
+    private func canInheritLinkEngine(to destination: String) -> Bool {
+        guard extensionBaseURL == nil,
+              engineOverride == nil,
+              defaultEngineOverride == nil,
+              !destination.isEmpty,
+              !signInOrigin.isEmpty,
+              destination != signInOrigin,
+              !SitePermissions.webKitOnlyOrigins.contains(destination),
+              sitePermissions.storedEngine(for: destination) == nil,
+              pinnedEngine?.origin != destination else {
+            return false
+        }
+        return true
     }
 
     /// Only safe GET navigation is reissued in another engine; submitted requests stay in their original engine.
@@ -264,6 +290,9 @@ extension BrowserTab {
         // A reissue below records the other engine instead (`load`).
         signInChain.note(destination, engine: engine, now: signInClock())
         guard canReissue else { return true }
+        if canInheritLinkEngine(to: destination) {
+            inheritedEngine = engine
+        }
         if preferredEngine(for: url, keepingSignIn: !outside) == engine {
             if leavesSignIn {
                 leavingSignIn = SignInDeparture(
@@ -655,12 +684,14 @@ extension BrowserTab {
             noteBlockedPopup(url)
             return nil
         }
-        // The site's engine setting wins: a pop-up of a site set to WebKit (Google sign-in among them) opens as a plain WebKit tab,
-        // as before, and the page gets no window. One with no site of its own (about:blank) stays with its opener.
+        // Chromium pop-ups stay in Chromium (preserving `window.opener`) unless the destination
+        // is a WebKit-only sign-in origin or explicitly configured to use WebKit.
+        // One with no site of its own (about:blank) also stays with its opener.
         let origin = SitePermissions.origin(for: url)
         let staysInChromium = origin.isEmpty
             || newTabDefaultEngine(for: origin) == .chromium
             || inheritedSignInEngine(for: url) == .chromium
+            || (linkInheritedEngine == .chromium && sitePermissions.storedEngine(for: origin) == nil)
         guard let onNewChromiumPopup, staysInChromium else {
             openTabForChromiumWindow(url, userGesture: userGesture, click: click)
             return nil
