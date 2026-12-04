@@ -140,7 +140,7 @@
         <h2 id="counter">The download counter</h2>
         <p>When you follow <a href="/download">wsurf.app/download</a>, the Worker decides whether the request looks like a person (it skips prefetches, previews and obvious bots) and increments a counter for that release and day. Only the release tag and that count decision reach storage.</p>
         <ul>
-          <li>No IP address, user agent, referrer, cookie or identifier is stored, and the automated tests check that none is.</li>
+          <li>The download counter’s storage holds no IP address, user agent, referrer, cookie or identifier, and the automated tests check that none is.</li>
           <li>Totals combine these direct counts with GitHub’s public release download numbers.</li>
           <li>The results are public on <a href="/downloads/">Downloads</a> and as JSON at <code class="inline-code">/api/downloads</code>.</li>
         </ul>
