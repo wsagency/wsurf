@@ -697,7 +697,7 @@ struct DevModePageTests {
         let context = rig.browser.context
 
         let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 1280, height: 820),
+            contentRect: NSRect(x: 50, y: 50, width: 800, height: 500),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -710,11 +710,11 @@ struct DevModePageTests {
         window.titlebarSeparatorStyle = .none
         defer { window.close() }
 
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
         root.autoresizingMask = [.width, .height]
         window.contentView = root
 
-        let container = NSView(frame: NSRect(x: 8, y: 8, width: 1264, height: 804))
+        let container = NSView(frame: root.bounds.insetBy(dx: 8, dy: 8))
         container.autoresizingMask = [.width, .height]
         root.addSubview(container)
 
@@ -727,33 +727,42 @@ struct DevModePageTests {
 
         #expect(!page.isFlipped)
         let webKit = try #require(page.webKit)
+        let pageWidth = page.bounds.width
+        let pageHeight = page.bounds.height
+        #expect(pageWidth > 400 && pageHeight > 200)
+        let webWidth = floor(pageWidth * 0.45)
+        let inspectorWidth = pageWidth - webWidth
 
         // Side-docked inspector clipped under contentLayoutRect (58pt gap) and carrying a top obscured inset.
-        webKit.frame = NSRect(x: 0, y: 0, width: 514, height: 804)
-        let siblingInspector = WKWebView(frame: NSRect(x: 514, y: 0, width: 750, height: 746), configuration: WebViewPool.makeConfiguration())
+        webKit.frame = NSRect(x: 0, y: 0, width: webWidth, height: pageHeight)
+        let siblingInspector = WKWebView(frame: NSRect(x: webWidth, y: 0, width: inspectorWidth, height: pageHeight - 58), configuration: WebViewPool.makeConfiguration())
         siblingInspector.obscuredContentInsets = NSEdgeInsets(top: 58, left: 0, bottom: 0, right: 0)
         page.addSubview(siblingInspector)
 
         #expect(abs(siblingInspector.frame.minY) < 0.5)
-        #expect(abs(siblingInspector.frame.height - 804) < 0.5)
+        #expect(abs(siblingInspector.frame.height - pageHeight) < 0.5)
         #expect(siblingInspector.obscuredContentInsets.top == 0)
 
         // Frame observer re-normalizes if WebKit shrinks the side-docked frame again.
-        siblingInspector.frame = NSRect(x: 514, y: 58, width: 750, height: 746)
+        siblingInspector.frame = NSRect(x: webWidth, y: 58, width: inspectorWidth, height: pageHeight - 58)
         #expect(abs(siblingInspector.frame.minY) < 0.5)
-        #expect(abs(siblingInspector.frame.height - 804) < 0.5)
+        #expect(abs(siblingInspector.frame.height - pageHeight) < 0.5)
 
         // Bottom-docked inspector keeps its split height while clearing top obscured insets.
-        webKit.frame = NSRect(x: 0, y: 500, width: 1264, height: 304)
-        siblingInspector.frame = NSRect(x: 0, y: 0, width: 1264, height: 500)
+        let bottomHeight = floor(pageHeight * 0.55)
+        webKit.frame = NSRect(x: 0, y: bottomHeight, width: pageWidth, height: pageHeight - bottomHeight)
+        siblingInspector.frame = NSRect(x: 0, y: 0, width: pageWidth, height: bottomHeight)
         siblingInspector.obscuredContentInsets = NSEdgeInsets(top: 58, left: 0, bottom: 0, right: 0)
-        #expect(abs(siblingInspector.frame.height - 500) < 0.5)
+        #expect(abs(siblingInspector.frame.height - bottomHeight) < 0.5)
         #expect(siblingInspector.obscuredContentInsets.top == 0)
 
         // Resizing while side-docked expands/shrinks the inspector vertically alongside the page.
-        webKit.frame = NSRect(x: 0, y: 0, width: 514, height: 804)
-        container.frame = NSRect(x: 8, y: 8, width: 1084, height: 684)
-        #expect(abs(siblingInspector.frame.height - 684) < 0.5)
+        webKit.frame = NSRect(x: 0, y: 0, width: webWidth, height: pageHeight)
+        let resizedWidth = pageWidth - 80
+        let resizedHeight = pageHeight - 80
+        container.frame = NSRect(x: 8, y: 8, width: resizedWidth, height: resizedHeight)
+        #expect(abs(page.bounds.height - resizedHeight) < 0.5)
+        #expect(abs(siblingInspector.frame.height - resizedHeight) < 0.5)
 
         siblingInspector.removeFromSuperview()
         #expect(page.observedInspectorView == nil)
@@ -768,7 +777,7 @@ struct DevModePageTests {
         defer { application.webInspectorEnabled = before }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 1280, height: 820),
+            contentRect: NSRect(x: 50, y: 50, width: 800, height: 500),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -781,9 +790,11 @@ struct DevModePageTests {
         window.titlebarSeparatorStyle = .none
         defer { window.close() }
 
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        root.autoresizingMask = [.width, .height]
         window.contentView = root
-        let container = NSView(frame: NSRect(x: 8, y: 8, width: 1264, height: 804))
+        let container = NSView(frame: root.bounds.insetBy(dx: 8, dy: 8))
+        container.autoresizingMask = [.width, .height]
         root.addSubview(container)
 
         let fixture = try await server()
