@@ -12,8 +12,8 @@ const origin = "https://wsurf.app";
 const repo = "https://github.com/wsagency/wsurf/releases";
 const start = new Date("2026-12-03T11:00:00Z");
 const api = "https://api.github.com/repos/wsagency/wsurf/releases?per_page=30";
-const cspStats = "default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
-const cspWebMcp = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
+const cspStats = "default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
+const cspWebMcp = "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
 const discoveryLink = '</.well-known/ard.json>; rel="ard", </llms.txt>; rel="describedby"';
 
 function release(tag = "v0.2.5", published = "2026-12-03T10:00:00Z", dmg = 0, zip = 0) {
@@ -263,20 +263,22 @@ test("public JSON has the advertised keys and 30 contiguous UTC dates", async ()
   });
 });
 
-test("stats HTML keeps strict zero-script CSP and provides labelled SVG, daily table and release CTA", async () => {
+test("stats HTML keeps strict Cloudflare-only CSP and provides labelled SVG, daily table and release CTA", async () => {
   await send("/download");
   for (const path of ["/downloads", "/downloads/", "/downloads/index.html"]) {
     const response = await send(path);
     const html = await response.text();
-    expect(response.headers.get("Content-Security-Policy")).toBe(cspStats);
-    expect(response.headers.get("Content-Security-Policy")).not.toContain("script-src");
+    const csp = response.headers.get("Content-Security-Policy") ?? "";
+    expect(csp).toBe(cspStats);
+    expect(csp).not.toMatch(/script-src[^;]*'self'/);
+    expect(csp).not.toContain("'unsafe-inline'");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(html).toContain('<svg class="download-chart"');
     expect(html).toContain('<title id="chart-title">Daily DMG downloads, last 30 days</title>');
     expect(html.match(/<rect /g)).toHaveLength(30);
     expect(html.match(/<time datetime="/g)).toHaveLength(31);
     expect(html).toMatch(/href="\/download"[^>]*>Download WSurf/);
-    expect(html).toContain("No cookies, no IP addresses, no client scripts.");
+    expect(html).toContain("Download stats store no cookies, IP addresses, or user agents.");
     expect(html).not.toMatch(/<script\b|\sstyle=/i);
   }
 });
@@ -909,4 +911,31 @@ test("static agentic discovery manifests, schemas, webmcp.js, and SKILL.md SHA-2
   expect(headersFile).toContain("/.well-known/agent-skills/index.json");
   expect(headersFile).toContain("/.well-known/agent-skills/wsurf/SKILL.md");
   expect(headersFile).toContain("/.well-known/mcp/server-card.json");
+});
+
+test("wrangler.jsonc enables Cloudflare observability and all HTML pages permit Cloudflare Web Analytics in CSP", async () => {
+  const wrangler = await Bun.file(new URL("../wrangler.jsonc", import.meta.url)).json();
+  expect(wrangler.observability.enabled).toBe(true);
+  expect(wrangler.observability.logs.enabled).toBe(true);
+  expect(wrangler.observability.traces.enabled).toBe(true);
+
+  const siteDir = new URL("../wsurf.app/", import.meta.url).pathname;
+  const htmlFiles = Array.from(new Bun.Glob("**/*.html").scanSync({ cwd: siteDir })).sort();
+  expect(htmlFiles.length).toBeGreaterThanOrEqual(19);
+  for (const rel of htmlFiles) {
+    const html = await Bun.file(new URL(`../wsurf.app/${rel}`, import.meta.url)).text();
+    const match = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
+    expect(match).not.toBeNull();
+    const policy = match![1];
+    expect(policy).not.toContain("'unsafe-inline'");
+    expect(policy).not.toContain("'unsafe-eval'");
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).toMatch(/script-src [^;]*https:\/\/static\.cloudflareinsights\.com/);
+    expect(policy).toMatch(/connect-src [^;]*'self'/);
+    expect(policy).toMatch(/connect-src [^;]*https:\/\/cloudflareinsights\.com/);
+    const allowsSelfScript = /script-src [^;]*'self'/.test(policy);
+    expect(allowsSelfScript).toBe(rel === "index.html" || rel === "docs/index.html" || rel === "mcp/index.html");
+  }
 });

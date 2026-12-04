@@ -135,7 +135,7 @@ External clients (**Claude Code, Claude Desktop, Codex, Cursor, omp.sh**) connec
 
 ## 9. Privacy, Security & Accessibility
 
-- **Zero website tracking**: `wsurf.app` uses no cookies, no third-party analytics, and stores no IP addresses or user-agent strings in its download counter.
+- **Cookie-free website analytics**: `wsurf.app` sets no cookies or ad trackers; it uses Cloudflare Workers Observability and cookie-free Cloudflare Web Analytics for site traffic and performance, while the public download counter stores no IP addresses or user-agent strings.
 - **On-device features**: Page translation (NaturalLanguage + Apple Translation) and on-device voice run locally on Mac. Third-party trackers are blocked by default.
 - **Security reporting**: Report vulnerabilities privately via GitHub Security Advisories (`https://github.com/wsagency/wsurf/security/advisories/new`); acknowledgment within one week.
 - **Accessibility**: `wsurf.app` targets **WCAG 2.2 AA** conformance with semantic landmarks, keyboard navigation, skip links, reduced-motion video handling, and high-contrast support.
