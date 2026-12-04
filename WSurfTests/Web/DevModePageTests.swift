@@ -690,4 +690,169 @@ struct DevModePageTests {
         #expect(settings.devModeSites.enabled == ["shop.invalid"])
         #expect(settings.usesDevMode(for: local))
     }
+
+    @Test func dockedInspectorFillsFullPageHeightAndClearsTopInset() throws {
+        let rig = makeRig()
+        defer { finish(rig) }
+        let context = rig.browser.context
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 50, y: 50, width: 800, height: 500),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.toolbar = NSToolbar(identifier: "DevModePageTests.dockedInspectorLayout")
+        window.toolbarStyle = .unified
+        window.titlebarSeparatorStyle = .none
+        defer { window.close() }
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        root.autoresizingMask = [.width, .height]
+        window.contentView = root
+
+        let container = NSView(frame: root.bounds.insetBy(dx: 8, dy: 8))
+        container.autoresizingMask = [.width, .height]
+        root.addSubview(container)
+
+        let page = BrowserPage(webKit: WebViewPool.makeConfiguration().makeWebView(), context: context)
+        defer { page.beginClose() }
+        page.frame = container.bounds
+        page.autoresizingMask = [.width, .height]
+        container.addSubview(page)
+        window.orderBack(nil)
+
+        #expect(!page.isFlipped)
+        let webKit = try #require(page.webKit)
+        let pageWidth = page.bounds.width
+        let pageHeight = page.bounds.height
+        #expect(pageWidth > 400 && pageHeight > 200)
+        let webWidth = floor(pageWidth * 0.45)
+        let inspectorWidth = pageWidth - webWidth
+
+        // Side-docked inspector clipped under contentLayoutRect (58pt gap) and carrying a top obscured inset.
+        webKit.frame = NSRect(x: 0, y: 0, width: webWidth, height: pageHeight)
+        let siblingInspector = WKWebView(frame: NSRect(x: webWidth, y: 0, width: inspectorWidth, height: pageHeight - 58), configuration: WebViewPool.makeConfiguration())
+        siblingInspector.obscuredContentInsets = NSEdgeInsets(top: 58, left: 0, bottom: 0, right: 0)
+        page.addSubview(siblingInspector)
+
+        #expect(abs(siblingInspector.frame.minY) < 0.5)
+        #expect(abs(siblingInspector.frame.height - pageHeight) < 0.5)
+        #expect(siblingInspector.obscuredContentInsets.top == 0)
+
+        // Frame observer re-normalizes if WebKit shrinks the side-docked frame again.
+        siblingInspector.frame = NSRect(x: webWidth, y: 58, width: inspectorWidth, height: pageHeight - 58)
+        #expect(abs(siblingInspector.frame.minY) < 0.5)
+        #expect(abs(siblingInspector.frame.height - pageHeight) < 0.5)
+
+        // Bottom-docked inspector keeps its split height while clearing top obscured insets.
+        let bottomHeight = floor(pageHeight * 0.55)
+        webKit.frame = NSRect(x: 0, y: bottomHeight, width: pageWidth, height: pageHeight - bottomHeight)
+        siblingInspector.frame = NSRect(x: 0, y: 0, width: pageWidth, height: bottomHeight)
+        siblingInspector.obscuredContentInsets = NSEdgeInsets(top: 58, left: 0, bottom: 0, right: 0)
+        #expect(abs(siblingInspector.frame.height - bottomHeight) < 0.5)
+        #expect(siblingInspector.obscuredContentInsets.top == 0)
+
+        // Resizing while side-docked expands/shrinks the inspector vertically alongside the page.
+        webKit.frame = NSRect(x: 0, y: 0, width: webWidth, height: pageHeight)
+        let resizedWidth = pageWidth - 80
+        let resizedHeight = pageHeight - 80
+        container.frame = NSRect(x: 8, y: 8, width: resizedWidth, height: resizedHeight)
+        #expect(abs(page.bounds.height - resizedHeight) < 0.5)
+        #expect(abs(siblingInspector.frame.height - resizedHeight) < 0.5)
+
+        siblingInspector.removeFromSuperview()
+        #expect(page.observedInspectorView == nil)
+    }
+
+    @Test func realWebInspectorAttachesWithoutTopGap() async throws {
+        let rig = makeRig()
+        defer { finish(rig) }
+        let application = BrowserSettings.application
+        let before = application.webInspectorEnabled
+        application.webInspectorEnabled = true
+        defer { application.webInspectorEnabled = before }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 50, y: 50, width: 800, height: 500),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.toolbar = NSToolbar(identifier: "DevModePageTests.realWebInspector")
+        window.toolbarStyle = .unified
+        window.titlebarSeparatorStyle = .none
+        defer { window.close() }
+
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 800, height: 500))
+        root.autoresizingMask = [.width, .height]
+        window.contentView = root
+        let container = NSView(frame: root.bounds.insetBy(dx: 8, dy: 8))
+        container.autoresizingMask = [.width, .height]
+        root.addSubview(container)
+
+        let fixture = try await server()
+        defer { withExtendedLifetime(fixture) {} }
+        let pageURL = try address(fixture, host: "app.localhost")
+        let tab = try await park(rig.browser, at: pageURL)
+        let webView = try #require(tab.page.webKit)
+
+        tab.page.removeFromSuperview()
+        tab.page.frame = container.bounds
+        tab.page.autoresizingMask = [.width, .height]
+        container.addSubview(tab.page)
+        defer { tab.page.removeFromSuperview() }
+        window.orderBack(nil)
+
+        let accessor = NSSelectorFromString("_inspector")
+        let show = NSSelectorFromString("show")
+        let attach = NSSelectorFromString("attach")
+        let close = NSSelectorFromString("close")
+        let inspector = try #require(webView.perform(accessor)?.takeUnretainedValue() as? NSObject)
+        defer {
+            if inspector.responds(to: close) {
+                _ = inspector.perform(close)
+            }
+        }
+        _ = inspector.perform(show)
+        if inspector.responds(to: attach) {
+            _ = inspector.perform(attach)
+        }
+
+        try #require(await waitUntil {
+            guard let docked = tab.page.subviews.first(where: { $0 !== webView && $0 is WKWebView }) as? WKWebView else {
+                return false
+            }
+            // Wait until WebKit commits the actual docked split (initially it adds the inspector at a default frame before splitting).
+            return webView.frame != tab.page.bounds && docked.obscuredContentInsets.top == 0
+        }, "docked inspector WKWebView should attach and split inside BrowserPage")
+        let docked = try #require(
+            tab.page.subviews.first { $0 !== webView && $0 is WKWebView } as? WKWebView
+        )
+
+        #expect(docked.obscuredContentInsets.top == 0)
+        if abs(webView.frame.height - tab.page.bounds.height) < 1 {
+            #expect(await waitUntil { abs(docked.frame.height - tab.page.bounds.height) < 1 && abs(docked.frame.minY) < 1 })
+        } else {
+            #expect(await waitUntil {
+                abs(docked.frame.minY) < 1
+                    && webView.frame.minY > 0
+                    && abs(webView.frame.maxY - tab.page.bounds.height) < 1
+            })
+        }
+    }
+}
+
+private extension WKWebViewConfiguration {
+    func makeWebView() -> WKWebView {
+        let view = WKWebView(frame: .zero, configuration: self)
+        view.obscuredContentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        return view
+    }
 }

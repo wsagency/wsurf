@@ -54,6 +54,7 @@ extension BrowserPage {
         handlers.removeAll()
         observations.removeAll()
         stopObservingNativeAudio()
+        stopObservingInspector()
         if let webKit {
             webKit.navigationDelegate = nil
             webKit.uiDelegate = nil
@@ -72,6 +73,73 @@ extension BrowserPage {
     func close() async {
         beginClose()
         await chromium?.close()
+    }
+
+    func handleAddedInspectorSubview(_ subview: NSView) {
+        guard let inspector = subview as? WKWebView, inspector !== webKit else { return }
+        if observedInspectorView !== inspector {
+            stopObservingInspector()
+            observedInspectorView = inspector
+            inspector.postsFrameChangedNotifications = true
+            inspectorFrameObserver = NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification,
+                object: inspector,
+                queue: nil
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.normalizeDockedInspectorLayout()
+                }
+            }
+            inspectorObscuredObserver = inspector.observe(\.obscuredContentInsets, options: [.new]) { [weak self] _, _ in
+                MainActor.assumeIsolated {
+                    self?.normalizeDockedInspectorLayout()
+                }
+            }
+        }
+        normalizeDockedInspectorLayout()
+    }
+
+    func handleRemovedInspectorSubview(_ subview: NSView) {
+        guard subview === observedInspectorView else { return }
+        stopObservingInspector()
+    }
+
+    func stopObservingInspector() {
+        if let token = inspectorFrameObserver {
+            NotificationCenter.default.removeObserver(token)
+            inspectorFrameObserver = nil
+        }
+        inspectorObscuredObserver?.invalidate()
+        inspectorObscuredObserver = nil
+        observedInspectorView = nil
+    }
+
+    /// Keeps WebKit's docked Web Inspector flush with this page's top edge even when the hosting window
+    /// uses `.fullSizeContentView` with a transparent unified toolbar (`window.contentLayoutRect`).
+    func normalizeDockedInspectorLayout() {
+        guard !closed, !isAdjustingInspectorLayout, let webKit else { return }
+        guard let inspector = subviews.first(where: { $0 !== webKit && $0 is WKWebView }) as? WKWebView else {
+            return
+        }
+        isAdjustingInspectorLayout = true
+        defer { isAdjustingInspectorLayout = false }
+
+        let isSideDocked = abs(webKit.frame.height - bounds.height) < 1 && webKit.frame.width < bounds.width - 1
+        if isSideDocked {
+            var frame = inspector.frame
+            if abs(frame.minY) > 0.5 || abs(frame.height - bounds.height) > 0.5 {
+                frame.origin.y = 0
+                frame.size.height = bounds.height
+                inspector.frame = frame
+            }
+        }
+        let zero = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        if inspector.obscuredContentInsets.top != 0
+            || inspector.obscuredContentInsets.bottom != 0
+            || inspector.obscuredContentInsets.left != 0
+            || inspector.obscuredContentInsets.right != 0 {
+            inspector.obscuredContentInsets = zero
+        }
     }
 }
 
