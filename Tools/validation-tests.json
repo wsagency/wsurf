@@ -110,7 +110,7 @@
     },
     {
       "paths": ["WSurf/Updates/*", "WSurf/Info.plist", "WSurf/*.entitlements", ".github/workflows/release.yml", ".github/workflows/tip.yml"],
-      "suites": ["UpdateSurfaceTests", "AppDatabaseMigrationTests"]
+      "suites": ["UpdateSurfaceTests", "AppDatabaseMigrationTests", "WebViewConfigurationTests"]
     },
     {
       "paths": ["WSurf/Voice/*", "WSurf/Media/*"],
