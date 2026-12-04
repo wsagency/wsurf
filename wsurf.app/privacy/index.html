@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Privacy — WSurf</title>
-  <meta name="description" content="How WSurf and wsurf.app handle data: no website cookies, analytics or tracking, a download counter that stores no IP addresses or user agents, local-first browsing data and explicit opt-in AI and iCloud.">
+  <meta name="description" content="How WSurf and wsurf.app handle data: no website cookies or ad tracking, cookie-free Cloudflare Web Analytics and Workers observability, a download counter that stores no IP addresses or user agents, a zero-telemetry local-first macOS app and explicit opt-in AI and iCloud.">
   <meta name="author" content="WS Agency">
   <meta name="robots" content="index, follow">
   <meta name="color-scheme" content="light dark">
@@ -24,13 +24,13 @@
   <meta property="og:site_name" content="WSurf">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Privacy — WSurf">
-  <meta property="og:description" content="How WSurf and wsurf.app handle data: no website cookies, analytics or tracking, a download counter that stores no IP addresses or user agents, local-first browsing data and explicit opt-in AI and iCloud.">
+  <meta property="og:description" content="How WSurf and wsurf.app handle data: no website cookies or ad tracking, cookie-free Cloudflare Web Analytics and Workers observability, a download counter that stores no IP addresses or user agents, a zero-telemetry local-first macOS app and explicit opt-in AI and iCloud.">
   <meta property="og:url" content="https://wsurf.app/privacy/">
   <meta property="og:image" content="https://wsurf.app/media/og-wsurf.png">
   <meta property="og:image:alt" content="WSurf, the source-available macOS browser. Fully private. Fully yours.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Privacy — WSurf">
-  <meta name="twitter:description" content="How WSurf and wsurf.app handle data: no website cookies, analytics or tracking, a download counter that stores no IP addresses or user agents, local-first browsing data and explicit opt-in AI and iCloud.">
+  <meta name="twitter:description" content="How WSurf and wsurf.app handle data: no website cookies or ad tracking, cookie-free Cloudflare Web Analytics and Workers observability, a download counter that stores no IP addresses or user agents, a zero-telemetry local-first macOS app and explicit opt-in AI and iCloud.">
   <meta name="twitter:image" content="https://wsurf.app/media/og-wsurf.png">
   <link rel="stylesheet" href="/design-system/tokens.css">
   <link rel="stylesheet" href="/design-system/components/bundle.css">
@@ -61,7 +61,7 @@
         "@id": "https://wsurf.app/privacy/#webpage",
         "url": "https://wsurf.app/privacy/",
         "name": "Privacy — WSurf",
-        "description": "How WSurf and wsurf.app handle data: no website cookies, analytics or tracking, a download counter that stores no IP addresses or user agents, local-first browsing data and explicit opt-in AI and iCloud.",
+        "description": "How WSurf and wsurf.app handle data: no website cookies or ad tracking, cookie-free Cloudflare Web Analytics and Workers observability, a download counter that stores no IP addresses or user agents, a zero-telemetry local-first macOS app and explicit opt-in AI and iCloud.",
         "inLanguage": "en",
         "isPartOf": {
           "@type": "WebSite",
@@ -106,11 +106,11 @@
     <section class="page-head wrap" aria-labelledby="page-title">
       <p class="ws-eyebrow eyebrow">Privacy</p>
       <h1 class="hero-title" id="page-title">Your browsing <span>stays yours.</span></h1>
-      <p class="section-lede">How the WSurf app and the wsurf.app website handle data. In short: no cookies, no analytics, no tracking, local-first storage, and nothing leaves your Mac for AI or iCloud unless you choose it.</p>
+      <p class="section-lede">How the WSurf app and the wsurf.app website handle data. In short: no cookies or ad tracking, cookie-free Cloudflare traffic analytics and Worker observability for the website, zero-telemetry local-first storage in the app, and nothing leaves your Mac for AI or iCloud unless you choose it.</p>
       <ul class="badge-row" aria-label="Privacy at a glance">
         <li class="badge badge--accent"><span class="badge__dot" aria-hidden="true"></span>No website cookies</li>
-        <li class="badge">No analytics or tracking</li>
-        <li class="badge">No IP addresses stored</li>
+        <li class="badge">Cookie-free CF analytics</li>
+        <li class="badge">Zero-telemetry app</li>
         <li class="badge">Opt-in AI &amp; iCloud</li>
       </ul>
     </section>
@@ -131,10 +131,10 @@
       <article class="prose">
         <h2 id="website">This website</h2>
         <ul>
-          <li><strong>No cookies.</strong> wsurf.app sets no cookies and uses no local storage for tracking.</li>
-          <li><strong>No analytics, ads or third parties.</strong> Every page loads only files from wsurf.app itself; the Content Security Policy blocks requests to any other origin. There are no fonts, pixels, embeds or tag managers from elsewhere.</li>
-          <li><strong>Scripts are optional.</strong> Most pages run no JavaScript at all. The homepage, Docs and MCP pages load one first-party file, <code class="inline-code">/webmcp.js</code>, that describes public product facts to browser agents; it sends nothing about you.</li>
-          <li><strong>Hosting.</strong> The site runs on Cloudflare. Like any host, Cloudflare processes connection data such as IP addresses to deliver and protect requests. Our Worker’s logging is turned off and our code stores no request logs.</li>
+          <li><strong>No cookies.</strong> wsurf.app sets no cookies and uses no local storage for tracking, advertising or cross-site profiling.</li>
+          <li><strong>Privacy-first traffic analytics.</strong> wsurf.app uses cookie-free <strong>Cloudflare Web Analytics</strong> to measure page views, referrers and Core Web Vitals without tracking you across websites. Our Content Security Policy allows only first-party assets and Cloudflare’s analytics beacon (<code class="inline-code">static.cloudflareinsights.com</code> / <code class="inline-code">cloudflareinsights.com</code>); there are no ads, third-party fonts, pixels or tag managers.</li>
+          <li><strong>Minimal scripts.</strong> Every page stays readable with JavaScript disabled. Beyond Cloudflare’s cookie-free analytics beacon, the homepage, Docs and MCP pages load one first-party file, <code class="inline-code">/webmcp.js</code>, that describes public product facts to browser agents without sending visitor data.</li>
+          <li><strong>Hosting and observability.</strong> The site runs on Cloudflare Workers. Cloudflare processes connection metadata such as IP addresses to deliver and protect requests, and <strong>Cloudflare Workers Observability</strong> (request logs and sampled traces) is enabled so WS Agency can monitor site traffic, API usage and errors.</li>
         </ul>
 
         <h2 id="counter">The download counter</h2>
@@ -165,7 +165,7 @@
         <p>iCloud sync is off until you turn it on, and it is a separate choice for each supported category: Shared Spaces, pins and Favorites of a linked profile, encrypted vaults and settings. Data travels through your own Apple iCloud account and storage. WS Agency runs no sync servers and has no access to your iCloud data.</p>
 
         <h2 id="gdpr">Your rights under the GDPR</h2>
-        <p>WS Agency (<span lang="hr">WEB rješenja d.o.o.</span>, Markuševečka cesta 115, 10040 Zagreb, Croatia) is responsible for this website. Because the site and the app collect no personal data about visitors or users, there is usually nothing for us to hold. If you email us, we use your message only to answer it.</p>
+        <p>WS Agency (<span lang="hr">WEB rješenja d.o.o.</span>, Markuševečka cesta 115, 10040 Zagreb, Croatia) is responsible for this website. We process minimal technical request telemetry through Cloudflare (Workers Observability and cookie-free Cloudflare Web Analytics) under legitimate interest to operate, secure and measure the website, without building visitor profiles or selling data. The WSurf desktop app collects no telemetry. If you email us, we use your message only to answer it.</p>
         <p>You have the right to access, rectify, erase, restrict and port your personal data and to object to its processing. Write to <a href="mailto:hello@ws.agency?subject=Privacy">hello@ws.agency</a>. You may also complain to the Croatian supervisory authority, the Personal Data Protection Agency (<span lang="hr">Agencija za zaštitu osobnih podataka</span>, AZOP).</p>
         <p class="meta-caption">Last updated 4 December 2026. Changes to this page are recorded in the repository history.</p>
       </article>
@@ -224,7 +224,7 @@
     </div>
     <div class="wrap footer-base">
       <p>© 2026 WS Agency (<span lang="hr">WEB rješenja d.o.o.</span>). Source-available under the Business Source License 1.1.</p>
-      <p>No cookies. No analytics. No client tracking.</p>
+      <p>No cookies. Cookie-free Cloudflare analytics. Zero-telemetry app.</p>
     </div>
   </footer>
 </body>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Public daily download counts for WSurf disk images and Sparkle updates.">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
@@ -89,7 +89,7 @@
       </table>
     </section>
 
-    <p class="body-copy downloads-note">Counted on the server when a download starts, combined with GitHub Release counts. No cookies, no IP addresses, no client scripts.</p>
+    <p class="body-copy downloads-note">Counted on the server when a download starts, combined with GitHub Release counts. Download stats store no cookies, IP addresses, or user agents.</p>
   </main>
 
   <footer class="site-footer wrap">
