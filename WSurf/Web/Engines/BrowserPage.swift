@@ -141,6 +141,10 @@ final class BrowserPage: NSView {
     var onLinkHovered: ((URL?) -> Void)?
     /// Chromium only: these frames (the engine's ids) are gone, or show another document, so what they said is over.
     var onFramesRetired: ((Set<String>) -> Void)?
+    var onNativeAudioChanged: ((Bool) -> Void)?
+    var isNativeAudioPlaying = false
+    /// Prevents background view parking while a dismissed tab or Peek is closing.
+    var suppressesParking = false
     var onZoomChanged: (() -> Void)?
     /// The tab's dialog queue, which the engine's dialog handler asks before it shows a sheet.
     weak var dialogs: PageDialogQueue?
@@ -175,12 +179,16 @@ final class BrowserPage: NSView {
     var certificateStanding = CertificateStanding() {
         didSet { hasOnlySecureContent = certificateStanding.isSecure }
     }
-    private var observations: [NSKeyValueObservation] = []
+    var observations: [NSKeyValueObservation] = []
+    var nativeAudioObserver: NativeAudioObserver?
     private let navigations = NSMapTable<WKNavigation, PageNavigation>(keyOptions: .weakMemory, valueOptions: .weakMemory)
-    private static let owners = NSMapTable<WKWebView, BrowserPage>(keyOptions: .weakMemory, valueOptions: .weakMemory)
+    static let owners = NSMapTable<WKWebView, BrowserPage>(keyOptions: .weakMemory, valueOptions: .weakMemory)
     private static let scriptWorlds = NSMapTable<WKUserScript, WKContentWorld>(keyOptions: .weakMemory, valueOptions: .strongMemory)
-    private var handlers: [String: (BrowserScriptMessage) -> Void] = [:]
-    private var closed = false
+    static let playingAudioKey = "_isPlayingAudio"
+    static let playingAudioSelector = Selector(("_isPlayingAudio"))
+    static let closeSelector = Selector(("_close"))
+    var handlers: [String: (BrowserScriptMessage) -> Void] = [:]
+    var closed = false
     var isClosed: Bool {
         closed || chromium?.isClosed == true
     }
@@ -198,6 +206,7 @@ final class BrowserPage: NSView {
         embed(webKit)
         Self.owners.setObject(self, forKey: webKit)
         observe(webKit)
+        observeNativeAudio(webKit)
     }
 
     init(chromium: ChromiumPage) {
@@ -901,24 +910,6 @@ final class BrowserPage: NSView {
     func removeScriptMessageHandler(name: String, in world: WKContentWorld) {
         handlers[Self.handlerKey(name: name, world: world)] = nil
         chromium?.devTools.removeScriptMessageHandler(name: name, in: world)
-    }
-
-    func close() async {
-        guard !closed else { return }
-        closed = true
-        invalidateCredentialContexts()
-        AutofillSuggestions.shared.reset(in: self)
-        PageFrameRegistry.shared.retire(self)
-        stopLoading()
-        handlers.removeAll()
-        observations.removeAll()
-        if let webKit {
-            webKit.navigationDelegate = nil
-            webKit.uiDelegate = nil
-            Self.owners.removeObject(forKey: webKit)
-        }
-        await chromium?.close()
-        removeFromSuperview()
     }
 }
 

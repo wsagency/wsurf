@@ -170,8 +170,9 @@ extension AppCoordinator {
         }
         browser.onPageRetired = { [weak self] tab, page in
             guard let self else { return }
-            media.forgetPicture(page)
-            if media.controlledTabID == tab.id {
+            let wasControlled = media.controlledTabID == tab.id
+            media.pageDidRetire(page)
+            if wasControlled || media.controlledTabID == tab.id {
                 media.releaseControl()
                 dockSuccessor(to: tab.id)
             }
@@ -374,6 +375,9 @@ extension AppCoordinator {
         if media.controlledTabID == tab.id {
             media.releaseControl()
             dockSuccessor(to: tab.id)
+        }
+        if media.watched.controlledTabID == tab.id {
+            media.unwatch()
         }
         if agentTurns.closeTab(tab.id) {
             voiceInput.clearTranscript()

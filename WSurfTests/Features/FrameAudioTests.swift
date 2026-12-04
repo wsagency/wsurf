@@ -295,4 +295,25 @@ struct FrameAudioTests {
             #expect(!tab.isMuted)
         }
     }
+
+    @Test func engineAudioPlaybackTracksEngineStateAlongsideDocumentAndFrameReports() {
+        var audio = FrameAudio()
+        audio.setEnginePlaying(true)
+        #expect(audio.isPlaying)
+
+        audio.startDocument()
+        #expect(audio.isPlaying, "new document clears old DOM reports until engine state changes")
+
+        audio.apply(.document(playing: true))
+        audio.setEnginePlaying(false)
+        #expect(audio.isPlaying)
+
+        audio.apply(.document(playing: false))
+        #expect(!audio.isPlaying)
+
+        audio.setEnginePlaying(true)
+        audio.reset()
+        #expect(!audio.isPlaying)
+        #expect(audio == FrameAudio())
+    }
 }

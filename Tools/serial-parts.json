@@ -215,6 +215,7 @@
    "ChromiumHistoryRestoreTests",
    "ChromiumPrewarmTests",
    "ChromiumScrollWakeTests",
+   "ClosedTabAudioTests",
    "CloudVaultEnrollmentTests",
    "ColourChooserDismissalTests",
    "CredentialListLifetimeTests",
