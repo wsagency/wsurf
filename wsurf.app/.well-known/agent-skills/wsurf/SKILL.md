@@ -49,7 +49,7 @@ All public endpoints on `https://wsurf.app` are read-only and require no API key
 - **Docs MCP (Streamable HTTP JSON-RPC 2.0)**: `POST https://wsurf.app/api/mcp` (`search_wsurf_docs`, `get_wsurf_page`, `get_wsurf_downloads`). Metadata card at `GET https://wsurf.app/api/mcp/server-card`.
 - **NLWeb Search**: `GET https://wsurf.app/ask?query=<text>` or `POST https://wsurf.app/ask` with `{"query":{"text":"<text>"}}`.
 - **Product Metadata**: `GET https://wsurf.app/api/product` (pricing, platforms, benchmarks, accessibility, discovery URLs, live latest release).
-- **Release & Download Stats**: `GET https://wsurf.app/api/downloads` (latest signed notarized DMG, lifetime totals, 30-day UTC daily counts).
+- **Release & Download Stats**: `GET https://wsurf.app/api/downloads` (latest published signed DMG when available, lifetime totals, 30-day UTC daily counts).
 - **OpenAPI 3.1 Spec**: `GET https://wsurf.app/openapi.json`.
 - **Markdown Homepage**: `GET https://wsurf.app/` with `Accept: text/markdown`.
 
