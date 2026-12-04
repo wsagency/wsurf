@@ -24,7 +24,8 @@ the WSurf modification record.
 <a href="#install">Install</a> ·
 <a href="#what-it-does">Features</a> ·
 <a href="#building">Build</a> ·
-<a href="CONTRIBUTING.md">Contribute</a>
+<a href="CONTRIBUTING.md">Contribute</a> ·
+<a href="SUPPORT.md">Support</a>
 
 <a href="https://github.com/wsagency/wsurf/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/wsagency/wsurf/ci.yml?branch=main&style=flat-square&label=CI" alt="CI status"></a>
 <img src="https://img.shields.io/badge/macOS-26%2B-1c1c1e?style=flat-square" alt="macOS 26 or later">
@@ -377,6 +378,13 @@ Public anonymous HTTPS GET/HEAD checks confirm the association's HTTP 200,
 JSON MIME, unchanged identity, and no redirect; the rendered site loads its
 CSS and artwork. These operational checks do not replace the PR review and
 successful main CI gate for recurring deployments.
+
+## Community
+
+- Read the [Contributing Guide](CONTRIBUTING.md) before opening a pull request.
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md) across issues, reviews, and discussions.
+- Use [Support](SUPPORT.md) for documentation, bug reports, feature requests, and questions.
+- Report security issues privately via [Security](SECURITY.md).
 
 ## License and acknowledgements
 

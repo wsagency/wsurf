@@ -50,3 +50,6 @@ DerivedData/
 # Python cache files
 __pycache__/
 *.py[cod]
+
+# Local agent overrides
+.claude/settings.local.json

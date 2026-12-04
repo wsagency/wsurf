@@ -4,6 +4,9 @@ contact_links:
   - name: Security vulnerability
     url: https://github.com/wsagency/wsurf/security/advisories/new
     about: Report a vulnerability privately. Do not open a public issue.
+  - name: Documentation & support
+    url: https://wsurf.app/docs/
+    about: Read the docs and support guide before opening an issue.
   - name: Website compatibility
     url: https://bugs.webkit.org
-    about: WSurf uses WebKit. A page that also fails in Safari is a WebKit bug.
+    about: WSurf uses WebKit by default and optional per-site Chromium. A page that also fails in Safari is a WebKit bug.

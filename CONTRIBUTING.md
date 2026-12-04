@@ -2,6 +2,9 @@
 # Contributing to WSurf
 
 Keep changes focused, explain the user benefit, and keep the code testable.
+See [Code of Conduct](CODE_OF_CONDUCT.md) for community expectations,
+[Support](SUPPORT.md) for help channels, and [Security](SECURITY.md) for
+reporting vulnerabilities privately.
 
 ## Development workflow
 
@@ -426,6 +429,10 @@ CI tests every push to main, and a tag must point at a commit on main, so
 the release job ran the same suite a second time.
 ```
 
+Do not add `Co-Authored-By:` trailers for AI assistants or agents (such as
+Claude, Anthropic, Codex, or Antigravity). Commits must carry only the
+contributor's Git author identity.
+
 ## Pull request checklist
 
 - The change uses a dedicated worktree and feature branch; the PR targets `main`.
@@ -436,6 +443,7 @@ the release job ran the same suite a second time.
 - The change uses existing visual and interaction patterns.
 - Comments explain constraints, not syntax or product comparisons.
 - Each commit subject follows Conventional Commits and reads as an instruction.
+- Commit messages contain no AI or agent `Co-Authored-By:` trailers.
 
 ## License of your contribution
 
