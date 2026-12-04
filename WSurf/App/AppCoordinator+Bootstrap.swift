@@ -20,6 +20,7 @@ extension AppCoordinator {
         show: Bool = true,
         urls: [URL] = [],
         openerSignIn: BrowserTab.OpenerSignIn? = nil,
+        inheritedEngine: BrowserEngine? = nil,
         linkPlacement: BrowserModel.LinkPlacement? = nil
     ) {
         guard !isBootstrapped, !isClosed else { return }
@@ -48,7 +49,7 @@ extension AppCoordinator {
             browser.attachProfilePins()
             browser.sharedSpaceService?.applyCatalog(to: browser)
         }
-        openInitialURLs(urls, openerSignIn: openerSignIn, placement: linkPlacement)
+        openInitialURLs(urls, openerSignIn: openerSignIn, inheritedEngine: inheritedEngine, placement: linkPlacement)
         // The profile's pins fill a window before it has a page of its own, so the first tab would be a pin.
         if browser.activeTabID == nil {
             browser.newTab(transition: isAgentMicro ? .agent : .typed)
@@ -111,11 +112,23 @@ extension AppCoordinator {
         timing.log()
     }
 
-    private func openInitialURLs(_ urls: [URL], openerSignIn: BrowserTab.OpenerSignIn?, placement: BrowserModel.LinkPlacement?) {
+    private func openInitialURLs(
+        _ urls: [URL],
+        openerSignIn: BrowserTab.OpenerSignIn?,
+        inheritedEngine: BrowserEngine?,
+        placement: BrowserModel.LinkPlacement?
+    ) {
         let transition: HistoryStore.Transition = isAgentMicro ? .agent : .link
         for url in urls.reversed() {
-            if openerSignIn != nil || placement != nil {
-                browser.openTab(url, openerSignIn: openerSignIn, placement: placement, transition: transition, byPerson: true)
+            if openerSignIn != nil || inheritedEngine != nil || placement != nil {
+                browser.openTab(
+                    url,
+                    openerSignIn: openerSignIn,
+                    inheritedEngine: inheritedEngine,
+                    placement: placement,
+                    transition: transition,
+                    byPerson: true
+                )
             } else {
                 browser.newTab(url: url, transition: transition)
             }
@@ -143,6 +156,7 @@ extension AppCoordinator {
                 browser.openTab(
                     url,
                     openerSignIn: isPrivate ? nil : tab.openerSignInContext,
+                    inheritedEngine: tab.linkInheritedEngine,
                     placement: isPrivate ? nil : browser.linkPlacement(from: tab),
                     transition: .agent,
                     byPerson: false

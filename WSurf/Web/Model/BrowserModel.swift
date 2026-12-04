@@ -349,7 +349,14 @@ final class BrowserModel {
     /// A page opened `opened`: the tab continues that page's visit, and the page is remembered as its opener.
     /// A link or page that asked for a tab of its own. `byPerson`: a click or menu item did (a script's window does not).
     private func openLinkedTab(_ url: URL, activate: Bool, from tab: BrowserTab?, byPerson: Bool) {
-        let opened = openTab(url, activate: activate, after: tab, openerSignIn: tab?.openerSignInContext, byPerson: byPerson)
+        let opened = openTab(
+            url,
+            activate: activate,
+            after: tab,
+            openerSignIn: tab?.openerSignInContext,
+            inheritedEngine: tab?.linkInheritedEngine,
+            byPerson: byPerson
+        )
         if let tab {
             noteOpened(opened, by: tab)
         }
@@ -361,6 +368,7 @@ final class BrowserModel {
         activate: Bool = true,
         after opener: BrowserTab? = nil,
         openerSignIn: BrowserTab.OpenerSignIn?,
+        inheritedEngine: BrowserEngine? = nil,
         placement: LinkPlacement? = nil,
         transition: HistoryStore.Transition = .link,
         byPerson: Bool
@@ -372,6 +380,7 @@ final class BrowserModel {
         if isAgentMicro {
             opened.defaultEngineOverride = agentCompanion?.defaultEngine ?? .chromium
         }
+        opened.inheritedEngine = inheritedEngine
         opened.applyOpenerSignIn(openerSignIn, for: url)
         if let opener {
             opened.seedSignInChain(from: opener, for: url)
@@ -380,6 +389,9 @@ final class BrowserModel {
     }
 
     private func notePopupOpened(_ opened: BrowserTab, by tab: BrowserTab) {
+        if let inherited = tab.linkInheritedEngine, opened.engine == inherited {
+            opened.inheritedEngine = inherited
+        }
         if let context = tab.openerSignInContext, context.engine == opened.engine {
             opened.pendingOpenerSignIn = context
         }
@@ -660,6 +672,7 @@ final class BrowserModel {
         applyLinkPlacement(linkPlacement(from: opener), to: tab)
         tab.signInEngine = nil
         tab.pendingOpenerSignIn = nil
+        tab.inheritedEngine = opener?.linkInheritedEngine
         tab.applyOpenerSignIn(opener?.openerSignInContext, for: url)
         if !tab.isMaterialised {
             tab.engine = tab.preferredEngine(for: url)
