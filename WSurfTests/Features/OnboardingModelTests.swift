@@ -28,6 +28,8 @@ struct OnboardingModelTests {
         model.advance()
         #expect(model.step == .bookmarks)
         model.advance()
+        #expect(model.step == .passwords)
+        model.advance()
         #expect(model.step == .finish)
         #expect(model.isLastStep)
         model.advance()
@@ -49,6 +51,8 @@ struct OnboardingModelTests {
         }
         #expect(model.step == .finish)
 
+        model.back()
+        #expect(model.step == .passwords)
         model.back()
         #expect(model.step == .bookmarks)
         model.back()
@@ -83,6 +87,9 @@ struct OnboardingModelTests {
         #expect(model.showsNavigation)
         model.advance()
         #expect(model.step == .bookmarks)
+        #expect(model.showsNavigation)
+        model.advance()
+        #expect(model.step == .passwords)
         #expect(model.showsNavigation)
         model.advance()
         #expect(!model.showsNavigation)
@@ -168,6 +175,34 @@ struct OnboardingModelTests {
         #expect(model.canRequestDefaultBrowser)
         model.requestDefaultBrowser()
         #expect(await waitUntil { requests == 1 })
+    }
+
+    @Test func openApplePasswordsLaunchesThroughInjectedHandlerAndTracksAvailability() async {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var launches = 0
+        var available = true
+        let model = OnboardingModel(
+            defaults: defaults,
+            applePasswordsLauncher: {
+                launches += 1
+                return available
+            }
+        )
+
+        #expect(!model.applePasswordsUnavailable)
+
+        model.openApplePasswords()
+        #expect(await waitUntil { launches == 1 })
+        #expect(!model.applePasswordsUnavailable)
+
+        available = false
+        model.openApplePasswords()
+        #expect(await waitUntil { launches == 2 && model.applePasswordsUnavailable })
+
+        available = true
+        model.openApplePasswords()
+        #expect(await waitUntil { launches == 3 && !model.applePasswordsUnavailable })
     }
 
     private func makeDefaults() -> (UserDefaults, String) {

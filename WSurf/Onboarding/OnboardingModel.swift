@@ -3,6 +3,7 @@
 // Modified for WSurf by wsagency in 2026; based on Linen by Kavoye.
 // Linen portions: Apache-2.0; WSurf modifications: BUSL-1.1. See NOTICE.
 
+import AppKit
 import Foundation
 import Observation
 
@@ -15,6 +16,7 @@ final class OnboardingModel {
         case layout
         case extensions
         case bookmarks
+        case passwords
         case finish
     }
 
@@ -39,21 +41,28 @@ final class OnboardingModel {
     /// Whether WSurf already opens web links for the system; the Set as Default button is disabled then.
     private(set) var isDefaultBrowser = false
 
+    /// Set when `com.apple.Passwords` could not be located on this Mac after clicking Open Passwords.
+    private(set) var applePasswordsUnavailable = false
+
     private(set) var hasPlayedIntro = false
 
     /// What asks the system whether WSurf is the default browser. A test passes its own so it never reads LaunchServices.
     private let defaultBrowserCheck: () -> Bool
     /// What asks the system to make WSurf the default. A test passes a counter, so none reaches LaunchServices.
     private let defaultBrowserRequest: @MainActor () async -> DefaultBrowser.Outcome
+    /// Launches Apple Passwords when requested during setup. Injected in tests so none launches system apps.
+    private let applePasswordsLauncher: @MainActor () async -> Bool
 
     init(
         defaults: UserDefaults = .standard,
         defaultBrowserCheck: @escaping () -> Bool = { DefaultBrowser.isCurrent },
-        defaultBrowserRequest: @escaping @MainActor () async -> DefaultBrowser.Outcome = { await DefaultBrowser.request() }
+        defaultBrowserRequest: @escaping @MainActor () async -> DefaultBrowser.Outcome = { await DefaultBrowser.request() },
+        applePasswordsLauncher: @escaping @MainActor () async -> Bool = { await OnboardingModel.launchApplePasswords() }
     ) {
         self.defaults = defaults
         self.defaultBrowserCheck = defaultBrowserCheck
         self.defaultBrowserRequest = defaultBrowserRequest
+        self.applePasswordsLauncher = applePasswordsLauncher
     }
 
     var isPresented: Bool {
@@ -121,5 +130,24 @@ final class OnboardingModel {
 
     func refreshDefaultBrowser() {
         isDefaultBrowser = defaultBrowserCheck()
+    }
+
+    /// Opens macOS Passwords so the user can export logins and passkeys to WSurf via Credential Exchange.
+    func openApplePasswords() {
+        Task {
+            applePasswordsUnavailable = !(await applePasswordsLauncher())
+        }
+    }
+
+    private static func launchApplePasswords() async -> Bool {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Passwords") else {
+            return false
+        }
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            return true
+        } catch {
+            return false
+        }
     }
 }
