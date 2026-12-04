@@ -294,7 +294,7 @@ final class MediaCenter {
         needsReveal = true
     }
 
-    private func setPicture(_ page: BrowserPage?) {
+    func setPicture(_ page: BrowserPage?) {
         guard model.picturePage !== page else { return }
         model.picturePage = page
         onPictureChanged?()
@@ -303,8 +303,8 @@ final class MediaCenter {
     var controlledTabID: UUID? {
         model.controlledTabID
     }
-    private weak var controlledPage: BrowserPage?
-    private weak var watchedPage: BrowserPage?
+    weak var controlledPage: BrowserPage?
+    weak var watchedPage: BrowserPage?
     private weak var pipTargetPage: BrowserPage?
     private var needsReveal = true
 

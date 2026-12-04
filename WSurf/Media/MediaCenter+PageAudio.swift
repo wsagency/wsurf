@@ -59,17 +59,47 @@ extension MediaCenter {
         Self.pageAudio.removeObject(forKey: page)
     }
 
+    /// The page is being retired for tab close, unload, or engine swap: immediately clear its audio,
+    /// picture, watch, and dock state so nothing stays alive or visible for a gone page.
+    func pageDidRetire(_ page: BrowserPage) {
+        forgetAudio(of: page)
+        forgetPicture(page)
+        if model.picturePage === page {
+            setPicture(nil)
+        }
+        if watchedPage === page {
+            unwatch()
+        }
+        if controlledPage === page {
+            releaseControl()
+        }
+    }
+
     /// What the page's parts have said so far.
     func audio(of page: BrowserPage) -> FrameAudio {
         Self.pageAudio.object(forKey: page)?.audio ?? FrameAudio()
     }
 
     /// Chromium tells which frames of the page are gone, or show another document, which no script could say for them.
+    /// WebKit reports engine-level audio playback for pages that use Shadow DOM, Web Audio API, or custom elements.
     /// `media` finds the window's center for the page, as the script messages' own route does.
     static func watchFrames(of page: BrowserPage, media: @escaping (BrowserPage) -> MediaCenter?) {
         page.onFramesRetired = { [weak page] ids in
             guard let page else { return }
             media(page)?.forgetFrames(ids, of: page)
+        }
+        page.onNativeAudioChanged = { [weak page] playing in
+            guard let page, let center = media(page) else { return }
+            center.updateAudio(of: page) { $0.setEnginePlaying(playing) }
+            if playing {
+                let audio = center.audio(of: page)
+                if !audio.isDocumentPlaying, audio.frames.isEmpty {
+                    Self.post("wsurf-resend", to: page)
+                }
+            }
+        }
+        if page.isNativeAudioPlaying {
+            media(page)?.updateAudio(of: page) { $0.setEnginePlaying(true) }
         }
     }
 }

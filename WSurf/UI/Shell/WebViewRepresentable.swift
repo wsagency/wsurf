@@ -67,6 +67,11 @@ enum WebViewParking {
     /// hides while parked (`BrowserPage.hidesWhileParked`), rendering. `size` replaces the page's current size. Without a shelf
     /// in that window the page is only removed.
     static func park(_ page: BrowserPage, in window: NSWindow? = nil, size: CGSize? = nil) {
+        guard !page.isClosed, !page.suppressesParking else {
+            page.isHidden = false
+            page.removeFromSuperview()
+            return
+        }
         guard let shelf = (window ?? page.window)?.contentView?.subviews
             .first(where: { $0 is WebViewParkingShelf })
         else {
@@ -136,6 +141,15 @@ final class WebViewContainer: NSView {
     }
 
     func install(_ page: BrowserPage) {
+        if page.isClosed {
+            if let installedPage, installedPage !== page, installedPage.superview === self {
+                release(installedPage)
+            }
+            installedPage = nil
+            didReportReady = false
+            page.removeFromSuperview()
+            return
+        }
         if installedPage !== page {
             didReportReady = false
         }
@@ -148,7 +162,7 @@ final class WebViewContainer: NSView {
     }
 
     private func attachIfHosted() {
-        guard window != nil, let page = installedPage, page.superview !== self else { return }
+        guard window != nil, let page = installedPage, !page.isClosed, page.superview !== self else { return }
         page.removeFromSuperview()
         page.autoresizingMask = [.width, .height]
         if bounds.width > 0, bounds.height > 0 {
@@ -169,7 +183,7 @@ final class WebViewContainer: NSView {
 
     /// Lets go of `page`: it waits on the shelf, hidden or not as it says, or leaves the window shown.
     private func release(_ page: BrowserPage) {
-        if parksWhenIdle {
+        if parksWhenIdle, !page.isClosed, !page.suppressesParking {
             WebViewParking.park(page)
         } else {
             page.isHidden = false

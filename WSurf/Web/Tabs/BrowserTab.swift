@@ -618,6 +618,7 @@ final class BrowserTab: Identifiable {
     var mayUnloadAfterTermination: (() -> Bool)?
 
     private(set) var isClosed = false
+    @ObservationIgnored private(set) var isDismissing = false
 
     /// A departing Peek stays alive for its animation, including any page an in-flight engine switch installs.
     func revokeVaultAccess() {
@@ -627,9 +628,22 @@ final class BrowserTab: Identifiable {
         invalidateSpaceVault()
     }
 
+    /// Silences media playback and prevents background view parking while a dismissed tab or Peek animates out.
+    func silenceForDismissal() {
+        isDismissing = true
+        pendingNavigationTask?.cancel()
+        isPlayingAudio = false
+        hasVideo = false
+        isPictureOut = false
+        liveView?.silenceMediaForDismissal()
+    }
+
     func detach() {
         guard !isClosed else { return }
         isClosed = true
+        isPlayingAudio = false
+        hasVideo = false
+        isPictureOut = false
         signInChain = SignInChain()
         signInChainOrigins = []
         signInChainDeadline = nil
