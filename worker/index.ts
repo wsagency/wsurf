@@ -3,8 +3,8 @@ import { DurableObject } from "cloudflare:workers";
 const ORIGIN = "https://wsurf.app";
 const RELEASES = "https://github.com/wsagency/wsurf/releases";
 const GITHUB_API = "https://api.github.com/repos/wsagency/wsurf/releases?per_page=30";
-const CSP_STATS = "default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
-const CSP_WEBMCP = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
+const CSP_STATS = "default-src 'none'; script-src https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
+const CSP_WEBMCP = "default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'";
 const DISCOVERY_LINK = '</.well-known/ard.json>; rel="ard", </llms.txt>; rel="describedby"';
 const MCP_SUPPORTED_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26"] as const;
 const MCP_DEFAULT_PROTOCOL_VERSION = MCP_SUPPORTED_PROTOCOL_VERSIONS[0];
@@ -172,9 +172,9 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
     slug: "privacy-accessibility",
     name: "Privacy, Security and WCAG 2.2 AA Accessibility",
     url: `${ORIGIN}/privacy/`,
-    description: "Zero website cookies or tracking, no IP addresses or user agents stored in download stats, on-device voice and translation, default tracker blocking, WCAG 2.2 AA accessibility commitment, and private vulnerability reporting.",
+    description: "No website cookies or ad tracking; cookie-free Cloudflare Web Analytics and Workers Observability for site traffic, zero-IP download counter, zero-telemetry macOS app, WCAG 2.2 AA accessibility, and private vulnerability reporting.",
     tags: ["privacy", "security", "accessibility", "wcag", "a11y", "cookies", "tracking", "voiceover", "contrast", "vulnerability", "about", "contact", "owner"],
-    content: `# Privacy, Security and Accessibility\n\n- **Website privacy**: \`wsurf.app\` uses zero cookies, zero third-party analytics, and stores no IP addresses or user-agent strings in its public download counter.\n- **On-device browser privacy**: Voice transcription and page translation run on your Mac; third-party trackers are blocked by default; API keys stay in macOS Keychain.\n- **Accessibility**: \`wsurf.app\` targets **WCAG 2.2 AA** conformance with semantic landmarks, keyboard navigation, skip links, reduced-motion defaults, and high-contrast support. WSurf honors Reduce Transparency and Increase Contrast natively.\n- **Security reporting**: Report vulnerabilities privately via GitHub Security Advisories (\`SECURITY.md\`); acknowledgment within one week.\n- **Publisher**: WS Agency (WEB rješenja d.o.o.) — see \`/about/\` and \`/contact/\`.`,
+    content: `# Privacy, Security and Accessibility\n\n- **Website privacy**: \`wsurf.app\` sets no cookies and uses no advertising or cross-site tracking. It uses Cloudflare Workers Observability (logs and sampled traces) and cookie-free Cloudflare Web Analytics for site traffic and performance, while the public download counter stores no IP addresses or user-agent strings.\n- **On-device browser privacy**: Voice transcription and page translation run on your Mac; third-party trackers are blocked by default; API keys stay in macOS Keychain.\n- **Accessibility**: \`wsurf.app\` targets **WCAG 2.2 AA** conformance with semantic landmarks, keyboard navigation, skip links, reduced-motion defaults, and high-contrast support. WSurf honors Reduce Transparency and Increase Contrast natively.\n- **Security reporting**: Report vulnerabilities privately via GitHub Security Advisories (\`SECURITY.md\`); acknowledgment within one week.\n- **Publisher**: WS Agency (WEB rješenja d.o.o.) — see \`/about/\` and \`/contact/\`.`,
     links: [`${ORIGIN}/privacy/`, `${ORIGIN}/accessibility/`, `${ORIGIN}/about/`, `${ORIGIN}/contact/`, "https://github.com/wsagency/wsurf/blob/main/SECURITY.md"],
   },
   {
@@ -183,7 +183,7 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
     url: `${ORIGIN}/downloads/`,
     description: "Build WSurf from source with Xcode 27.0+ or download the signed and notarized macOS 26+ Apple silicon DMG from /download when published, and inspect privacy-preserving 30-day UTC download statistics at /downloads/ and /api/downloads.",
     tags: ["downloads", "download", "dmg", "install", "release", "sparkle", "stats", "build", "xcode", "github"],
-    content: `# Downloads and Building from Source\n\n- **Install**: Requires **macOS 26.0 or later** on **Apple silicon**. Build from source today; when a public signed release is published, \`GET https://wsurf.app/download\` redirects (HTTP 302) to the latest signed, notarized DMG on GitHub Releases (otherwise redirects to GitHub Releases).\n- **Public stats**: \`https://wsurf.app/downloads/\` and \`GET https://wsurf.app/api/downloads\` publish aggregate DMG download totals, Sparkle update counts, and 30-day UTC daily totals without cookies, IP addresses, or client scripts.\n- **Build from source**: Clone \`https://github.com/wsagency/wsurf.git\`, open \`WSurf.xcodeproj\` in Xcode 27.0+ with the Metal toolchain, select the \`WSurf\` target, set your signing team, and run.`,
+    content: `# Downloads and Building from Source\n\n- **Install**: Requires **macOS 26.0 or later** on **Apple silicon**. Build from source today; when a public signed release is published, \`GET https://wsurf.app/download\` redirects (HTTP 302) to the latest signed, notarized DMG on GitHub Releases (otherwise redirects to GitHub Releases).\n- **Public stats**: \`https://wsurf.app/downloads/\` and \`GET https://wsurf.app/api/downloads\` publish aggregate DMG download totals, Sparkle update counts, and 30-day UTC daily totals without storing cookies, IP addresses, or user-agent strings.\n- **Build from source**: Clone \`https://github.com/wsagency/wsurf.git\`, open \`WSurf.xcodeproj\` in Xcode 27.0+ with the Metal toolchain, select the \`WSurf\` target, set your signing team, and run.`,
     links: [`${ORIGIN}/downloads/`, `${ORIGIN}/download`, `${ORIGIN}/api/downloads`, RELEASES],
   },
   {
