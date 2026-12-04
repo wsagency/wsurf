@@ -10,12 +10,16 @@
 	</dict>
 
 	<!-- Local model servers (Ollama, LM Studio, llama.cpp, vLLM) listen on
-	     plain http over loopback, which App Transport Security blocks by
-	     default. This exemption covers loopback and .local only; everything
-	     that leaves this Mac still has to be https. -->
+	     plain http over loopback, and web browsing in WKWebView must follow
+	     plain http requests (including http:// to https:// redirects) without
+	     App Transport Security aborting navigation with -1022. Both exemptions
+	     compose cleanly while keeping strict ATS on remote URLSession requests
+	     made directly by WSurf. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
 
