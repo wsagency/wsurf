@@ -38,3 +38,5 @@
 *.dmg binary
 *.zip binary
 *.woff2 binary
+*.tiff binary
+*.usdz binary

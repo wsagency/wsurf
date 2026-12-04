@@ -18,4 +18,4 @@ Describe the user-visible change and why it belongs in WSurf.
 
 ---
 
-By opening a pull request you agree to the [Contributing Guide](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+By opening a pull request you agree to the [Contributing Guide](https://github.com/wsagency/wsurf/blob/main/CONTRIBUTING.md) and the [Code of Conduct](https://github.com/wsagency/wsurf/blob/main/CODE_OF_CONDUCT.md).
