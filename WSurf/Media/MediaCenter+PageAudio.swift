@@ -89,8 +89,14 @@ extension MediaCenter {
             media(page)?.forgetFrames(ids, of: page)
         }
         page.onNativeAudioChanged = { [weak page] playing in
-            guard let page else { return }
-            media(page)?.updateAudio(of: page) { $0.setEnginePlaying(playing) }
+            guard let page, let center = media(page) else { return }
+            center.updateAudio(of: page) { $0.setEnginePlaying(playing) }
+            if playing {
+                let audio = center.audio(of: page)
+                if !audio.isDocumentPlaying, audio.frames.isEmpty {
+                    Self.post("wsurf-resend", to: page)
+                }
+            }
         }
         if page.isNativeAudioPlaying {
             media(page)?.updateAudio(of: page) { $0.setEnginePlaying(true) }

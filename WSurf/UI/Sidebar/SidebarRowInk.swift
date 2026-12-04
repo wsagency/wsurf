@@ -218,17 +218,33 @@ extension View {
 
     /// Tells VoiceOver that a row is selected and what it holds. Put it on the element that carries the row's
     /// name: its title, or its icon in the icons-only sidebar.
-    func sidebarRowAccessibility(_ style: SidebarRowStyle) -> some View {
+    func sidebarRowAccessibility(
+        _ style: SidebarRowStyle,
+        isPlayingAudio: Bool = false,
+        isMuted: Bool = false
+    ) -> some View {
         accessibilityAddTraits(style.isSelected ? .isSelected : [])
-            .accessibilityValue(style.spokenStatus ?? "")
+            .accessibilityValue(
+                SidebarAudioAccessibility.accessibilityValue(
+                    status: style.spokenStatus,
+                    isPlayingAudio: isPlayingAudio,
+                    isMuted: isMuted
+                )
+            )
     }
 
     /// The icon of a row that has no title on screen: it names the row and carries its state.
     @ViewBuilder
-    func sidebarRowName(_ name: String, style: SidebarRowStyle, isIconOnly: Bool) -> some View {
+    func sidebarRowName(
+        _ name: String,
+        style: SidebarRowStyle,
+        isIconOnly: Bool,
+        isPlayingAudio: Bool = false,
+        isMuted: Bool = false
+    ) -> some View {
         if isIconOnly {
             accessibilityLabel(Text(verbatim: name))
-                .sidebarRowAccessibility(style)
+                .sidebarRowAccessibility(style, isPlayingAudio: isPlayingAudio, isMuted: isMuted)
         } else {
             self
         }
@@ -238,6 +254,34 @@ extension View {
     /// fill. A row that is not current is left as it is.
     func sidebarInverse<S: Shape>(_ ink: SidebarRowInk, in shape: S) -> some View {
         modifier(SidebarInverseRow(inverse: ink.inverse, shape: shape))
+    }
+}
+
+/// Spoken audio state appended to sidebar tab, split, and favorite VoiceOver values.
+enum SidebarAudioAccessibility {
+    static func spokenLabel(isPlayingAudio: Bool, isMuted: Bool) -> LocalizedStringResource? {
+        if isMuted {
+            return "Audio muted"
+        }
+        if isPlayingAudio {
+            return "Playing audio"
+        }
+        return nil
+    }
+
+    static func accessibilityValue(
+        status: String?,
+        isPlayingAudio: Bool,
+        isMuted: Bool
+    ) -> String {
+        var parts: [String] = []
+        if let status, !status.isEmpty {
+            parts.append(status)
+        }
+        if let audio = spokenLabel(isPlayingAudio: isPlayingAudio, isMuted: isMuted) {
+            parts.append(String(localized: audio))
+        }
+        return parts.joined(separator: ", ")
     }
 }
 

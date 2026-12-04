@@ -214,7 +214,7 @@ struct SidebarTabRow: View {
                         .font(ink.titleFont)
                         .foregroundStyle(color)
                         .lineLimit(1)
-                        .sidebarRowAccessibility(style)
+                        .sidebarRowAccessibility(style, isPlayingAudio: tab.isPlayingAudio, isMuted: tab.isMuted)
                     Spacer(minLength: 0)
                 }
             }
@@ -245,13 +245,19 @@ struct SidebarTabRow: View {
 
             HStack(spacing: SidebarMetrics.rowIconSpacing) {
                 leadingIcon
-                    .sidebarRowName(tab.title, style: style, isIconOnly: sidebarStyle == .icons)
+                    .sidebarRowName(
+                        tab.title,
+                        style: style,
+                        isIconOnly: sidebarStyle == .icons,
+                        isPlayingAudio: tab.isPlayingAudio,
+                        isMuted: tab.isMuted
+                    )
                     .overlay(alignment: .topTrailing) {
                         if sidebarStyle == .icons, tab.isPlayingAudio || tab.isMuted {
                             SidebarCompactAudioBadge(isMuted: tab.isMuted) {
                                 coordinator.toggleMute(tab: tab)
                             }
-                            .offset(x: 4, y: -3)
+                            .offset(x: 7, y: -6)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
@@ -667,6 +673,7 @@ struct SidebarCompactAudioBadge: View {
                     Circle()
                         .strokeBorder(tint.opacity(hovering ? 0.9 : 0.55), lineWidth: 1)
                 }
+                .frame(width: 18, height: 18)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

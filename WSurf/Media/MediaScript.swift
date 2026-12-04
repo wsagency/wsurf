@@ -29,8 +29,11 @@ enum MediaScript {
       const frameKey = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
       let scanTimer = null;
       let pendingScan = null;
+      let pendingShadowScan = false;
       let pageHidden = false;
       const shadowRoots = new Set();
+      let lastFullShadowScanAt = 0;
+      const fullShadowScanInterval = 2000;
       function media() {
         const list = Array.prototype.slice.call(document.querySelectorAll('video, audio'));
         if (shadowRoots.size) {
@@ -247,6 +250,7 @@ enum MediaScript {
           lastMeta = '';
           lastAudio = null;
           lastVideo = null;
+          if (refreshShadowRoots(true)) { bindMedia(); }
           sendMeta();
           sendState();
           reportAudio();
@@ -259,6 +263,7 @@ enum MediaScript {
         }
         // Before the player is looked for: a page with nothing to play yet still has to start muted when it has some.
         if (data.indexOf('wsurf-mute:') === 0) {
+          if (refreshShadowRoots(true)) { bindMedia(); }
           setMuteAll(arg === 1);
           if (primary()) { sendState(); }
           return;
@@ -506,20 +511,30 @@ enum MediaScript {
         }
         return found;
       }
-      function scan() {
+      function refreshShadowRoots(force) {
+        const now = Date.now();
+        if (!force && now - lastFullShadowScanAt < fullShadowScanInterval) { return false; }
+        lastFullShadowScanAt = now;
+        return discoverShadowRoots(document.documentElement);
+      }
+      function bindMedia() {
+        media().forEach(function (m) {
+          if (m.tagName === 'VIDEO') { allowPiP(m); }
+          if (!m.__wsurfBound) { bind(m, false); }
+        });
+      }
+      function scan(shadowScan) {
         if (pageHidden) { return; }
         checkFrames();
-        discoverShadowRoots(document.documentElement);
+        if (shadowScan === 'force') { refreshShadowRoots(true); }
+        else if (shadowScan === true) { refreshShadowRoots(false); }
         const visible = !document.hidden;
         const main = mainVideo(visible);
         if (main && main !== video) {
           forgetDuration();
           bind(main, true);
         }
-        media().forEach(function (m) {
-          if (m.tagName === 'VIDEO') { allowPiP(m); }
-          if (!m.__wsurfBound) { bind(m, false); }
-        });
+        bindMedia();
         if (visible) { sendMeta(); reportRect(); }
         reportAudio();
         reportVideo();
@@ -530,17 +545,21 @@ enum MediaScript {
         const needsPolling = !pageHidden && !document.hidden && media().some(function (m) {
           return !m.paused && !m.ended;
         });
-        if (needsPolling && scanTimer === null) { scanTimer = setInterval(scan, 500); }
+        if (needsPolling && scanTimer === null) { scanTimer = setInterval(function () { scan(); }, 500); }
         else if (!needsPolling && scanTimer !== null) {
           clearInterval(scanTimer);
           scanTimer = null;
         }
       }
-      function scheduleScan(includeHidden) {
+      function scheduleScan(includeHidden, shadowScan) {
+        if (shadowScan === 'force') { pendingShadowScan = 'force'; }
+        else if (shadowScan === true && pendingShadowScan !== 'force') { pendingShadowScan = true; }
         if (pageHidden || (document.hidden && includeHidden !== true) || pendingScan !== null) { return; }
         pendingScan = setTimeout(function () {
+          const requestedShadowScan = pendingShadowScan;
           pendingScan = null;
-          scan();
+          pendingShadowScan = false;
+          scan(requestedShadowScan);
         }, 80);
       }
       const relevant = 'video,audio,iframe,meta,link,title';
@@ -557,9 +576,12 @@ enum MediaScript {
       }
       function containsRelevant(node, selector, discoverShadows) {
         if (node.nodeType !== 1) { return false; }
-        if (discoverShadows && discoverShadowRoots(node)) { return true; }
         if (!discoverShadows && containsTrackedShadowRoot(node)) { return true; }
-        return node.matches(selector) || node.querySelector(selector) !== null;
+        const matchesSelector = node.matches(selector) || node.querySelector(selector) !== null;
+        if (!discoverShadows || (!node.shadowRoot && node.childElementCount === 0)) {
+          return matchesSelector;
+        }
+        return discoverShadowRoots(node) || matchesSelector;
       }
       const changes = new MutationObserver(function (records) {
         const selector = document.hidden ? 'video,audio,iframe' : relevant;
@@ -583,9 +605,9 @@ enum MediaScript {
           }
         });
       }
-      addEventListener('load', scheduleScan, { once: true });
-      document.addEventListener('scroll', scheduleScan, { capture: true, passive: true });
-      window.addEventListener('resize', scheduleScan);
+      addEventListener('load', function () { scheduleScan(false, true); }, { once: true });
+      document.addEventListener('scroll', function () { scheduleScan(); }, { capture: true, passive: true });
+      window.addEventListener('resize', function () { scheduleScan(); });
       document.addEventListener('load', function (event) {
         if (event.target && event.target.tagName === 'IFRAME') { post('frames:moved'); }
       }, true);
@@ -593,7 +615,7 @@ enum MediaScript {
         updatePolling();
         if (!document.hidden) { scheduleScan(); }
         else {
-          if (pendingScan !== null) { clearTimeout(pendingScan); pendingScan = null; }
+          if (pendingScan !== null) { clearTimeout(pendingScan); pendingScan = null; pendingShadowScan = false; }
           scan();
         }
       });
@@ -603,19 +625,19 @@ enum MediaScript {
         if (!isTop && lastAudio === true) { lastAudio = false; post(audioMessage(false)); }
         changes.disconnect();
         updatePolling();
-        if (pendingScan !== null) { clearTimeout(pendingScan); pendingScan = null; }
+        if (pendingScan !== null) { clearTimeout(pendingScan); pendingScan = null; pendingShadowScan = false; }
       });
       window.addEventListener('pageshow', function () {
         if (!pageHidden) { return; }
         pageHidden = false;
         observeChanges();
-        scheduleScan();
+        scheduleScan(false, true);
       });
       // A player the page starts while the app has it muted is silenced before the first sound, not at the next scan.
       document.addEventListener('play', handlePlayCapture, true);
       if (isTop) { post('hello'); }
       else { try { window.parent.postMessage('wsurf-mute?', '*'); } catch (e) {} }
-      scan();
+      scan('force');
       observeChanges();
     })();
     """

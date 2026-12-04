@@ -3787,6 +3787,9 @@
     "Attach up to 20 images or PDF pages at a time." : {
 
     },
+    "Audio muted" : {
+      "comment" : "VoiceOver status value on a tab row or favorite tile in the sidebar while that tab is muted. Short state phrase, no full stop."
+    },
     "Authentication was canceled. Open this page again to try again." : {
 
     },
@@ -7048,6 +7051,9 @@
     },
     "Playing Audio" : {
       "comment" : "Small heading above the list of tabs that are playing sound, which opens when the pointer rests on the speaker button; also the VoiceOver label of that list. Title Case, a noun phrase like a section title."
+    },
+    "Playing audio" : {
+      "comment" : "VoiceOver status value on a tab row or favorite tile in the sidebar while that tab is playing sound. Sentence case, no full stop, matching “Audio muted”."
     },
     "Pop-up windows" : {
 

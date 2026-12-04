@@ -8,11 +8,15 @@ import WebKit
 extension BrowserPage {
     func observeNativeAudio(_ view: WKWebView) {
         guard view.responds(to: Self.playingAudioSelector) else { return }
-        nativeAudioObserver = NativeAudioObserver(webKit: view, keyPath: Self.playingAudioKey) { [weak self] playing in
-            guard let self, !closed, isNativeAudioPlaying != playing else { return }
-            isNativeAudioPlaying = playing
-            onNativeAudioChanged?(playing)
+        nativeAudioObserver = NativeAudioObserver(target: view, keyPath: Self.playingAudioKey) { [weak self] playing in
+            self?.handleNativeAudioChanged(playing)
         }
+    }
+
+    func handleNativeAudioChanged(_ playing: Bool) {
+        guard !closed, isNativeAudioPlaying != playing else { return }
+        isNativeAudioPlaying = playing
+        onNativeAudioChanged?(playing)
     }
 
     func stopObservingNativeAudio() {
@@ -61,10 +65,7 @@ extension BrowserPage {
                 webKit.loadHTMLString("", baseURL: nil)
             }
         }
-        if let chromium {
-            chromium.setAudioMuted(true)
-            chromium.beginClose()
-        }
+        chromium?.beginClose()
         removeFromSuperview()
     }
 
@@ -76,25 +77,26 @@ extension BrowserPage {
 
 @MainActor
 final class NativeAudioObserver: NSObject {
-    private weak var webKit: WKWebView?
+    // Kept strong until `stop()` so `removeObserver` always balances `addObserver` even if the page outlives the target.
+    private var target: NSObject?
     private nonisolated let keyPath: String
     private var active = false
     private nonisolated let onChange: @MainActor @Sendable (Bool) -> Void
 
-    init(webKit: WKWebView, keyPath: String, onChange: @escaping @MainActor @Sendable (Bool) -> Void) {
-        self.webKit = webKit
+    init(target: NSObject, keyPath: String, onChange: @escaping @MainActor @Sendable (Bool) -> Void) {
+        self.target = target
         self.keyPath = keyPath
         self.onChange = onChange
         super.init()
         active = true
-        webKit.addObserver(self, forKeyPath: keyPath, options: [.initial, .new], context: nil)
+        target.addObserver(self, forKeyPath: keyPath, options: [.initial, .new], context: nil)
     }
 
     func stop() {
         guard active else { return }
         active = false
-        webKit?.removeObserver(self, forKeyPath: keyPath)
-        webKit = nil
+        target?.removeObserver(self, forKeyPath: keyPath)
+        target = nil
     }
 
     isolated deinit {

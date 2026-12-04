@@ -112,18 +112,60 @@ struct MediaScriptTests {
         """)
     }
 
-    @Test func aPageWithoutMediaDoesNoRepeatedDOMWork() async {
+    @Test func aPageWithoutMediaDoesNoRepeatedDOMWork() async throws {
         let (webView, _) = await player(hasVideo: false)
-        await countDOMReads(in: webView)
-        _ = try? await webView.evaluateJavaScript("""
-        document.body.className = 'changed';
-        document.body.firstElementChild.textContent = 'Updated page';
-        document.body.append(document.createElement('p'));
-        true
+        _ = try await webView.evaluateJavaScript("""
+        (() => {
+          window.__mediaShadowWalks = 0;
+          const probe = document.createElement('div');
+          probe.id = 'shadow-probe';
+          probe.append(document.createElement('span'));
+          document.body.append(probe);
+          return true;
+        })()
         """)
-        try? await Task.sleep(for: .milliseconds(700))
-        let reads = try? await webView.evaluateJavaScript("window.__mediaDOMReads") as? Int
+        try await Task.sleep(for: .milliseconds(150))
+        await countDOMReads(in: webView)
+        _ = try await webView.evaluateJavaScript("""
+        (() => {
+          const probe = document.getElementById('shadow-probe');
+          const childrenDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'children');
+          Object.defineProperty(probe, 'children', {
+            configurable: true,
+            get() {
+              window.__mediaShadowWalks++;
+              return childrenDesc.get.call(this);
+            }
+          });
+          document.body.className = 'changed';
+          document.body.firstElementChild.textContent = 'Updated page';
+          document.body.append(document.createElement('p'));
+          return true;
+        })()
+        """)
+        try await Task.sleep(for: .milliseconds(700))
+        let reads = try await webView.evaluateJavaScript("window.__mediaDOMReads") as? Int
+        let mutationWalks = try await webView.evaluateJavaScript("window.__mediaShadowWalks") as? Int
         #expect(reads == 0)
+        #expect(mutationWalks == 0)
+
+        _ = try await webView.evaluateJavaScript("""
+        (() => {
+          window.dispatchEvent(new Event('scroll'));
+          document.dispatchEvent(new Event('scroll'));
+          window.dispatchEvent(new Event('resize'));
+          return true;
+        })()
+        """)
+        try await Task.sleep(for: .milliseconds(300))
+        let eventWalks = try await webView.evaluateJavaScript("window.__mediaShadowWalks") as? Int
+        #expect(eventWalks == 0)
+
+        // Prove the spy detects a full shadow-DOM walk when one is explicitly triggered.
+        _ = try await webView.evaluateJavaScript("window.postMessage('wsurf-resend', '*'); true")
+        #expect(await waitUntil {
+            ((try? await webView.evaluateJavaScript("window.__mediaShadowWalks")) as? Int ?? 0) > 0
+        })
     }
 
     @Test func aPausedPlayerDoesNoRepeatedDOMWork() async {
@@ -853,5 +895,71 @@ struct MediaScriptTests {
         collector.messages.removeAll()
         _ = try await webView.evaluateJavaScript("document.getElementById('shadow-host').remove(); true")
         #expect(await waitUntil { collector.messages.contains("audio:0") })
+    }
+
+    @Test func lateAttachedShadowRootIsDiscoveredOnResendAndHonorsMuteCommands() async throws {
+        let (webView, collector) = await player(hasVideo: false)
+        _ = try await webView.evaluateJavaScript("""
+        (() => {
+          const host = document.createElement('div');
+          host.id = 'late-shadow-host';
+          document.body.append(host);
+          return true;
+        })()
+        """)
+        try await Task.sleep(for: .milliseconds(150))
+        collector.messages.removeAll()
+
+        _ = try await webView.evaluateJavaScript("""
+        (() => {
+          const host = document.getElementById('late-shadow-host');
+          const root = host.attachShadow({ mode: 'open' });
+          const audio = document.createElement('audio');
+          let isMuted = false;
+          Object.defineProperty(audio, 'paused', { configurable: true, get() { return false; } });
+          Object.defineProperty(audio, 'muted', {
+            configurable: true,
+            get() { return isMuted; },
+            set(v) { isMuted = v; }
+          });
+          root.append(audio);
+          return true;
+        })()
+        """)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!collector.messages.contains("audio:1"))
+
+        _ = try await webView.evaluateJavaScript("window.postMessage('wsurf-resend', '*'); true")
+        #expect(await waitUntil { collector.messages.contains("audio:1") })
+
+        _ = try await webView.evaluateJavaScript("""
+        (() => {
+          const secondHost = document.createElement('div');
+          secondHost.id = 'second-late-shadow-host';
+          document.body.append(secondHost);
+          return true;
+        })()
+        """)
+        try await Task.sleep(for: .milliseconds(150))
+        _ = try await webView.evaluateJavaScript("""
+        (() => {
+          const secondHost = document.getElementById('second-late-shadow-host');
+          const secondRoot = secondHost.attachShadow({ mode: 'open' });
+          const secondAudio = document.createElement('audio');
+          let secondMuted = false;
+          Object.defineProperty(secondAudio, 'paused', { configurable: true, get() { return false; } });
+          Object.defineProperty(secondAudio, 'muted', {
+            configurable: true,
+            get() { return secondMuted; },
+            set(v) { secondMuted = v; }
+          });
+          secondRoot.append(secondAudio);
+          window.postMessage('wsurf-mute:1', '*');
+          return true;
+        })()
+        """)
+        #expect(await waitUntil {
+            (try? await webView.evaluateJavaScript("document.getElementById('second-late-shadow-host').shadowRoot.querySelector('audio').muted")) as? Bool == true
+        })
     }
 }

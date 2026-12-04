@@ -161,11 +161,9 @@ extension BrowserTab {
         retirementGeneration &+= 1
         let generation = retirementGeneration
         retiredView = outgoing
-        if liveView === outgoing || retiredView === outgoing {
-            isPlayingAudio = false
-            hasVideo = false
-            isPictureOut = false
-        }
+        isPlayingAudio = false
+        hasVideo = false
+        isPictureOut = false
         if liveView === outgoing {
             liveView = nil
         }
@@ -345,6 +343,9 @@ extension BrowserTab {
         permissions.pageChanged(url: nil)
         assistantAccess.pageChanged(url: nil)
         adopt(makePage(engine: engine))
+        if isDismissing {
+            liveView?.silenceMediaForDismissal()
+        }
         pageGeneration &+= 1
         notifyDocumentCommitted()
     }

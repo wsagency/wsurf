@@ -548,10 +548,11 @@ struct SidebarFavoriteButton: View {
         if let status = style.spokenStatus {
             parts.insert(Text(status), at: 0)
         }
-        if tab.isMuted {
-            parts.append(Text("Muted"))
-        } else if tab.isPlayingAudio {
-            parts.append(Text("Playing audio"))
+        if let audio = SidebarAudioAccessibility.spokenLabel(
+            isPlayingAudio: tab.isPlayingAudio,
+            isMuted: tab.isMuted
+        ) {
+            parts.append(Text(audio))
         }
         return parts.dropFirst().reduce(parts[0]) { result, next in
             Text("\(result), \(next)")
@@ -586,7 +587,6 @@ struct SidebarFavoriteButton: View {
                 SidebarCompactAudioBadge(isMuted: tab.isMuted) {
                     coordinator.toggleMute(tab: tab)
                 }
-                .padding(3)
             }
         }
         .overlay {

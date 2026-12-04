@@ -305,13 +305,19 @@ private struct SplitRowCell: View {
                 )
                 TabIcon(tab: tab, tint: icon.tint, colorsFavicon: icon.colorsFavicon)
                     .sidebarNewMark(ink)
-                    .sidebarRowName(tab.title, style: style, isIconOnly: !showsTitle)
+                    .sidebarRowName(
+                        tab.title,
+                        style: style,
+                        isIconOnly: !showsTitle,
+                        isPlayingAudio: tab.isPlayingAudio,
+                        isMuted: tab.isMuted
+                    )
                     .overlay(alignment: .topTrailing) {
                         if sidebarStyle == .icons, tab.isPlayingAudio || tab.isMuted {
                             SidebarCompactAudioBadge(isMuted: tab.isMuted) {
                                 coordinator.toggleMute(tab: tab)
                             }
-                            .offset(x: 4, y: -3)
+                            .offset(x: 7, y: -6)
                         }
                     }
                     .overlay(alignment: .bottomTrailing) {
@@ -334,7 +340,7 @@ private struct SplitRowCell: View {
                     .font(ink.titleFont)
                     .foregroundStyle(ink.text)
                     .lineLimit(1)
-                    .sidebarRowAccessibility(style)
+                    .sidebarRowAccessibility(style, isPlayingAudio: tab.isPlayingAudio, isMuted: tab.isMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .mask(alignment: .leading) { titleMask }
                     .sidebarTitleCentered()
