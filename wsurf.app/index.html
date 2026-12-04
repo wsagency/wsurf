@@ -17,6 +17,9 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="WSurf for AI agents">
   <link rel="service-desc" type="application/json" href="/openapi.json">
+  <link rel="describedby" href="https://wsurf.app/llms.txt">
+  <link rel="ard" href="https://wsurf.app/.well-known/ard.json">
+  <link rel="ai-catalog" href="https://wsurf.app/.well-known/ai-catalog.json">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="WSurf">
   <meta property="og:locale" content="en_US">
@@ -47,6 +50,7 @@
         "operatingSystem": "macOS 26 or later (Apple silicon)",
         "license": "https://github.com/wsagency/wsurf/blob/main/LICENSE",
         "isAccessibleForFree": true,
+        "keywords": "WSurf, macOS browser, WebKit Chromium dual engine browser, MCP browser, private Mac browser, iCloud Sync browser",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -66,8 +70,21 @@
         "name": "WS Agency",
         "legalName": "WEB rješenja d.o.o.",
         "url": "https://ws.agency/",
+        "sameAs": [
+          "https://ws.agency/",
+          "https://github.com/wsagency",
+          "https://github.com/wsagency/wsurf"
+        ],
         "email": "hello@ws.agency",
         "telephone": "+38513445884",
+        "contactPoint": [
+          {
+            "@type": "ContactPoint",
+            "contactType": "customer support",
+            "email": "hello@ws.agency",
+            "telephone": "+38513445884"
+          }
+        ],
         "taxID": "97669668809",
         "address": {
           "@type": "PostalAddress",
@@ -151,7 +168,7 @@
           <video class="hero-video" autoplay loop muted playsinline controls preload="metadata" poster="/media/demos/hero.jpg" width="1280" height="800" aria-describedby="hero-film-desc">
             <source src="/media/demos/hero.mp4" type="video/mp4">
           </video>
-          <img class="hero-still" src="/media/demos/hero.jpg" width="1280" height="800" alt="Still from the WSurf hero walkthrough: a WSurf window with its sidebar beside a webpage, the WK engine tag in the address bar and the mint assistant badge.">
+          <img class="hero-still" src="/media/demos/hero.jpg" width="1280" height="800" alt="Still from the WSurf hero walkthrough: a WSurf Day window beside a mint-accented isolated Agent Micro Window showing Blind Vault Fill and a Take Over button.">
         </div>
         <div class="hero-bar" aria-hidden="true">
           <span class="hero-bar__site">
@@ -166,10 +183,10 @@
         <details class="film-transcript" id="hero-film-desc">
           <summary>Film description · illustrated walkthrough in four acts</summary>
           <ol>
-            <li><strong>Your window.</strong> A Standard WSurf window opens with its sidebar of Spaces, Favorites and pinned tabs beside the page, rendered by WebKit (<code class="inline-code">WK</code>).</li>
-            <li><strong>Just the page.</strong> Minimal mode (<kbd>⇧⌘M</kbd>) folds the sidebar and toolbar into one floating bar so the page fills the window.</li>
-            <li><strong>An assistant at work.</strong> The person shares two tabs; the mint badge reads “Reading 2 tabs” while the assistant compares them, and a click on the page stops it.</li>
-            <li><strong>Keep it in view.</strong> A live tab moves into a Micro window and floats on top (<kbd>⌥⌘T</kbd>) while work continues in another app.</li>
+            <li><strong>Customization &amp; window modes.</strong> WSurf rotates through built-in themes (WSurf Day, Nord Dark, Catppuccin, Rosé Pine and Dracula), six Dock finishes (Anodized, Steel, Copper, Light, Dark and Mono), and three window modes: Standard sidebar, Minimal floating bar (<kbd>⇧⌘M</kbd>) and Micro window (<kbd>⌥⇧⌘N</kbd>).</li>
+            <li><strong>Dual engines &amp; quiet memory.</strong> The address bar toggles a site between WebKit (<code class="inline-code">WK</code>) and embedded Chromium (<code class="inline-code">CR</code>), while <strong>Free Memory</strong> unloads inactive background tabs and keeps active work and Favorites awake.</li>
+            <li><strong>Opt-in iCloud Spaces &amp; Vault.</strong> A Shared Space syncs a live tab between MacBook Air and Mac Studio while an encrypted Vault prompts with host verification and Touch ID.</li>
+            <li><strong>Native MCP v2 &amp; Take Over.</strong> An isolated Agent Micro Window tagged in mint runs with Blind Vault Fill; clicking <strong>Take Over</strong> returns control immediately to the person.</li>
           </ol>
         </details>
       </div>

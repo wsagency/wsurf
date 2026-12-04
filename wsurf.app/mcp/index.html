@@ -17,6 +17,9 @@
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="WSurf for AI agents">
   <link rel="service-desc" type="application/json" href="/openapi.json">
+  <link rel="describedby" href="https://wsurf.app/llms.txt">
+  <link rel="ard" href="https://wsurf.app/.well-known/ard.json">
+  <link rel="ai-catalog" href="https://wsurf.app/.well-known/ai-catalog.json">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="WSurf">
   <meta property="og:locale" content="en_US">
@@ -241,12 +244,12 @@
       <div class="card-grid card-grid--2">
         <article class="card metal">
           <h3>Documentation MCP server</h3>
-          <p>Point any MCP client at <code class="inline-code">https://wsurf.app/api/mcp</code> to read WSurf’s public product facts and documentation over MCP. It serves published website content only and never reaches your browser, tabs or data.</p>
-          <p>Machine-readable companions: <a class="ws-link" href="/llms.txt">/llms.txt</a> and <a class="ws-link" href="/openapi.json">/openapi.json</a>.</p>
+          <p>Point any MCP client at <code class="inline-code">https://wsurf.app/api/mcp</code> (card at <a class="ws-link" href="/api/mcp/server-card">/api/mcp/server-card</a>) to read WSurf’s public product facts and documentation via <code class="inline-code">search_wsurf_docs</code>, <code class="inline-code">get_wsurf_page</code> and <code class="inline-code">get_wsurf_downloads</code>. It serves published website content only and never reaches your browser, tabs or data.</p>
+          <p>Machine-readable companions: <a class="ws-link" href="/llms.txt">/llms.txt</a>, <a class="ws-link" href="/.well-known/ard.json">ard.json</a> and <a class="ws-link" href="/openapi.json">/openapi.json</a>.</p>
         </article>
         <article class="card metal">
           <h3>WebMCP on this website</h3>
-          <p>Pages that load <code class="inline-code">/webmcp.js</code> describe the same read-only facts to browser agents that support WebMCP. The script is first-party, served from <code class="inline-code">wsurf.app</code> under a strict Content Security Policy, and every page reads fully without it.</p>
+          <p>Pages that load <code class="inline-code">/webmcp.js</code> register read-only <code class="inline-code">search_wsurf_docs</code>, <code class="inline-code">get_wsurf_product</code> and <code class="inline-code">get_wsurf_downloads</code> tools for browser agents that support WebMCP. The script is first-party, served from <code class="inline-code">wsurf.app</code> under a strict Content Security Policy, and every page reads fully without it.</p>
           <p>Desktop control of your own tabs always goes through the local, paired server above.</p>
         </article>
       </div>
