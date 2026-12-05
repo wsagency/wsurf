@@ -44,6 +44,8 @@ struct CredentialVaultSession {
     var pendingUnlockRemoval: PendingUnlockRemoval?
     /// The last password health report (S4), kept so summaries read again at its revision keep their flags. Flags only.
     private(set) var health: PasswordHealthReport?
+    /// The last exchange delta report (`ProfileVaultStore.exchangeDeltaReport`), matched by `revision`.
+    private(set) var exchangeReport: CredentialExchangeReport?
     /// Verified counts of the vault and its Trash, as of the last Trash load.
     var counts: (live: HistoryCounts, trash: HistoryCounts)?
     var trash: [TrashItem] = []
@@ -179,9 +181,28 @@ struct CredentialVaultSession {
         revision = snapshot.revision
         stamps = snapshot.stamps
         stampsRevision = snapshot.revision
+        if exchangeReport?.revision != revision {
+            exchangeReport = nil
+        }
         summaries = snapshot.accounts.map(CredentialSummary.init)
         blockedSiteCount = snapshot.blockedPasswordOrigins.count
         markHealth()
+        markExchangeDelta()
+    }
+
+    mutating func applyExchangeReport(_ report: CredentialExchangeReport) {
+        guard report.revision == revision else { return }
+        exchangeReport = report
+        markExchangeDelta()
+    }
+
+    private mutating func markExchangeDelta() {
+        guard let exchangeReport, exchangeReport.revision == revision else { return }
+        summaries = summaries.map { summary in
+            var marked = summary
+            marked.exchangeDelta = exchangeReport.deltas[summary.id] ?? .empty
+            return marked
+        }
     }
 
     /// The revision whose password health the summaries show, `nil` while they show none.
@@ -219,6 +240,9 @@ struct CredentialVaultSession {
     /// After a write this page made: the accounts as written, and no secret still shown. The stamps stay as they were read.
     mutating func committed(_ accounts: [CredentialAccount], revision: UInt64) {
         self.revision = revision
+        if exchangeReport?.revision != revision {
+            exchangeReport = nil
+        }
         summaries = accounts.map(CredentialSummary.init)
         hideSecrets()
     }

@@ -177,3 +177,95 @@ private struct MCPClientSetupRow: View {
         }
     }
 }
+
+@MainActor @Observable
+final class MCPConfigurationCopier {
+    var namingConfiguration = false
+    var configurationName = ""
+    private(set) var failure: String?
+    /// Confirmation note shown after copying a configuration; cleared automatically.
+    private(set) var notice: String?
+    @ObservationIgnored private var clearTask: Task<Void, Never>?
+
+    func buttonTitle(for trustStore: MCPTrustStore) -> LocalizedStringResource {
+        if trustStore.isAvailable {
+            return "Copy Configuration…"
+        }
+        return "Copy Configuration"
+    }
+
+    func requestCopy(server: BrowserMCPServer) {
+        if server.trustStore.isAvailable {
+            configurationName = ""
+            namingConfiguration = true
+        } else {
+            copy(server.configuration, concealed: false)
+            failure = nil
+            showNotice(String(localized: "Copied"))
+        }
+    }
+
+    func copyPairedConfiguration(server: BrowserMCPServer) {
+        do {
+            let token = try MCPPairing.makeToken()
+            try server.trustStore.pair(token: token, name: configurationName, kind: nil)
+            copy(server.configuration(pairedWith: token), concealed: true)
+            failure = nil
+            showNotice(String(localized: "Copied. It leaves the clipboard in a minute."))
+        } catch {
+            clearTask?.cancel()
+            notice = nil
+            failure = String(localized: "WSurf couldn’t pair this app. Try again.")
+        }
+    }
+
+    private func showNotice(_ text: String) {
+        clearTask?.cancel()
+        notice = text
+        clearTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            self?.notice = nil
+        }
+    }
+
+    private func copy(_ configuration: String, concealed: Bool) {
+        if concealed {
+            // The pairing token is a secret: for this Mac only, concealed from clipboard managers, and gone after a minute or at quit.
+            SecretClipboard.shared.copy(configuration, from: .mcp)
+            return
+        }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(configuration, forType: .string)
+    }
+}
+
+struct MCPConfigurationStatusRows: View {
+    let copier: MCPConfigurationCopier
+
+    var body: some View {
+        if let failure = copier.failure {
+            RowSeparator()
+            DetailRow(verbatimTitle: failure) { EmptyView() }
+        }
+
+        if let notice = copier.notice {
+            RowSeparator()
+            DetailRow(verbatimTitle: notice) { EmptyView() }
+        }
+    }
+}
+
+extension View {
+    func mcpPairingAlert(server: BrowserMCPServer, copier: MCPConfigurationCopier) -> some View {
+        @Bindable var copier = copier
+        return alert("Name This App", isPresented: $copier.namingConfiguration) {
+            TextField("Name", text: $copier.configurationName)
+            Button("Copy") { copier.copyPairedConfiguration(server: server) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("WSurf copies a configuration that pairs the app you paste it into. Keep it private.")
+        }
+    }
+}

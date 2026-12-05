@@ -475,4 +475,417 @@ struct CredentialExportReviewTests {
         #expect(reason(passkeys: ids, of: vanished) == nil)
         #expect(reason(password: true, passkeys: ids, of: vanished) == String(localized: "export saved passwords and verification codes"))
     }
+
+    // MARK: Exchange delta tracking & New & Updated selective export
+
+    @Test func freshCredentialIsClassifiedNewWithoutExchangeBaseline() throws {
+        var fresh = base.account(username: "fresh@example.test", password: "pw", passkeys: [try base.passkey(1)], totp: base.generator())
+        fresh.notes = [CredentialNote(text: "note", field: nil)]
+        fresh.secureItems = [SecureItemFixtures.card()]
+
+        let delta = CredentialExchangeDelta(account: fresh)
+        #expect(delta.login == .new)
+        #expect(delta.totp == .new)
+        #expect(delta.passkeys[fresh.passkeys[0].id] == .new)
+        #expect(delta.notes == .new)
+        #expect(delta.secureItems == .new)
+        #expect(delta.hasNewOrUpdated)
+        #expect(!delta.hasObservedExchange)
+        #expect(delta.overallState == .new)
+
+        var summary = CredentialSummary(fresh)
+        summary.exchangeDelta = delta
+        let selected = CredentialExportSelection(newOrUpdatedOf: summary)
+        #expect(selected.password && selected.totp && selected.notes && selected.secureItems)
+        #expect(selected.passkeyIDs == [fresh.passkeys[0].id])
+    }
+
+    @Test func applePasswordsImportWithNotesStaysUnchangedUntilLocallyEdited() async throws {
+        try await base.withFixture { f in
+            let passkey1 = try base.passkey(2)
+            var cxfImported = base.account(username: "cxf@example.test", password: "initial-pw", passkeys: [passkey1], totp: base.generator())
+            cxfImported.displayName = "Apple Item"
+            cxfImported.exchangeAccountID = Data([9])
+            cxfImported.exchangeItemID = Data([1])
+            cxfImported.notes = [CredentialNote(text: "apple note", field: nil)]
+            cxfImported.secureItems = [SecureItemFixtures.card()]
+            cxfImported.passwordBase = ExchangeBase(contentHash: try CredentialContent.hash(.password(cxfImported)), itemID: Data([1]))
+            cxfImported.totpBase = ExchangeBase(contentHash: try CredentialContent.hash(.totp(cxfImported)), itemID: Data([1]))
+            cxfImported.notesBase = ExchangeBase(contentHash: try CredentialContent.hash(.note(cxfImported)), itemID: Data([1]))
+            cxfImported.passkeys[0].base = ExchangeBase(contentHash: try CredentialContent.hash(.passkey(passkey1)), itemID: Data([2]))
+            cxfImported.secureItemsBase = ExchangeBase(contentHash: try CredentialContent.hash(.secureItems(cxfImported)), itemID: Data([1]))
+
+            var noteAddedSource = base.account(username: "addnote@example.test", password: "pw2")
+            noteAddedSource.origins = ["https://addnote.example.test"]
+            noteAddedSource.exchangeAccountID = Data([9])
+            noteAddedSource.exchangeItemID = Data([3])
+            noteAddedSource.passwordBase = ExchangeBase(contentHash: try CredentialContent.hash(.password(noteAddedSource)), itemID: Data([3]))
+
+            var passkeyOnly = base.account(username: "", password: nil, passkeys: [try base.passkey(4)])
+            passkeyOnly.displayName = "Passkey Site"
+            passkeyOnly.origins = ["https://passkey.example.test"]
+            passkeyOnly.exchangeAccountID = Data([9])
+            passkeyOnly.exchangeItemID = Data([4])
+            passkeyOnly.passkeys[0].base = ExchangeBase(contentHash: try CredentialContent.hash(.passkey(passkeyOnly.passkeys[0])), itemID: Data([4]))
+
+            try await f.seed([cxfImported, noteAddedSource, passkeyOnly])
+            let epoch = try #require(f.manager.authorizationEpoch)
+            let model = CredentialSettingsModel(profile: f.profile, exchange: f.coordinator, manager: f.manager, verifyUser: { _ in })
+            await model.load()
+
+            // Untouched CXF-imported credentials (no ImportTrace) report all parts unchanged, including notes.
+            #expect(model.hasExchangeBaseline)
+            #expect(model.newExportCount == 0 && model.updatedExportCount == 0)
+            let cxfSummary = try #require(model.summaries.first { $0.id == cxfImported.id })
+            #expect(cxfSummary.exchangeDelta.login == .unchanged)
+            #expect(cxfSummary.exchangeDelta.totp == .unchanged)
+            #expect(cxfSummary.exchangeDelta.passkeys[passkey1.id] == .unchanged)
+            #expect(cxfSummary.exchangeDelta.notes == .unchanged)
+            #expect(cxfSummary.exchangeDelta.secureItems == .unchanged)
+            #expect(cxfSummary.exchangeDelta.overallState == .unchanged)
+
+            // Edit only password -> only login is updated; notes stay unchanged.
+            var pwEdited = cxfImported
+            pwEdited.password = "changed-pw"
+            _ = try await model.save(pwEdited, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let pwReport = try await f.manager.exchangeDeltaReport(expectedRevision: model.revision)
+            let pwDelta = try #require(pwReport.deltas[cxfImported.id])
+            #expect(pwDelta.login == .updated && pwDelta.notes == .unchanged && pwDelta.totp == .unchanged)
+
+            // Export the new password ("changed-pw"), then revert to the imported password ("initial-pw"): handoff supersedes base!
+            f.coordinator.requestSystemExport = { _ in
+                CredentialExchangeCoordinator.SystemExport(format: .v1, send: { _ in })
+            }
+            let exported = await model.exportCredentials(
+                selection: [CredentialExportSelection(accountID: cxfImported.id, password: true, passkeyIDs: [], totp: false)],
+                epoch: epoch, in: NSWindow()
+            )
+            #expect(exported == .transferred)
+            #expect(model.updatedExportCount == 0)
+
+            var reverted = try await f.stored().accounts.first { $0.id == cxfImported.id }!
+            reverted.password = "initial-pw"
+            _ = try await model.save(reverted, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let revertSummary = try #require(model.summaries.first { $0.id == cxfImported.id })
+            #expect(revertSummary.exchangeDelta.login == .updated, "exported B supersedes stale import base A after reverting to A")
+
+            // Adding a first note to a CXF item without notes marks only notes .new and overall .updated.
+            var noteAdded = try await f.stored().accounts.first { $0.id == noteAddedSource.id }!
+            noteAdded.notes = [CredentialNote(text: "brand new note", field: nil)]
+            _ = try await model.save(noteAdded, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let noteAddedSummary = try #require(model.summaries.first { $0.id == noteAddedSource.id })
+            #expect(noteAddedSummary.exchangeDelta.login == .unchanged)
+            #expect(noteAddedSummary.exchangeDelta.notes == .new)
+            #expect(noteAddedSummary.exchangeDelta.overallState == .updated)
+            let noteSelection = CredentialExportSelection(newOrUpdatedOf: noteAddedSummary)
+            #expect(!noteSelection.password && noteSelection.notes)
+
+            // Editing displayName on a passkey-only CXF item sets metadataUpdated and selects its passkey.
+            var renamedPasskey = try await f.stored().accounts.first { $0.id == passkeyOnly.id }!
+            renamedPasskey.displayName = "Renamed Passkey Site"
+            _ = try await model.save(renamedPasskey, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let passkeySummary = try #require(model.summaries.first { $0.id == passkeyOnly.id })
+            #expect(passkeySummary.exchangeDelta.metadataUpdated)
+            #expect(passkeySummary.exchangeDelta.overallState == .updated)
+            #expect(CredentialExportSelection(newOrUpdatedOf: passkeySummary).passkeyIDs == [passkeyOnly.passkeys[0].id])
+        }
+    }
+
+    @Test func realCXFImportRecordsNotesBaseAndHandlesSimultaneousAndSyncEdits() async throws {
+        try await base.withFixture { f in
+            var withNote = base.account(username: "with-note@example.test", password: "pw1")
+            withNote.exchangeAccountID = Data([8])
+            withNote.exchangeItemID = Data([11])
+            withNote.notes = [CredentialNote(text: "apple memo", field: nil)]
+
+            var withoutNote = base.account(username: "no-note@example.test", password: "pw2")
+            withoutNote.origins = ["https://nonote.example.test"]
+            withoutNote.exchangeAccountID = Data([8])
+            withoutNote.exchangeItemID = Data([12])
+
+            let payload = try CredentialExchangeCodec.export(
+                StoreSnapshot(vaultID: UUID(), revision: 0, accounts: [withNote, withoutNote], blockedPasswordOrigins: [], stamps: [:]),
+                selection: [
+                    CredentialExportSelection(allOf: CredentialSummary(withNote)),
+                    CredentialExportSelection(allOf: CredentialSummary(withoutNote)),
+                ],
+                format: .v1
+            )
+            try await f.seed([])
+            try await f.stage(payload)
+            _ = try await f.coordinator.commitImport(into: f.manager, owner: f.owner)
+
+            let accounts = try await f.stored().accounts
+            let storedWithNote = try #require(accounts.first { $0.username == "with-note@example.test" })
+            let storedWithoutNote = try #require(accounts.first { $0.username == "no-note@example.test" })
+            #expect(storedWithNote.notesBase?.contentHash == (try CredentialContent.hash(.note(storedWithNote))))
+            #expect(storedWithNote.modifiedAt == nil)
+            #expect(storedWithoutNote.notesBase == nil && storedWithoutNote.passwordBase != nil)
+
+            let model = CredentialSettingsModel(profile: f.profile, exchange: f.coordinator, manager: f.manager, verifyUser: { _ in })
+            await model.load()
+            #expect(model.newExportCount == 0 && model.updatedExportCount == 0)
+
+            // Add a note and edit the password in the same save on a CXF item without notes -> both login and notes are flagged.
+            var combined = try await f.stored().accounts.first { $0.id == storedWithoutNote.id }!
+            combined.password = "pw2-edited"
+            combined.notes = [CredentialNote(text: "added together", field: nil)]
+            _ = try await model.save(combined, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let combinedSummary = try #require(model.summaries.first { $0.id == storedWithoutNote.id })
+            #expect(combinedSummary.exchangeDelta.login == .updated)
+            #expect(combinedSummary.exchangeDelta.notes == .new)
+            let combinedSelection = CredentialExportSelection(newOrUpdatedOf: combinedSummary)
+            #expect(combinedSelection.password && combinedSelection.notes)
+
+            // Adding a first TOTP and card to a CXF item that already has notesBase leaves notes unchanged.
+            var withExtras = try await f.stored().accounts.first { $0.id == storedWithNote.id }!
+            withExtras.totp = base.generator()
+            withExtras.secureItems = [SecureItemFixtures.card()]
+            _ = try await model.save(withExtras, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let extrasSummary = try #require(model.summaries.first { $0.id == storedWithNote.id })
+            #expect(extrasSummary.exchangeDelta.totp == .new && extrasSummary.exchangeDelta.secureItems == .new)
+            #expect(extrasSummary.exchangeDelta.notes == .unchanged)
+
+            // A CXF re-import changing password leaves notesBase intact and keeps notes unchanged.
+            var reimported = try await f.stored().accounts
+            let wIdx = reimported.firstIndex { $0.id == storedWithNote.id }!
+            reimported[wIdx].password = "pw1-from-apple"
+            reimported[wIdx].passwordBase = ExchangeBase(
+                contentHash: try CredentialContent.hash(.password(reimported[wIdx])),
+                itemID: reimported[wIdx].exchangeItemID
+            )
+            let importReceipt = try await f.manager.commit(
+                reimported,
+                expectedRevision: model.revision,
+                authorizedEpoch: try #require(f.manager.authorizationEpoch),
+                cause: CredentialChangeCause.import
+            )
+            let importReport = try await f.manager.exchangeDeltaReport(expectedRevision: importReceipt.revision)
+            #expect(importReport.deltas[storedWithNote.id]?.login == .unchanged)
+            #expect(importReport.deltas[storedWithNote.id]?.notes == .unchanged)
+
+            // Synced metadata changes from another Mac do not falsely flag local edits.
+            var synced = try await f.stored().accounts
+            let sIdx = synced.firstIndex { $0.id == storedWithNote.id }!
+            synced[sIdx].displayName = "Synced Name"
+            let syncReceipt = try await f.manager.commit(
+                synced,
+                expectedRevision: importReceipt.revision,
+                authorizedEpoch: try #require(f.manager.authorizationEpoch),
+                cause: CredentialChangeCause.sync
+            )
+            let syncReport = try await f.manager.exchangeDeltaReport(expectedRevision: syncReceipt.revision)
+            #expect(syncReport.deltas[storedWithNote.id]?.login == .unchanged)
+            #expect(syncReport.deltas[storedWithNote.id]?.metadataUpdated == false)
+            #expect(syncReport.deltas[storedWithNote.id]?.notes == .unchanged)
+        }
+    }
+
+    @Test func csvOnlyBaselineTracksLoginsNotesMergedTracesAndRemovedWebsites() async throws {
+        try await base.withFixture { f in
+            let secondOrigin = "https://alias.example.test"
+            var csvAccount = base.account(username: "csv-user", password: "csv-password")
+            csvAccount.origins.append(secondOrigin)
+            csvAccount.notes = [CredentialNote(text: "csv note", field: nil)]
+
+            var removableSiteAccount = base.account(username: "csv-multi", password: "csv-password-2")
+            removableSiteAccount.origins.append(secondOrigin)
+
+            try await f.seed([csvAccount, removableSiteAccount])
+
+            let memoryKey = try await f.manager.importMemoryKey()
+            let epoch = try #require(f.manager.authorizationEpoch)
+            var stored = try await f.stored().accounts
+            let cIdx = stored.firstIndex { $0.id == csvAccount.id }!
+            stored[cIdx].importTrace = ImportTrace(
+                logins: [memoryKey.login(origin: CredentialExchangeCoordinatorTests.origin, username: "csv-user")],
+                password: memoryKey.password("csv-password"),
+                note: memoryKey.note("csv note")
+            )
+            stored[cIdx].mergedFrom = [
+                MergedItemLink(
+                    accountID: UUID(),
+                    exchangeAccountID: Data([1]),
+                    exchangeItemID: Data([2]),
+                    passwordBase: nil,
+                    totpBase: nil
+                ),
+            ]
+            stored[cIdx].mergedFrom?[0].trace = ImportTrace(
+                logins: [memoryKey.login(origin: secondOrigin, username: "csv-user")]
+            )
+
+            let rIdx = stored.firstIndex { $0.id == removableSiteAccount.id }!
+            stored[rIdx].importTrace = ImportTrace(
+                logins: [
+                    memoryKey.login(origin: CredentialExchangeCoordinatorTests.origin, username: "csv-multi"),
+                    memoryKey.login(origin: secondOrigin, username: "csv-multi"),
+                ],
+                password: memoryKey.password("csv-password-2")
+            )
+            _ = try await f.manager.commit(stored, expectedRevision: try await f.stored().revision, authorizedEpoch: epoch)
+
+            let model = CredentialSettingsModel(profile: f.profile, exchange: f.coordinator, manager: f.manager, verifyUser: { _ in })
+            await model.load()
+            #expect(model.hasExchangeBaseline)
+            #expect(model.newExportCount == 0 && model.updatedExportCount == 0)
+
+            let initial = try #require(model.summaries.first { $0.id == csvAccount.id })
+            #expect(initial.exchangeDelta.login == .unchanged)
+            #expect(initial.exchangeDelta.notes == .unchanged)
+
+            // Editing only the note flags only notes updated while merged CSV login stays unchanged.
+            var noteEdited = try await f.stored().accounts.first { $0.id == csvAccount.id }!
+            noteEdited.notes = [CredentialNote(text: "edited csv note", field: nil)]
+            _ = try await model.save(noteEdited, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let afterNote = try #require(model.summaries.first { $0.id == csvAccount.id })
+            #expect(afterNote.exchangeDelta.login == .unchanged)
+            #expect(afterNote.exchangeDelta.notes == .updated)
+
+            // Removing one website flags the CSV login updated.
+            var removedSite = try await f.stored().accounts.first { $0.id == removableSiteAccount.id }!
+            removedSite.origins = [CredentialExchangeCoordinatorTests.origin]
+            _ = try await model.save(removedSite, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let afterRemove = try #require(model.summaries.first { $0.id == removableSiteAccount.id })
+            #expect(afterRemove.exchangeDelta.login == .updated)
+        }
+    }
+
+    @Test func prePRHandOffFallbackDetectsOriginEditWithoutFlaggingUnrelatedNoteEdit() async throws {
+        try await base.withFixture { f in
+            var legacy = base.account(username: "legacy@example.test", password: "same")
+            legacy.exchangeAccountID = Data([9])
+            legacy.exchangeItemID = Data([10])
+            legacy.notes = [CredentialNote(text: "initial note", field: nil)]
+            let pwHash = try CredentialContent.hash(.password(legacy))
+            legacy.passwordBase = ExchangeBase(contentHash: pwHash, itemID: Data([10]))
+            legacy.passwordEvents = CredentialEvents(
+                lastExportHandoffAt: Date().addingTimeInterval(-60),
+                lastExportHandoffHash: pwHash
+            )
+            try await f.seed([legacy])
+
+            let model = CredentialSettingsModel(profile: f.profile, exchange: f.coordinator, manager: f.manager, verifyUser: { _ in })
+            await model.load()
+            #expect(model.updatedExportCount == 0)
+
+            // Editing only notes keeps login unchanged via pre-PR fallback (revision recordedAt >= modifiedAt).
+            var noteOnly = try await f.stored().accounts[0]
+            noteOnly.notes = [CredentialNote(text: "edited note", field: nil)]
+            _ = try await model.save(noteOnly, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let afterNote = try #require(model.summaries.first { $0.id == legacy.id })
+            #expect(afterNote.exchangeDelta.login == .unchanged)
+            #expect(afterNote.exchangeDelta.notes == .updated)
+
+            // Editing origins adds a .metadata revision newer than handoffAt and marks login updated.
+            var originEdited = try await f.stored().accounts[0]
+            originEdited.origins.append("https://after-handoff.example.test")
+            _ = try await model.save(originEdited, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let afterOrigin = try #require(model.summaries.first { $0.id == legacy.id })
+            #expect(afterOrigin.exchangeDelta.login == .updated)
+        }
+    }
+
+    @Test func exportingNewAndUpdatedRecordsHandoffClearsDeltaCountsAndPreservesSession() async throws {
+        try await base.withFixture { f in
+            let unchanged = base.account(username: "unchanged", password: "same")
+            var created = base.account(username: "created", password: "new-password")
+            created.notes = [CredentialNote(text: "fresh note", field: nil)]
+            created.secureItems = [SecureItemFixtures.card()]
+            let edited = base.account(username: "edited", password: "old-password", totp: base.generator("totp-seed"))
+            var doomed = base.account(username: "doomed", password: "pw")
+            doomed.origins = ["https://doomed.example.test"]
+
+            try await f.seed([unchanged, created, edited, doomed])
+            let epoch = try #require(f.manager.authorizationEpoch)
+
+            var baselineAccounts = try await f.stored().accounts
+            let uIdx = baselineAccounts.firstIndex { $0.id == unchanged.id }!
+            baselineAccounts[uIdx].passwordBase = ExchangeBase(
+                contentHash: try CredentialContent.hash(.password(baselineAccounts[uIdx])), itemID: Data([1])
+            )
+
+            let eIdx = baselineAccounts.firstIndex { $0.id == edited.id }!
+            var oldEdited = baselineAccounts[eIdx]
+            oldEdited.password = "old-password"
+            baselineAccounts[eIdx].passwordBase = ExchangeBase(contentHash: try CredentialContent.hash(.password(oldEdited)), itemID: Data([2]))
+            baselineAccounts[eIdx].totpBase = ExchangeBase(
+                contentHash: try CredentialContent.hash(.totp(baselineAccounts[eIdx])), itemID: Data([2])
+            )
+            baselineAccounts[eIdx].password = "new-password"
+            _ = try await f.manager.commit(baselineAccounts, expectedRevision: try await f.stored().revision, authorizedEpoch: epoch)
+
+            let model = CredentialSettingsModel(profile: f.profile, exchange: f.coordinator, manager: f.manager, verifyUser: { _ in })
+            await model.load()
+            try await model.moveToTrash(ids: [doomed.id])
+            try await model.loadTrash()
+            model.markForDeletion(entryIDs: [try #require(model.trashItems.first).id])
+            #expect(model.markedCount == 1 && model.trashTotal == 0 && model.canUndo)
+
+            await model.refreshExchangeDelta()
+            #expect(model.hasExchangeBaseline)
+            #expect(model.newExportCount == 1)
+            #expect(model.updatedExportCount == 1)
+
+            let selective = CredentialExportSelection.selectingNewOrUpdated(for: model.summaries, in: [:])
+            #expect(Set(selective.keys) == [created.id, edited.id])
+            #expect(selective[edited.id]?.password == true && selective[edited.id]?.totp == false)
+            #expect(selective[created.id]?.notes == true && selective[created.id]?.secureItems == true)
+
+            let exportedAccounts = Mutex<[ASImportableAccount]>([])
+            f.coordinator.requestSystemExport = { _ in
+                CredentialExchangeCoordinator.SystemExport(format: .v1, send: { data in
+                    exportedAccounts.withLock { $0 += data.accounts }
+                })
+            }
+
+            let outcome = await model.exportCredentials(selection: Array(selective.values), epoch: epoch, in: NSWindow())
+            #expect(outcome == .transferred)
+            #expect(exportedAccounts.withLock { $0.count } == 2)
+            #expect(model.newExportCount == 0 && model.updatedExportCount == 0)
+            #expect(model.hasExchangeBaseline)
+            // Session state (Trash, marked deletions, Undo stack) survives export hand-off without full reload and can still undo.
+            #expect(model.markedCount == 1 && model.trashTotal == 0 && model.canUndo)
+            await model.undo()
+            #expect(model.markedCount == 0 && model.trashTotal == 1 && model.trashItems.count == 1 && model.canRedo)
+
+            let stamped = try await f.stored().accounts.first { $0.id == created.id }!
+            #expect(stamped.passwordEvents?.lastExportHandoffHash != nil)
+            #expect(stamped.notesEvents?.lastExportHandoffHash != nil)
+            #expect(stamped.secureItemsEvents?.lastExportHandoffHash != nil)
+            #expect(stamped.metadataEvents?.lastExportHandoffHash != nil)
+
+            // Editing only notes after export hand-off marks only notes as updated, not login or secure items.
+            var noteOnly = stamped
+            noteOnly.notes = [CredentialNote(text: "edited after export", field: nil)]
+            _ = try await model.save(noteOnly, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            let afterNoteEdit = CredentialExportSelection.selectingNewOrUpdated(for: model.summaries, in: [:])
+            #expect(afterNoteEdit[created.id]?.password == false)
+            #expect(afterNoteEdit[created.id]?.notes == true)
+            #expect(afterNoteEdit[created.id]?.secureItems == false)
+
+            // Adding a website after export hand-off marks the login updated again too.
+            var modified = try await f.stored().accounts.first { $0.id == created.id }!
+            modified.origins.append("https://added-after-export.example.test")
+            _ = try await model.save(modified, expectedRevision: model.revision)
+            await model.refreshExchangeDelta()
+            #expect(model.newExportCount == 0)
+            #expect(model.updatedExportCount == 1)
+            let afterOriginEdit = CredentialExportSelection.selectingNewOrUpdated(for: model.summaries, in: [:])
+            #expect(Set(afterOriginEdit.keys) == [created.id])
+            #expect(afterOriginEdit[created.id]?.password == true)
+            #expect(afterOriginEdit[created.id]?.notes == true)
+        }
+    }
 }

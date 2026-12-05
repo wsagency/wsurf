@@ -24,6 +24,8 @@ struct OnboardingModelTests {
         model.advance()
         #expect(model.step == .model)
         model.advance()
+        #expect(model.step == .mcp)
+        model.advance()
         #expect(model.step == .layout)
         model.advance()
         #expect(model.step == .extensions)
@@ -62,6 +64,8 @@ struct OnboardingModelTests {
         model.back()
         #expect(model.step == .layout)
         model.back()
+        #expect(model.step == .mcp)
+        model.back()
         #expect(model.step == .model)
         model.back()
         #expect(model.step == .tour)
@@ -85,6 +89,9 @@ struct OnboardingModelTests {
         #expect(model.showsNavigation)
         model.advance()
         #expect(model.step == .model)
+        #expect(model.showsNavigation)
+        model.advance()
+        #expect(model.step == .mcp)
         #expect(model.showsNavigation)
         model.advance()
         #expect(model.step == .layout)
@@ -124,6 +131,7 @@ struct OnboardingModelTests {
         let model = OnboardingModel(defaults: defaults)
 
         model.beginIfNeeded()
+        model.advance()
         model.advance()
         model.advance()
         model.advance()
@@ -289,6 +297,8 @@ struct OnboardingModelTests {
         model.advance()
         model.selectModelChoice(.remote)
         model.advance()
+        #expect(model.step == .mcp)
+        model.advance()
         #expect(model.step == .layout)
         model.windowStyleChoice = .minimal
 
@@ -303,9 +313,9 @@ struct OnboardingModelTests {
         #expect(model.windowStyleChoice == .minimal)
     }
 
-    @Test func tourScenesCycleAcrossAllFourBeatsInOrder() {
+    @Test func tourScenesCycleAcrossAllFiveBeatsInOrder() {
         let scenes = OnboardingTourScene.allCases
-        #expect(scenes == [.tabs, .sleeping, .shared, .vault])
+        #expect(scenes == [.tabs, .sleeping, .shared, .vault, .mcp])
         let expectedNext = Array(scenes.dropFirst()) + [scenes[0]]
         for (scene, nextScene) in zip(scenes, expectedNext) {
             #expect(scene.next == nextScene)

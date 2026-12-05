@@ -275,7 +275,10 @@ extension OnboardingUI {
                     PasswordFactRow(
                         symbol: "arrow.left.arrow.right",
                         title: "Export back to Apple Passwords anytime",
-                        caption: "No lock-in. In Settings → Autofill you can send passwords, passkeys and 2FA codes back to Apple Passwords, or save an encrypted backup or CSV."
+                        caption: """
+                            No lock-in. WSurf tracks passwords, passkeys and 2FA codes you create or update here, so in Settings → Autofill \
+                            you can export all items — or only new and updated ones — back to Apple Passwords, or save an encrypted backup or CSV.
+                            """
                     )
                 }
                 .frame(width: OnboardingUI.columnWidth)

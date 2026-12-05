@@ -157,7 +157,11 @@ struct CredentialSettings: View {
             syncReviewSheet
         }
         .sheet(item: $exportContext) { context in
-            CredentialExportSheet(model: model, csv: context.csv) { selection in
+            CredentialExportSheet(
+                model: model,
+                csv: context.csv,
+                onlyNewOrUpdated: context.onlyNewOrUpdated
+            ) { selection in
                 if context.csv {
                     saveCSV(selection, epoch: context.epoch)
                     return
@@ -506,9 +510,9 @@ struct CredentialSettings: View {
         }
     }
 
-    func openExport(csv: Bool = false) {
+    func openExport(csv: Bool = false, onlyNewOrUpdated: Bool = false) {
         guard let epoch = model.authorizationEpoch else { return }
-        exportContext = CredentialExportContext(epoch: epoch, csv: csv)
+        exportContext = CredentialExportContext(epoch: epoch, csv: csv, onlyNewOrUpdated: onlyNewOrUpdated)
     }
 
     private func importCSV() {
@@ -645,11 +649,7 @@ struct CredentialSettings: View {
                     .disabled(model.isBusy)
             }
             RowSeparator()
-            DetailRow(title: "Export to another app") {
-                Button("Export…") { openExport() }
-                    .buttonStyle(.bordered)
-                    .disabled(model.isBusy || model.summaries.isEmpty)
-            }
+            ExportToAnotherAppRow(model: model, openExport: openExport)
             RowSeparator()
             DetailRow(title: "Export passwords to a CSV file") {
                 Button("Export to CSV…") { openExport(csv: true) }

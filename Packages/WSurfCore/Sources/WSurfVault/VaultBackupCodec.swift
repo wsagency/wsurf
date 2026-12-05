@@ -413,6 +413,9 @@ nonisolated extension VaultBackupCodec {
                 result[at].migratedAt = candidate.migratedAt
                 result[at].passwordEvents = candidate.passwordEvents
                 result[at].totpEvents = candidate.totpEvents
+                result[at].notesEvents = candidate.notesEvents
+                result[at].secureItemsEvents = candidate.secureItemsEvents
+                result[at].metadataEvents = candidate.metadataEvents
                 try carryFiles(of: candidate, to: candidate.id)
             } else if let holder = holders[try CredentialExchangeCodec.externalItemID(for: candidate)] {
                 try carryFiles(of: candidate, to: holder)
