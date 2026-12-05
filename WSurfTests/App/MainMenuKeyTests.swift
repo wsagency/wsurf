@@ -406,4 +406,60 @@ struct MainMenuKeyTests {
         #expect(!firstTab.isClosed)
         #expect(first.browser.activeTab === firstTab)
     }
+
+    @Test func showOnboardingMenuItemFollowsReleaseNotesAndReplaysFullIntro() throws {
+        let app = BrowserApplication()
+        let appMenuController = MainMenu(application: app)
+        appMenuController.install()
+        defer { NSApp.mainMenu = nil }
+
+        let rootWithoutWindow = try #require(NSApp.mainMenu)
+        let appMenuWithoutWindow = try #require(rootWithoutWindow.items.first?.submenu)
+        let releaseIndex = try #require(appMenuWithoutWindow.items.firstIndex {
+            $0.title == String(localized: "Release Notes…")
+        })
+        let showIndex = releaseIndex + 1
+        #expect(showIndex < appMenuWithoutWindow.items.count)
+        let showItemWithoutWindow = appMenuWithoutWindow.items[showIndex]
+        #expect(showItemWithoutWindow.title == String(localized: "Show Onboarding…"))
+        #expect(appMenuController.validateMenuItem(showItemWithoutWindow))
+        #expect(app.windows.isEmpty, "Validating a menu must not create a browser window")
+
+        let defaults = StageMode.defaults
+        let hadCompletedKey = defaults.object(forKey: "onboarding.completed") != nil
+        let previousCompleted = defaults.bool(forKey: "onboarding.completed")
+        defaults.removeObject(forKey: "onboarding.completed")
+        let coordinator = AppCoordinator(browser: BrowserModel(database: .temporary()))
+        defer {
+            coordinator.onboarding.finish()
+            coordinator.closeWindow()
+            if hadCompletedKey {
+                defaults.set(previousCompleted, forKey: "onboarding.completed")
+            } else {
+                defaults.removeObject(forKey: "onboarding.completed")
+            }
+        }
+        coordinator.onboarding.beginIfNeeded()
+        #expect(coordinator.onboarding.isPresented)
+        coordinator.onboarding.markIntroPlayed()
+        coordinator.onboarding.advance()
+        coordinator.onboarding.finish()
+        #expect(!coordinator.onboarding.isPresented)
+        #expect(coordinator.onboarding.hasPlayedIntro)
+
+        let menu = MainMenu(coordinator: coordinator)
+        menu.install()
+        let root = try #require(NSApp.mainMenu)
+        let appMenu = try #require(root.items.first?.submenu)
+        let replayIndex = try #require(appMenu.items.firstIndex {
+            $0.title == String(localized: "Show Onboarding…")
+        })
+        appMenu.performActionForItem(at: replayIndex)
+
+        #expect(coordinator.onboarding.isPresented)
+        #expect(coordinator.onboarding.isReplaying)
+        #expect(coordinator.onboarding.replayGeneration == 1)
+        #expect(coordinator.onboarding.step == .welcome)
+        #expect(!coordinator.onboarding.shouldApplyModelChoice)
+    }
 }

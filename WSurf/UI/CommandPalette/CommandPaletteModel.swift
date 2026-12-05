@@ -854,14 +854,16 @@ final class CommandPaletteModel {
         case .closeOtherPanes:
             coordinator.closeOtherPanes()
         case .toggleSidebar, .toggleWindowStyle, .toggleActivity, .toggleLyrics, .toggleFullScreen, .closeWindow, .minimizeWindow,
-            .toggleSpeech, .toggleListening, .stopExternalConnections, .showHistory, .showDownloads, .clearHistory,
-            .settings, .extensions, .checkForUpdates, .releaseNotes, .aboutWSurf, .quitWSurf:
-            performApplicationAction(action)
+            .toggleSpeech, .toggleListening, .stopExternalConnections:
+            performWindowAction(action)
+        case .showHistory, .showDownloads, .clearHistory, .settings, .extensions, .checkForUpdates, .releaseNotes, .showOnboarding,
+            .aboutWSurf, .quitWSurf:
+            performAppAction(action)
         }
     }
 
-    /// The window, panel and app commands. `perform` forwards exactly these, so a new action still has to be placed there.
-    private func performApplicationAction(_ action: CommandPaletteAction) {
+    /// The window, panel and voice commands. `perform` forwards these cases explicitly so a new action stays exhaustive.
+    private func performWindowAction(_ action: CommandPaletteAction) {
         switch action {
         case .toggleSidebar:
             coordinator.toggleSidebar()
@@ -883,6 +885,14 @@ final class CommandPaletteModel {
             coordinator.toggleMicListening()
         case .stopExternalConnections:
             coordinator.stopExternalConnections()
+        default:
+            break
+        }
+    }
+
+    /// The history, Settings, update, onboarding and lifecycle commands forwarded explicitly from `perform`.
+    private func performAppAction(_ action: CommandPaletteAction) {
+        switch action {
         case .showHistory:
             coordinator.showHistory()
         case .showDownloads:
@@ -897,6 +907,8 @@ final class CommandPaletteModel {
             coordinator.updates.checkNow()
         case .releaseNotes:
             coordinator.showReleaseNotes()
+        case .showOnboarding:
+            coordinator.showOnboarding()
         case .aboutWSurf:
             BuildIdentity.showAboutPanel()
         case .quitWSurf:

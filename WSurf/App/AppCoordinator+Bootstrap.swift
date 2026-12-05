@@ -483,8 +483,7 @@ extension AppCoordinator {
             return false
         }
         if onboarding.isPresented {
-            onboarding.applyChoices(to: settings)
-            onboarding.finish()
+            OnboardingUI.finish(model: onboarding, coordinator: self)
             return true
         }
         if isProfileSwitcherOpen {
@@ -513,6 +512,15 @@ extension AppCoordinator {
             return true
         }
         return closedInspector
+    }
+
+    /// Re-opens the intro and onboarding flow from the welcome screen on demand.
+    func showOnboarding() {
+        showBrowser()
+        closePalette()
+        isProfileSwitcherOpen = false
+        isMinimalTabListOpen = false
+        onboarding.replay(currentProviderID: modelSettings.providerID)
     }
 }
 

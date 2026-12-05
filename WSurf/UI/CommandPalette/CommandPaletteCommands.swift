@@ -113,6 +113,7 @@ enum CommandPaletteAction: String, CaseIterable {
     case extensions
     case checkForUpdates
     case releaseNotes
+    case showOnboarding
     case aboutWSurf
     case quitWSurf
 }
@@ -824,6 +825,14 @@ enum CommandPaletteCatalog {
                     title: "Release Notes…",
                     symbol: "doc.text",
                     aliases: ["what's new", "whats new", "changelog", "notes", "version"]
+                ),
+                make(
+                    .showOnboarding,
+                    group: .library,
+                    title: "Show Onboarding…",
+                    detail: "intro, tour, passwords",
+                    symbol: "sparkles",
+                    aliases: ["welcome", "intro", "tour", "setup", "guide", "onboarding", "passwords"]
                 ),
                 make(
                     .aboutWSurf,

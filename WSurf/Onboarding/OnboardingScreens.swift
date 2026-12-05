@@ -56,7 +56,7 @@ extension OnboardingUI {
                         caption: "Private, offline, and no API key. Best for short answers.",
                         isSelected: model.modelChoice == .onDevice
                     ) {
-                        model.modelChoice = .onDevice
+                        model.selectModelChoice(.onDevice)
                     }
 
                     ModelChoiceCard(
@@ -65,7 +65,7 @@ extension OnboardingUI {
                         caption: "Best for longer, complex tasks. Your key stays in your Keychain.",
                         isSelected: model.modelChoice == .remote
                     ) {
-                        model.modelChoice = .remote
+                        model.selectModelChoice(.remote)
                     }
                 }
                 .frame(width: OnboardingUI.columnWidth)
@@ -246,16 +246,46 @@ extension OnboardingUI {
         let clock: ShimmerClock
 
         var body: some View {
-            Screen {
+            Screen(scrollable: true) {
                 Heading(
-                    title: "Import your passwords",
-                    caption: "Move passwords, passkeys and verification codes from Apple Passwords into WSurf’s encrypted vault."
+                    title: "Your passwords, always yours",
+                    caption: "Bring logins, passkeys and 2FA codes from Apple Passwords into WSurf’s encrypted vault — nothing is deleted, and you can export back anytime."
                 )
+
+                SettingsCard {
+                    PasswordFactRow(
+                        symbol: "lock.shield",
+                        title: "Why WSurf has its own vault",
+                        caption: """
+                            Works in both WebKit and Chromium tabs, supports per-Space vaults and optional end-to-end encrypted iCloud sync, \
+                            and keeps credentials isolated from AI assistants unless you approve.
+                            """
+                    )
+
+                    RowSeparator()
+
+                    PasswordFactRow(
+                        symbol: "doc.on.doc",
+                        title: "Nothing is lost",
+                        caption: "Importing copies your items — your logins, passkeys and verification codes stay untouched in Apple Passwords, and you review everything before saving."
+                    )
+
+                    RowSeparator()
+
+                    PasswordFactRow(
+                        symbol: "arrow.left.arrow.right",
+                        title: "Export back to Apple Passwords anytime",
+                        caption: "No lock-in. In Settings → Autofill you can send passwords, passkeys and 2FA codes back to Apple Passwords, or save an encrypted backup or CSV."
+                    )
+                }
+                .frame(width: OnboardingUI.columnWidth)
+                .multilineTextAlignment(.leading)
+                .padding(.top, 20)
 
                 SettingsCard {
                     DetailRow(
                         title: "Apple Passwords",
-                        caption: "In Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically."
+                        caption: "In Apple Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically."
                     ) {
                         SettingsButton(
                             title: "Open Apple Passwords",
@@ -268,8 +298,8 @@ extension OnboardingUI {
                     RowSeparator()
 
                     DetailRow(
-                        title: "CSV or backup file",
-                        caption: "Create a vault and import a CSV file or WSurf backup in Settings → Autofill."
+                        title: "Vault, CSV or backup",
+                        caption: "Create a vault, import a CSV or backup file, or export back later in Settings → Autofill."
                     ) {
                         SettingsButton(
                             title: "Open Settings",
@@ -281,7 +311,7 @@ extension OnboardingUI {
                 }
                 .frame(width: OnboardingUI.columnWidth)
                 .multilineTextAlignment(.leading)
-                .padding(.top, 24)
+                .padding(.top, 12)
 
                 if model.applePasswordsUnavailable {
                     Text("Open the Passwords app from Applications, then choose File → Export Data to Another App…")
@@ -432,15 +462,66 @@ extension OnboardingUI {
     }
 }
 
+private struct PasswordFactRow: View {
+    let symbol: String
+    let title: LocalizedStringResource
+    let caption: LocalizedStringResource
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .frame(width: 22, height: 18)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(Theme.Font.rowTitle)
+
+                Text(caption)
+                    .font(Theme.Font.secondary)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, SettingsMetrics.rowPaddingV)
+    }
+}
+
 extension OnboardingUI {
     struct Screen<Content: View>: View {
+        let scrollable: Bool
         let content: Content
 
-        init(@ViewBuilder content: () -> Content) {
+        init(scrollable: Bool = false, @ViewBuilder content: () -> Content) {
+            self.scrollable = scrollable
             self.content = content()
         }
 
         var body: some View {
+            if scrollable {
+                ViewThatFits(in: .vertical) {
+                    centeredContent
+
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            content
+                        }
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                        .padding(.vertical, 56)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .scrollIndicators(.hidden)
+                }
+            } else {
+                centeredContent
+            }
+        }
+
+        private var centeredContent: some View {
             VStack(spacing: 0) {
                 content
             }
