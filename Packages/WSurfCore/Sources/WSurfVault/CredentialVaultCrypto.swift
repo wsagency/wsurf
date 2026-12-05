@@ -483,6 +483,7 @@ public nonisolated enum CredentialVaultCrypto {
         full.metadataEvents = events
         full.passwordBase = base
         full.totpBase = base
+        full.notesBase = base
         full.secureItemsBase = base
         full.mergedFrom = full.mergedFrom?.map { link in
             var filled = link

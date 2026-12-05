@@ -419,9 +419,9 @@ public nonisolated enum CredentialSyncMerge {
 
     /// `local` with what `taking` names copied from `incoming`. Always the local one's: `id`, `createdAt`,
     /// `modifiedAt`, `migratedAt` and every passkey kept (so `lastSignedAt` stays local). Each part brings the fields that belong to it:
-    /// the login its events and observed base, the code its events and observed base, the notes their events, the items their events
-    /// and observed base, the login and the notes the import trace, and the name and websites the metadata events, exchange metadata,
-    /// the exchanger's ids, the merged items and the entries it is not the same as.
+    /// the login its events and observed base, the code its events and observed base, the notes their events and observed base, the items
+    /// their events and observed base, the login and the notes the import trace, and the name and websites the metadata events, exchange
+    /// metadata, the exchanger's ids, the merged items and the entries it is not the same as.
     public static func merge(local: CredentialAccount, incoming: CredentialAccount, taking: SyncTaking) -> CredentialAccount {
         var result = local
         for part in taking.parts {
@@ -440,6 +440,7 @@ public nonisolated enum CredentialSyncMerge {
             case .notes:
                 result.notes = incoming.notes
                 result.notesEvents = incoming.notesEvents
+                result.notesBase = incoming.notesBase
                 result.importTrace = incoming.importTrace
             case .secureItems:
                 result.secureItems = incoming.secureItems

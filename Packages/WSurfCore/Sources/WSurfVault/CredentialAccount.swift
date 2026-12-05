@@ -95,6 +95,7 @@ nonisolated extension CredentialAccount {
         var result = self
         result.passwordBase = old.passwordBase
         result.totpBase = old.totpBase
+        result.notesBase = old.notesBase
         result.secureItemsBase = old.secureItemsBase
         result.importTrace = old.importTrace
         result.mergedFrom = mergedFrom?.map { link in
@@ -202,6 +203,8 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
     public var metadataEvents: CredentialEvents?
     public var passwordBase: ExchangeBase?
     public var totpBase: ExchangeBase?
+    /// What the other app last sent for this credential's notes (`notes`), for delta export tracking.
+    var notesBase: ExchangeBase?
     /// What the other app last sent for this credential's items (`secureItems`), like `totpBase` for its code.
     var secureItemsBase: ExchangeBase?
     /// The other app's items that were merged into this credential. `nil` means none: an empty array is never stored.
@@ -243,6 +246,7 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         metadataEvents: CredentialEvents? = nil,
         passwordBase: ExchangeBase? = nil,
         totpBase: ExchangeBase? = nil,
+        notesBase: ExchangeBase? = nil,
         secureItemsBase: ExchangeBase? = nil,
         mergedFrom: [MergedItemLink]? = nil,
         attachments: [CredentialAttachment]? = nil
@@ -271,6 +275,7 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         self.metadataEvents = metadataEvents
         self.passwordBase = passwordBase
         self.totpBase = totpBase
+        self.notesBase = notesBase
         self.secureItemsBase = secureItemsBase
         self.mergedFrom = mergedFrom
         self.attachments = attachments

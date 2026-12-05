@@ -49,6 +49,7 @@ struct VaultAccountModelTests {
         #expect(account.metadataEvents == nil)
         #expect(account.passwordBase == nil)
         #expect(account.totpBase == nil)
+        #expect(account.notesBase == nil)
         let passkey = try #require(account.passkeys.first)
         #expect(passkey.lastSignedAt == VaultFixtures.reference(123.5))
         #expect(passkey.events == nil)
@@ -73,6 +74,7 @@ struct VaultAccountModelTests {
         account.metadataEvents = events
         account.passwordBase = ExchangeBase(contentHash: Data(repeating: 0xAB, count: 32), itemID: Data([8]))
         account.totpBase = ExchangeBase(contentHash: Data(repeating: 0xCD, count: 32), itemID: nil)
+        account.notesBase = ExchangeBase(contentHash: Data(repeating: 0x77, count: 32), itemID: Data([8]))
         account.passkeys[0].events = events
         account.passkeys[0].base = ExchangeBase(contentHash: Data(repeating: 0xEF, count: 32), itemID: Data([7]))
 
@@ -128,6 +130,7 @@ struct VaultAccountModelTests {
         #expect(stamped.metadataEvents == nil)
         #expect(stamped.passwordBase == nil)
         #expect(stamped.totpBase == nil)
+        #expect(stamped.notesBase == nil)
         #expect(account.createdAt == nil)
     }
 }

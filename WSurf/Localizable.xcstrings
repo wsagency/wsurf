@@ -3501,7 +3501,15 @@
       "comment" : "Settings → Assistant. Row that opens the list of providers not yet set up. Matches \"Add Profile…\" on the Profiles page."
     },
     "Added" : {
-      "comment" : "Label of a disabled button on the onboarding extensions screen, shown in place of Add once that extension is installed. Title Case."
+      "comment" : "Label of a disabled button on the onboarding extensions screen, shown in place of Add once that extension is installed. Also used in the Transfer finished caption when an imported credential is added.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodano"
+          }
+        }
+      }
     },
     "Adding WSurf…" : {
       "comment" : "External MCP client setup in Advanced settings."
@@ -11213,7 +11221,15 @@
       "comment" : "Button in the dialog that asks whether a connected app may access a tab, next to Read Only, Allow Control and Don’t Allow. It grants development access: inspecting page structure and styles, reading console and network metadata, and changing the viewport. Title Case; a verb phrase."
     },
     "Already saved" : {
-      "comment" : "Heading of a group in the import review sheet, and its filter chip: items already in the vault or changed only in WSurf. Also the first word of an import receipt line for a credential that was left unchanged. A state, not a command. Sentence case."
+      "comment" : "Heading of a group in the import review sheet, and its filter chip: items already in the vault or changed only in WSurf. Also the first word of an import receipt line for a credential that was left unchanged. A state, not a command. Sentence case.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Već spremljeno"
+          }
+        }
+      }
     },
     "Already saved as “%@”" : {
       "comment" : "Caption in the details of one part of an import review row: the saved credential that holds it. %@ is that credential’s title and should not be translated. No final period."
@@ -14078,7 +14094,15 @@
       "comment" : "Item in the ⋯ menu of an import review group heading: imports nothing of any item in the group. Title Case, a command."
     },
     "Skipped" : {
-      "comment" : "Heading of a group in the import review sheet, and its filter chip: items left out by default, such as ones removed here before. Also the first word of an import receipt line for a credential that was skipped. A past participle, not a command."
+      "comment" : "Heading of a group in the import review sheet, and its filter chip: items left out by default, such as ones removed here before. Also the first word of an import receipt line for a credential that was skipped. A past participle, not a command.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preskočeno"
+          }
+        }
+      }
     },
     "Some copies are still saved on this Mac. Try again." : {
       "comment" : "Error text on the move-to-vault card in Settings › Autofill (Vault tab) when erasing the old copies did not finish. Sentence case."

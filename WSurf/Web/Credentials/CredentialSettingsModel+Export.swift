@@ -94,8 +94,7 @@ extension CredentialSettingsModel {
             await load()
         } else if outcome == .transferred {
             // Refresh the session in place so Undo/Redo, Trash, marked deletions and health state survive export hand-off.
-            if let (_, snapshot) = try? await authorizedSnapshot(epoch: epoch),
-               let report = try? await manager?.exchangeDeltaReport(expectedRevision: snapshot.revision) {
+            if let (_, snapshot) = try? await authorizedSnapshot(epoch: epoch) {
                 let strippedBefore = beforeSummaries.map { summary in
                     var copy = summary
                     copy.health = nil
@@ -104,10 +103,15 @@ extension CredentialSettingsModel {
                 if let beforeRevision, snapshot.accounts.map(CredentialSummary.init) == strippedBefore {
                     carryHealthGrant(from: beforeRevision, to: snapshot.revision)
                 }
-                exchangeDeltaRequest.key = HealthKey(vaultID: report.vaultID, epoch: epoch, revision: report.revision)
+                let report = try? await manager?.exchangeDeltaReport(expectedRevision: snapshot.revision)
+                if let report {
+                    exchangeDeltaRequest.key = HealthKey(vaultID: report.vaultID, epoch: epoch, revision: report.revision)
+                }
                 try? update(epoch) {
                     $0.refresh(snapshot)
-                    $0.applyExchangeReport(report)
+                    if let report {
+                        $0.applyExchangeReport(report)
+                    }
                 }
             }
         }

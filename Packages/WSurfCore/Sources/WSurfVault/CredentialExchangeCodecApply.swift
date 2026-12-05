@@ -49,7 +49,8 @@ nonisolated extension CredentialExchangeCodec {
     /// Spec §13.2(a): an item that arrived through a user-applied import is an accepted remote observation. For every candidate whose
     /// exporter item is now held by a stored account, a login or code that equals what the exporter sent is recorded as its base (the
     /// content hash and the item), so a later import can tell which side changed. A part the user kept different from the incoming one
-    /// is not an observation of it and keeps the base it had. Notes have no base, and passkeys are matched by their identity.
+    /// is not an observation of it and keeps the base it had. Notes also record `notesBase` for delta tracking while import conflict
+    /// classification still compares them without a common base, and passkeys are matched by their identity.
     /// Pure: no dates, and an account the item was not placed in (a fork has fresh identifiers) is never touched.
     private static func recordObservedBases(_ result: inout [CredentialAccount], candidates: [CredentialAccount]) throws {
         var positions: [ExternalItemID: Int] = [:]
@@ -99,6 +100,12 @@ nonisolated extension CredentialExchangeCodec {
             let hash = try CredentialContent.hash(.secureItems(candidate))
             if try CredentialContent.hash(.secureItems(account)) == hash {
                 account.secureItemsBase = ExchangeBase(contentHash: hash, itemID: itemID)
+            }
+        }
+        if link == nil, candidate.notes != nil, account.notes != nil {
+            let hash = try CredentialContent.hash(.note(candidate))
+            if try CredentialContent.hash(.note(account)) == hash {
+                account.notesBase = ExchangeBase(contentHash: hash, itemID: itemID)
             }
         }
     }

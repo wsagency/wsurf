@@ -28,7 +28,7 @@ public nonisolated struct CredentialExchangeReport: Equatable, Sendable {
 }
 
 /// Compares a stored `CredentialAccount` against its last observed exchange bases (`passwordBase`, `totpBase`,
-/// `passkey.base`, `secureItemsBase`, `importTrace`), revision history, and WSurf export hand-off digests
+/// `notesBase`, `passkey.base`, `secureItemsBase`, `importTrace`), revision history, and WSurf export hand-off digests
 /// (`lastExportHandoffHash`) so exports can tell newly created or locally modified parts apart from items
 /// already held by Apple Passwords.
 public nonisolated struct CredentialExchangeDelta: Equatable, Sendable {
@@ -115,6 +115,7 @@ public nonisolated struct CredentialExchangeDelta: Equatable, Sendable {
         account.exchangeItemID != nil
             || account.passwordBase != nil
             || account.totpBase != nil
+            || account.notesBase != nil
             || account.secureItemsBase != nil
             || account.passkeys.contains(where: { $0.base != nil })
             || account.mergedFrom?.isEmpty == false
@@ -132,7 +133,9 @@ public nonisolated struct CredentialExchangeDelta: Equatable, Sendable {
         revisions
             .filter {
                 $0.subject == subject
-                    && (isImport ? $0.cause == CredentialChangeCause.import : $0.cause != CredentialChangeCause.import)
+                    && (isImport
+                        ? $0.cause == CredentialChangeCause.import
+                        : $0.cause != CredentialChangeCause.import && $0.cause != CredentialChangeCause.sync)
             }
             .map(\.recordedAt)
             .max()
@@ -190,7 +193,7 @@ public nonisolated struct CredentialExchangeDelta: Equatable, Sendable {
             return false
         }
         let latestOtherNonMeta = revisions
-            .filter { $0.subject != .metadata && $0.cause != CredentialChangeCause.import }
+            .filter { $0.subject != .metadata }
             .map(\.recordedAt)
             .max()
         if let latestOtherNonMeta, latestOtherNonMeta >= modifiedAt {
@@ -311,6 +314,10 @@ public nonisolated struct CredentialExchangeDelta: Equatable, Sendable {
             let hash = try? CredentialContent.hash(.note(account))
             return hash == handoffHash ? .unchanged : .updated
         }
+        if let baseHash = account.notesBase?.contentHash {
+            let hash = try? CredentialContent.hash(.note(account))
+            return hash == baseHash ? .unchanged : .updated
+        }
         if !traces.isEmpty {
             let rememberedNotes = Set(traces.compactMap(\.note))
             if !rememberedNotes.isEmpty {
@@ -327,19 +334,7 @@ public nonisolated struct CredentialExchangeDelta: Equatable, Sendable {
             if let localNoteAt, importedNoteAt == nil || localNoteAt > importedNoteAt! {
                 return .updated
             }
-            guard let modifiedAt = account.modifiedAt else {
-                return .unchanged
-            }
-            let otherRevisions = revisions
-                .filter { $0.subject != .note && $0.cause != CredentialChangeCause.import }
-                .map(\.recordedAt)
-            let localPasskeys = account.passkeys
-                .filter { $0.base == nil }
-                .compactMap(\.createdAt)
-            if let latestOtherLocal = (otherRevisions + localPasskeys).max(), latestOtherLocal >= modifiedAt {
-                return .unchanged
-            }
-            return .new
+            return account.modifiedAt == nil ? .unchanged : .new
         }
         return .new
     }
