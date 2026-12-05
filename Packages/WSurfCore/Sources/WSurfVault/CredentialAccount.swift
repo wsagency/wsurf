@@ -197,6 +197,9 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
     public var migratedAt: Date?
     public var passwordEvents: CredentialEvents?
     public var totpEvents: CredentialEvents?
+    public var notesEvents: CredentialEvents?
+    public var secureItemsEvents: CredentialEvents?
+    public var metadataEvents: CredentialEvents?
     public var passwordBase: ExchangeBase?
     public var totpBase: ExchangeBase?
     /// What the other app last sent for this credential's items (`secureItems`), like `totpBase` for its code.
@@ -235,6 +238,9 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         migratedAt: Date? = nil,
         passwordEvents: CredentialEvents? = nil,
         totpEvents: CredentialEvents? = nil,
+        notesEvents: CredentialEvents? = nil,
+        secureItemsEvents: CredentialEvents? = nil,
+        metadataEvents: CredentialEvents? = nil,
         passwordBase: ExchangeBase? = nil,
         totpBase: ExchangeBase? = nil,
         secureItemsBase: ExchangeBase? = nil,
@@ -260,6 +266,9 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         self.migratedAt = migratedAt
         self.passwordEvents = passwordEvents
         self.totpEvents = totpEvents
+        self.notesEvents = notesEvents
+        self.secureItemsEvents = secureItemsEvents
+        self.metadataEvents = metadataEvents
         self.passwordBase = passwordBase
         self.totpBase = totpBase
         self.secureItemsBase = secureItemsBase
@@ -324,6 +333,9 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         try validateAttachments()
         try passwordEvents?.validate()
         try totpEvents?.validate()
+        try notesEvents?.validate()
+        try secureItemsEvents?.validate()
+        try metadataEvents?.validate()
         try validateMergedFrom()
         try importTrace?.validate()
         if let notSameAs {

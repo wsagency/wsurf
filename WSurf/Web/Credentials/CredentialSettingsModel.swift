@@ -363,9 +363,10 @@ final class CredentialSettingsModel {
         defer { isBusy = false }
         do {
             let snapshot = try await manager.snapshot()
+            let importMemoryKey = try? await manager.importMemoryKey()
             // Task cancellation is per UI task; the epoch check is the separate, global authorization check.
             guard !Task.isCancelled, authorizationEpoch == epoch else { return }
-            session = CredentialVaultSession(epoch: epoch, snapshot: snapshot)
+            session = CredentialVaultSession(epoch: epoch, snapshot: snapshot, importMemoryKey: importMemoryKey)
             error = nil
             vaultExists = true
             // A new session holds no health flags yet, whatever the last one held.

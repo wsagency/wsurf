@@ -119,4 +119,38 @@ nonisolated extension CredentialExportSelection {
         }
         return result
     }
+
+    /// Only the parts of `summary` created or changed in WSurf since the last observed import or export hand-off.
+    init(newOrUpdatedOf summary: CredentialSummary) {
+        let delta = summary.exchangeDelta
+        let isChanged: (CredentialExchangePartState?) -> Bool = { state in
+            state == .new || state == .updated
+        }
+        let changedPasskeys = Set(
+            summary.passkeys.compactMap { passkey in
+                isChanged(delta.passkeys[passkey.id]) ? passkey.id : nil
+            }
+        )
+        self.init(
+            accountID: summary.id,
+            password: summary.hasLogin && isChanged(delta.login),
+            passkeyIDs: changedPasskeys,
+            totp: summary.hasTOTP && isChanged(delta.totp),
+            notes: summary.hasNotes && isChanged(delta.notes),
+            secureItems: !summary.itemKinds.isEmpty && isChanged(delta.secureItems)
+        )
+    }
+
+    /// Updates `selection` for `summaries` to include only new or updated parts per credential.
+    static func selectingNewOrUpdated(
+        for summaries: [CredentialSummary],
+        in selection: [UUID: CredentialExportSelection]
+    ) -> [UUID: CredentialExportSelection] {
+        var result = selection
+        for summary in summaries {
+            let picked = Self(newOrUpdatedOf: summary)
+            result[summary.id] = picked.hasParts ? picked : nil
+        }
+        return result
+    }
 }

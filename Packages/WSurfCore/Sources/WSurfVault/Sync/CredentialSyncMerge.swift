@@ -438,9 +438,11 @@ public nonisolated enum CredentialSyncMerge {
                 result.totpBase = incoming.totpBase
             case .notes:
                 result.notes = incoming.notes
+                result.notesEvents = incoming.notesEvents
                 result.importTrace = incoming.importTrace
             case .secureItems:
                 result.secureItems = incoming.secureItems
+                result.secureItemsEvents = incoming.secureItemsEvents
                 result.secureItemsBase = incoming.secureItemsBase
             case .metadata:
                 result.displayName = incoming.displayName
@@ -449,6 +451,7 @@ public nonisolated enum CredentialSyncMerge {
                 result.exchangeMetadata = incoming.exchangeMetadata
                 result.exchangeAccountID = incoming.exchangeAccountID
                 result.exchangeItemID = incoming.exchangeItemID
+                result.metadataEvents = incoming.metadataEvents
                 result.mergedFrom = incoming.mergedFrom
                 result.notSameAs = incoming.notSameAs
             case .attachments:

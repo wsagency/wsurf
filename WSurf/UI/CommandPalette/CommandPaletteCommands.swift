@@ -830,9 +830,9 @@ enum CommandPaletteCatalog {
                     .showOnboarding,
                     group: .library,
                     title: "Show Onboarding…",
-                    detail: "intro, tour, passwords",
+                    detail: "intro, tour, mcp, passwords",
                     symbol: "sparkles",
-                    aliases: ["welcome", "intro", "tour", "setup", "guide", "onboarding", "passwords"]
+                    aliases: ["welcome", "intro", "tour", "setup", "guide", "onboarding", "passwords", "mcp", "agents"]
                 ),
                 make(
                     .aboutWSurf,

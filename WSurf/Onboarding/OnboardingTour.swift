@@ -8,6 +8,7 @@ enum OnboardingTourScene: Int, CaseIterable, Identifiable {
     case sleeping
     case shared
     case vault
+    case mcp
 
     var id: Int {
         rawValue
@@ -28,6 +29,8 @@ enum OnboardingTourScene: Int, CaseIterable, Identifiable {
             "Shared"
         case .vault:
             "Vault"
+        case .mcp:
+            "MCP"
         }
     }
 
@@ -41,6 +44,8 @@ enum OnboardingTourScene: Int, CaseIterable, Identifiable {
             "Share a Space across your Macs over opt-in iCloud sync while each Mac keeps its own active tab and local cookies."
         case .vault:
             "Switch between WebKit and Chromium per site while WSurf’s encrypted vault autofills across both."
+        case .mcp:
+            "Connect Claude Code, Codex, Cursor or any MCP agent to tabs you share while private tabs and your Vault stay protected."
         }
     }
 }
@@ -234,6 +239,8 @@ private struct TourStage: View {
             TourSharedScene(phase: phase)
         case .vault:
             TourVaultScene(phase: phase)
+        case .mcp:
+            TourMCPScene(phase: phase)
         }
     }
 }
@@ -635,5 +642,146 @@ private struct TourEngineChip: View {
                 Capsule()
                     .fill(selected ? Theme.accent.opacity(0.18) : Theme.Wash.faint)
             }
+    }
+}
+
+private struct TourMCPScene: View {
+    let phase: Int
+
+    var body: some View {
+        HStack(spacing: 14) {
+            agentCard
+            connectionBridge
+            tabsCard
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var agentCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "terminal")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(phase >= 1 ? Theme.assistantText : .secondary)
+                Text(verbatim: "Claude Code")
+                    .font(Theme.Font.control)
+            }
+
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(phase >= 1 ? Theme.assistant : Theme.Wash.strong)
+                    .frame(width: 6, height: 6)
+                Text(phase >= 1 ? "Connected via MCP" : "Ready to pair")
+                    .font(Theme.Font.caption)
+                    .foregroundStyle(phase >= 1 ? Theme.assistantText : .secondary)
+                    .lineLimit(2)
+            }
+
+            if phase >= 2 {
+                HStack(spacing: 5) {
+                    Image(systemName: "bolt.fill")
+                        .font(.system(size: 9))
+                    Text("Acting in shared tab")
+                        .font(Theme.Font.micro)
+                }
+                .foregroundStyle(Theme.assistantText)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Theme.assistant.opacity(0.16), in: Capsule())
+                .transition(.opacity)
+            }
+        }
+        .padding(12)
+        .frame(width: 170, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .fill(phase >= 1 ? Theme.assistant.opacity(0.12) : Theme.Wash.faint)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .strokeBorder(phase >= 1 ? Theme.assistant.opacity(0.45) : Theme.Wash.hairline, lineWidth: 1)
+        }
+    }
+
+    private var connectionBridge: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(phase >= 1 ? Theme.assistant : Theme.Wash.strong)
+                    .frame(width: 4, height: 4)
+                    .opacity(phase >= 2 || (phase == 1 && index <= 1) ? 1 : 0.35)
+            }
+            Image(systemName: "cable.connector.horizontal")
+                .font(.system(size: 12))
+                .foregroundStyle(phase >= 1 ? Theme.assistantText : .secondary)
+            ForEach(0..<3, id: \.self) { index in
+                Circle()
+                    .fill(phase >= 1 ? Theme.assistant : Theme.Wash.strong)
+                    .frame(width: 4, height: 4)
+                    .opacity(phase >= 2 || (phase == 1 && index >= 1) ? 1 : 0.35)
+            }
+        }
+    }
+
+    private var tabsCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(phase >= 1 ? Theme.assistant : Theme.Wash.strong)
+                    .frame(width: 7, height: 7)
+                Text("Shared Tab")
+                    .font(Theme.Font.row)
+                Spacer(minLength: 0)
+                Text(phase >= 2 ? "Shared" : "Approved")
+                    .font(Theme.Font.micro)
+                    .foregroundStyle(phase >= 1 ? Theme.assistantText : .secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        phase >= 1 ? Theme.assistant.opacity(0.16) : Theme.Wash.faint,
+                        in: Capsule()
+                    )
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                    .fill(phase >= 1 ? Theme.assistant.opacity(0.10) : Theme.Wash.faint)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                    .strokeBorder(phase >= 1 ? Theme.assistant.opacity(0.35) : Theme.Wash.hairline, lineWidth: 1)
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Text("Private & Vault")
+                    .font(Theme.Font.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text("Protected")
+                    .font(Theme.Font.micro)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background {
+                RoundedRectangle(cornerRadius: Theme.Radius.chip, style: .continuous)
+                    .fill(Theme.Wash.faint)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .fill(Theme.controlSurface.opacity(0.65))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .strokeBorder(Theme.Wash.hairline, lineWidth: 1)
+        }
     }
 }

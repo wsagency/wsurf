@@ -8,6 +8,18 @@ import WSurfVault
 /// Sending the selection to another app, or writing it as a CSV file. Both prove the selection against the vault first, and both ask
 /// for Touch ID once before a passkey, a password, a code, a card or an identity document leaves the vault (`+PasswordPrivacy`).
 extension CredentialSettingsModel {
+    var newExportCount: Int {
+        summaries.filter { $0.exchangeDelta.overallState == .new }.count
+    }
+
+    var updatedExportCount: Int {
+        summaries.filter { $0.exchangeDelta.overallState == .updated }.count
+    }
+
+    var hasExchangeBaseline: Bool {
+        summaries.contains { $0.exchangeDelta.hasObservedExchange }
+    }
+
     /// `epoch` is the one the selection was made at; a lock, a re-unlock or a change to a selected account since the page
     /// read it rejects it. A cancel before any data was passed is `.cancelled` and leaves no status; every other result is recorded.
     func exportCredentials(
@@ -31,6 +43,9 @@ extension CredentialSettingsModel {
         }
         // The page showed an older vault than the one on disk: read it again, or every retry would fail the same way.
         if !sent, ownMessage?.message.kind == .exportSelectionChanged {
+            await load()
+        } else if outcome == .transferred {
+            // Re-read immediately so newly recorded hand-off hashes clear the New & Updated export counts.
             await load()
         }
         if let outcome, outcome != .cancelled {

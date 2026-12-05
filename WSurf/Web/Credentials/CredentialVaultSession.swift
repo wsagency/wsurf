@@ -8,6 +8,7 @@ import WSurfVault
 /// The model keeps the only instance and drops it the moment that epoch ends.
 struct CredentialVaultSession {
     let epoch: UInt64
+    let importMemoryKey: ImportMemoryKey?
     var revision: UInt64
     /// The accounts' stamps as of `stampsRevision`; an export binds its selection to them.
     var stamps: [UUID: AccountStamp]
@@ -62,12 +63,13 @@ struct CredentialVaultSession {
     /// The most actions Undo keeps; the oldest is dropped for a sixth.
     static let undoDepth = 5
 
-    init(epoch: UInt64, snapshot: StoreSnapshot) {
+    init(epoch: UInt64, snapshot: StoreSnapshot, importMemoryKey: ImportMemoryKey? = nil) {
         self.epoch = epoch
+        self.importMemoryKey = importMemoryKey
         revision = snapshot.revision
         stamps = snapshot.stamps
         stampsRevision = snapshot.revision
-        summaries = snapshot.accounts.map(CredentialSummary.init)
+        summaries = snapshot.accounts.map { CredentialSummary($0, importMemoryKey: importMemoryKey) }
         blockedSiteCount = snapshot.blockedPasswordOrigins.count
     }
 
@@ -179,7 +181,7 @@ struct CredentialVaultSession {
         revision = snapshot.revision
         stamps = snapshot.stamps
         stampsRevision = snapshot.revision
-        summaries = snapshot.accounts.map(CredentialSummary.init)
+        summaries = snapshot.accounts.map { CredentialSummary($0, importMemoryKey: importMemoryKey) }
         blockedSiteCount = snapshot.blockedPasswordOrigins.count
         markHealth()
     }
@@ -219,7 +221,7 @@ struct CredentialVaultSession {
     /// After a write this page made: the accounts as written, and no secret still shown. The stamps stay as they were read.
     mutating func committed(_ accounts: [CredentialAccount], revision: UInt64) {
         self.revision = revision
-        summaries = accounts.map(CredentialSummary.init)
+        summaries = accounts.map { CredentialSummary($0, importMemoryKey: importMemoryKey) }
         hideSecrets()
     }
 }

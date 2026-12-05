@@ -477,6 +477,9 @@ public nonisolated enum CredentialVaultCrypto {
         full.migratedAt = date
         full.passwordEvents = events
         full.totpEvents = events
+        full.notesEvents = events
+        full.secureItemsEvents = events
+        full.metadataEvents = events
         full.passwordBase = base
         full.totpBase = base
         full.secureItemsBase = base
