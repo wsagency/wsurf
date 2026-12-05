@@ -246,7 +246,7 @@ extension OnboardingUI {
         let clock: ShimmerClock
 
         var body: some View {
-            Screen {
+            Screen(scrollable: true) {
                 Heading(
                     title: "Your passwords, always yours",
                     caption: "Bring logins, passkeys and 2FA codes from Apple Passwords into WSurf’s encrypted vault — nothing is deleted, and you can export back anytime."
@@ -492,32 +492,42 @@ private struct PasswordFactRow: View {
 
 extension OnboardingUI {
     struct Screen<Content: View>: View {
+        let scrollable: Bool
         let content: Content
 
-        init(@ViewBuilder content: () -> Content) {
+        init(scrollable: Bool = false, @ViewBuilder content: () -> Content) {
+            self.scrollable = scrollable
             self.content = content()
         }
 
         var body: some View {
-            ViewThatFits(in: .vertical) {
-                VStack(spacing: 0) {
-                    content
-                }
-                .multilineTextAlignment(.center)
-                .padding(40)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if scrollable {
+                ViewThatFits(in: .vertical) {
+                    centeredContent
 
-                ScrollView {
-                    VStack(spacing: 0) {
-                        content
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            content
+                        }
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 40)
+                        .padding(.vertical, 56)
+                        .frame(maxWidth: .infinity)
                     }
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 40)
-                    .padding(.vertical, 56)
-                    .frame(maxWidth: .infinity)
+                    .scrollIndicators(.hidden)
                 }
-                .scrollIndicators(.hidden)
+            } else {
+                centeredContent
             }
+        }
+
+        private var centeredContent: some View {
+            VStack(spacing: 0) {
+                content
+            }
+            .multilineTextAlignment(.center)
+            .padding(40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

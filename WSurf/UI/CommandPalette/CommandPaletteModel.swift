@@ -854,14 +854,16 @@ final class CommandPaletteModel {
         case .closeOtherPanes:
             coordinator.closeOtherPanes()
         case .toggleSidebar, .toggleWindowStyle, .toggleActivity, .toggleLyrics, .toggleFullScreen, .closeWindow, .minimizeWindow,
-            .toggleSpeech, .toggleListening, .stopExternalConnections, .showHistory, .showDownloads, .clearHistory,
-            .settings, .extensions, .checkForUpdates, .releaseNotes, .showOnboarding, .aboutWSurf, .quitWSurf:
-            performApplicationAction(action)
+            .toggleSpeech, .toggleListening, .stopExternalConnections:
+            performWindowAction(action)
+        case .showHistory, .showDownloads, .clearHistory, .settings, .extensions, .checkForUpdates, .releaseNotes, .showOnboarding,
+            .aboutWSurf, .quitWSurf:
+            performAppAction(action)
         }
     }
 
-    /// The window, panel and app commands. `perform` forwards exactly these, so a new action still has to be placed there.
-    private func performApplicationAction(_ action: CommandPaletteAction) {
+    /// The window, panel and voice commands. `perform` forwards these cases explicitly so a new action stays exhaustive.
+    private func performWindowAction(_ action: CommandPaletteAction) {
         switch action {
         case .toggleSidebar:
             coordinator.toggleSidebar()
@@ -884,11 +886,12 @@ final class CommandPaletteModel {
         case .stopExternalConnections:
             coordinator.stopExternalConnections()
         default:
-            performAppPageAction(action)
+            break
         }
     }
 
-    private func performAppPageAction(_ action: CommandPaletteAction) {
+    /// The history, Settings, update, onboarding and lifecycle commands forwarded explicitly from `perform`.
+    private func performAppAction(_ action: CommandPaletteAction) {
         switch action {
         case .showHistory:
             coordinator.showHistory()

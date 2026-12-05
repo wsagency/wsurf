@@ -8712,7 +8712,15 @@
 
     },
     "Tabs" : {
-      "comment" : "Heading of the tab commands in the ⌘K command palette: new tab, close tab, reopen, pin. Title Case, plural noun. Also the section header over the list of open tabs in the assistant’s add menu."
+      "comment" : "Heading of the tab commands in the ⌘K command palette: new tab, close tab, reopen, pin. Title Case, plural noun. Also the section header over the list of open tabs in the assistant’s add menu.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartice"
+          }
+        }
+      }
     },
     "Tabs and folders" : {
       "comment" : "Something a profile keeps separately from every other profile."
@@ -10570,7 +10578,15 @@
       "comment" : "Menu command in View that starts a page watch for the page on screen. Hidden in private windows. Title Case."
     },
     "Spaces" : {
-      "comment" : "Accessibility label of the row of space icons at the bottom of the sidebar. A space is a named set of tabs and folders within one profile. Plural noun."
+      "comment" : "Accessibility label of the row of space icons at the bottom of the sidebar. A space is a named set of tabs and folders within one profile. Plural noun.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prostori"
+          }
+        }
+      }
     },
     "Edit Space…" : {
       "comment" : "Context-menu item on a space icon in the sidebar. Opens a small dialog to rename the space or change its icon. Title Case, ends with an ellipsis."
@@ -15853,7 +15869,7 @@
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bez vezivanja. U Postavke → Automatsko ispunjavanje možete poslati lozinke, pristupne ključeve i 2FA kodove natrag u Apple Lozinke ili spremiti šifriranu sigurnosnu kopiju ili CSV."
+            "value" : "Bez vezivanja. U Settings → Autofill možete poslati lozinke, pristupne ključeve i 2FA kodove natrag u Apple Lozinke ili spremiti šifriranu sigurnosnu kopiju ili CSV."
           }
         }
       }
@@ -15886,7 +15902,18 @@
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Izradite trezor, uvezite CSV ili sigurnosnu kopiju ili kasnije izvezite natrag u Postavke → Automatsko ispunjavanje."
+            "value" : "Izradite trezor, uvezite CSV ili sigurnosnu kopiju ili kasnije izvezite natrag u Settings → Autofill."
+          }
+        }
+      }
+    },
+    "Awake" : {
+      "comment" : "Badge on an awake example tab inside the Unloading onboarding tour animation, paired with Sleeping.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivna"
           }
         }
       }

@@ -425,9 +425,10 @@ struct MainMenuKeyTests {
         #expect(appMenuController.validateMenuItem(showItemWithoutWindow))
         #expect(app.windows.isEmpty, "Validating a menu must not create a browser window")
 
-        let defaults = UserDefaults.standard
+        let defaults = StageMode.defaults
         let hadCompletedKey = defaults.object(forKey: "onboarding.completed") != nil
         let previousCompleted = defaults.bool(forKey: "onboarding.completed")
+        defaults.removeObject(forKey: "onboarding.completed")
         let coordinator = AppCoordinator(browser: BrowserModel(database: .temporary()))
         defer {
             coordinator.onboarding.finish()
@@ -439,6 +440,7 @@ struct MainMenuKeyTests {
             }
         }
         coordinator.onboarding.beginIfNeeded()
+        #expect(coordinator.onboarding.isPresented)
         coordinator.onboarding.markIntroPlayed()
         coordinator.onboarding.advance()
         coordinator.onboarding.finish()
@@ -456,6 +458,7 @@ struct MainMenuKeyTests {
 
         #expect(coordinator.onboarding.isPresented)
         #expect(coordinator.onboarding.isReplaying)
+        #expect(coordinator.onboarding.replayGeneration == 1)
         #expect(coordinator.onboarding.step == .welcome)
         #expect(!coordinator.onboarding.shouldApplyModelChoice)
     }

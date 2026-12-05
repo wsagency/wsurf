@@ -148,6 +148,11 @@ extension OnboardingUI {
         }
     }
 
+    private struct StepIdentity: Hashable {
+        let step: OnboardingModel.Step?
+        let replayGeneration: Int
+    }
+
     struct StepView: View {
         let coordinator: AppCoordinator
         let model: OnboardingModel
@@ -157,7 +162,7 @@ extension OnboardingUI {
 
         var body: some View {
             screen
-                .id(model.step)
+                .id(StepIdentity(step: model.step, replayGeneration: model.replayGeneration))
                 .transition(reduceMotion ? .opacity : Self.rise)
         }
 

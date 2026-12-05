@@ -22,8 +22,6 @@ struct OnboardingModelTests {
         model.advance()
         #expect(model.step == .tour)
         model.advance()
-        #expect(model.step == .passwords)
-        model.advance()
         #expect(model.step == .model)
         model.advance()
         #expect(model.step == .layout)
@@ -31,6 +29,8 @@ struct OnboardingModelTests {
         #expect(model.step == .extensions)
         model.advance()
         #expect(model.step == .bookmarks)
+        model.advance()
+        #expect(model.step == .passwords)
         model.advance()
         #expect(model.step == .finish)
         #expect(model.isLastStep)
@@ -54,6 +54,8 @@ struct OnboardingModelTests {
         #expect(model.step == .finish)
 
         model.back()
+        #expect(model.step == .passwords)
+        model.back()
         #expect(model.step == .bookmarks)
         model.back()
         #expect(model.step == .extensions)
@@ -61,8 +63,6 @@ struct OnboardingModelTests {
         #expect(model.step == .layout)
         model.back()
         #expect(model.step == .model)
-        model.back()
-        #expect(model.step == .passwords)
         model.back()
         #expect(model.step == .tour)
         model.back()
@@ -84,9 +84,6 @@ struct OnboardingModelTests {
         #expect(model.step == .tour)
         #expect(model.showsNavigation)
         model.advance()
-        #expect(model.step == .passwords)
-        #expect(model.showsNavigation)
-        model.advance()
         #expect(model.step == .model)
         #expect(model.showsNavigation)
         model.advance()
@@ -97,6 +94,9 @@ struct OnboardingModelTests {
         #expect(model.showsNavigation)
         model.advance()
         #expect(model.step == .bookmarks)
+        #expect(model.showsNavigation)
+        model.advance()
+        #expect(model.step == .passwords)
         #expect(model.showsNavigation)
         model.advance()
         #expect(model.step == .finish)
@@ -124,7 +124,6 @@ struct OnboardingModelTests {
         let model = OnboardingModel(defaults: defaults)
 
         model.beginIfNeeded()
-        model.advance()
         model.advance()
         model.advance()
         model.advance()
@@ -220,6 +219,7 @@ struct OnboardingModelTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = OnboardingModel(defaults: defaults)
 
+        #expect(model.replayGeneration == 0)
         model.beginIfNeeded()
         model.markIntroPlayed()
         model.finish()
@@ -229,19 +229,31 @@ struct OnboardingModelTests {
         model.replay(currentProviderID: ProviderCatalog.appleOnDevice.id)
         #expect(model.isPresented)
         #expect(model.isReplaying)
+        #expect(model.replayGeneration == 1)
         #expect(!model.hasPlayedIntro)
         #expect(model.step == .welcome)
         #expect(model.modelChoice == .onDevice)
         #expect(!model.shouldApplyModelChoice)
         #expect(model.windowStyleChoice == nil)
 
-        model.setDefaultModelChoice(.remote)
+        // Re-tapping the already active choice keeps model settings untouched.
+        model.selectModelChoice(.onDevice)
         #expect(!model.shouldApplyModelChoice)
+
+        model.selectModelChoice(.remote)
+        #expect(model.shouldApplyModelChoice)
         #expect(model.modelChoice == .remote)
 
+        // Returning to the original choice cancels the pending change.
         model.selectModelChoice(.onDevice)
-        #expect(model.shouldApplyModelChoice)
-        #expect(model.modelChoice == .onDevice)
+        #expect(!model.shouldApplyModelChoice)
+
+        // Replaying again while already on .welcome bumps replayGeneration and resets the intro.
+        model.markIntroPlayed()
+        model.replay(currentProviderID: ProviderCatalog.appleOnDevice.id)
+        #expect(model.replayGeneration == 2)
+        #expect(!model.hasPlayedIntro)
+        #expect(model.step == .welcome)
 
         model.windowStyleChoice = .minimal
         model.finish()
@@ -256,8 +268,39 @@ struct OnboardingModelTests {
         #expect(!reopened.isPresented)
 
         model.replay(currentProviderID: "anthropic")
+        #expect(model.replayGeneration == 3)
         #expect(model.modelChoice == .remote)
         #expect(!model.shouldApplyModelChoice)
+
+        model.selectModelChoice(.remote)
+        #expect(!model.shouldApplyModelChoice)
+        model.selectModelChoice(.onDevice)
+        #expect(model.shouldApplyModelChoice)
+    }
+
+    @Test func replayingDuringIncompleteFirstRunKeepsChoicesAndReplaysIntro() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = OnboardingModel(defaults: defaults)
+
+        model.beginIfNeeded()
+        model.markIntroPlayed()
+        model.advance()
+        model.advance()
+        model.selectModelChoice(.remote)
+        model.advance()
+        #expect(model.step == .layout)
+        model.windowStyleChoice = .minimal
+
+        model.replay(currentProviderID: ProviderCatalog.appleOnDevice.id)
+        #expect(model.isPresented)
+        #expect(!model.isReplaying)
+        #expect(model.replayGeneration == 1)
+        #expect(!model.hasPlayedIntro)
+        #expect(model.step == .welcome)
+        #expect(model.shouldApplyModelChoice)
+        #expect(model.modelChoice == .remote)
+        #expect(model.windowStyleChoice == .minimal)
     }
 
     @Test func tourScenesCycleAcrossAllFourBeatsInOrder() {

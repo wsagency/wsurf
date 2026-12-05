@@ -13,11 +13,11 @@ final class OnboardingModel {
     enum Step: Int, CaseIterable {
         case welcome
         case tour
-        case passwords
         case model
         case layout
         case extensions
         case bookmarks
+        case passwords
         case finish
     }
 
@@ -50,6 +50,10 @@ final class OnboardingModel {
     private(set) var isReplaying = false
 
     private(set) var didChangeModelChoice = false
+
+    private(set) var replayGeneration = 0
+
+    private var initialReplayModelChoice: ModelChoice?
 
     /// What asks the system whether WSurf is the default browser. A test passes its own so it never reads LaunchServices.
     private let defaultBrowserCheck: () -> Bool
@@ -108,23 +112,33 @@ final class OnboardingModel {
 
     func selectModelChoice(_ choice: ModelChoice) {
         modelChoice = choice
-        didChangeModelChoice = true
+        didChangeModelChoice = isReplaying ? (initialReplayModelChoice != choice) : true
     }
 
     func setDefaultModelChoice(_ choice: ModelChoice) {
         modelChoice = choice
     }
 
-    /// Re-opens the full intro and onboarding walkthrough on demand without altering existing model
-    /// or layout choices unless the user picks new ones during replay.
+    /// Re-opens the full intro and onboarding walkthrough from the welcome screen. When setup was already
+    /// completed, replay preserves existing model and layout choices unless the user selects new ones;
+    /// when invoked mid-first-run, in-progress setup choices stay intact.
     func replay(currentProviderID: String) {
-        isReplaying = true
+        let alreadyCompleted = defaults.bool(forKey: Self.completedKey)
+        replayGeneration += 1
         hasPlayedIntro = false
-        windowStyleChoice = nil
-        didChangeModelChoice = false
-        modelChoice = currentProviderID == ProviderCatalog.appleOnDevice.id ? .onDevice : .remote
         applePasswordsUnavailable = false
         handedOverToSystemSettings = false
+        if alreadyCompleted {
+            let initialChoice: ModelChoice = currentProviderID == ProviderCatalog.appleOnDevice.id ? .onDevice : .remote
+            isReplaying = true
+            windowStyleChoice = nil
+            didChangeModelChoice = false
+            initialReplayModelChoice = initialChoice
+            modelChoice = initialChoice
+        } else if !isPresented {
+            isReplaying = false
+            initialReplayModelChoice = nil
+        }
         step = .welcome
     }
 
@@ -138,6 +152,7 @@ final class OnboardingModel {
         step = nil
         isReplaying = false
         didChangeModelChoice = false
+        initialReplayModelChoice = nil
         windowStyleChoice = nil
     }
 

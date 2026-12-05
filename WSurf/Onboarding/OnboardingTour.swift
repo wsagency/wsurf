@@ -51,6 +51,11 @@ private struct PlaybackAdvanceKey: Equatable {
     let reduceMotion: Bool
 }
 
+private struct BeatsKey: Equatable {
+    let scene: OnboardingTourScene
+    let reduceMotion: Bool
+}
+
 extension OnboardingUI {
     struct TourScreen: View {
         let coordinator: AppCoordinator
@@ -63,14 +68,18 @@ extension OnboardingUI {
         @State private var isPlaying = true
         @State private var phase = 0
 
+        private var displayedPhase: Int {
+            reduceMotion ? 2 : phase
+        }
+
         var body: some View {
-            Screen {
+            Screen(scrollable: true) {
                 Heading(
                     title: "See how WSurf works",
                     caption: "A quick look at tabs, memory, sharing and your encrypted vault."
                 )
 
-                TourStage(scene: activeScene, phase: phase)
+                TourStage(scene: activeScene, phase: displayedPhase)
                     .frame(width: OnboardingUI.columnWidth, height: 248)
                     .padding(.top, 22)
 
@@ -81,7 +90,9 @@ extension OnboardingUI {
                 Text(activeScene.caption)
                     .font(Theme.Font.row)
                     .foregroundStyle(.secondary)
-                    .frame(width: OnboardingUI.columnWidth, height: 38, alignment: .top)
+                    .frame(width: OnboardingUI.columnWidth)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 38, alignment: .top)
                     .padding(.top, 12)
 
                 Actions(
@@ -93,7 +104,7 @@ extension OnboardingUI {
                     secondaryAction: { OnboardingUI.back(model: model) }
                 )
             }
-            .task(id: activeScene) {
+            .task(id: BeatsKey(scene: activeScene, reduceMotion: reduceMotion)) {
                 await playSceneBeats()
             }
             .task(id: PlaybackAdvanceKey(scene: activeScene, isPlaying: isPlaying, reduceMotion: reduceMotion)) {
@@ -187,6 +198,7 @@ private struct ScenePillButton: View {
                 }
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
@@ -406,7 +418,7 @@ private struct TourSleepRow: View {
                     Image(systemName: "cursorarrow.click.2")
                         .font(.system(size: 10))
                 }
-                Text(sleeping ? "Sleeping" : "Active")
+                Text(sleeping ? "Sleeping" : "Awake")
                     .font(Theme.Font.caption)
             }
             .foregroundStyle(focused ? Theme.accentText : .secondary)
