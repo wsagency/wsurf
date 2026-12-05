@@ -246,14 +246,14 @@ public nonisolated struct CredentialExchangeDelta: Equatable, Sendable {
         let rememberedLogins = Set(traces.flatMap(\.logins))
         let currentLogins = Set(account.origins.map { importMemoryKey.login(origin: $0, username: account.username) })
         let loginsMatch = !currentLogins.isEmpty && currentLogins == rememberedLogins
-        let passwordMatches: Bool
+        let passwordDigestMatches: Bool
         if let password = account.password {
             let digest = importMemoryKey.password(password)
-            passwordMatches = traces.compactMap(\.password).contains(digest)
+            passwordDigestMatches = traces.compactMap(\.password).contains(digest)
         } else {
-            passwordMatches = traces.contains { $0.password == nil }
+            passwordDigestMatches = traces.contains { $0.password == nil }
         }
-        return (loginsMatch && passwordMatches && !metadataUpdated) ? .unchanged : .updated
+        return (loginsMatch && passwordDigestMatches && !metadataUpdated) ? .unchanged : .updated
     }
 
     private static func classifyTOTP(
