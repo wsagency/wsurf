@@ -20,6 +20,10 @@ struct OnboardingModelTests {
         #expect(model.step == .welcome)
 
         model.advance()
+        #expect(model.step == .tour)
+        model.advance()
+        #expect(model.step == .passwords)
+        model.advance()
         #expect(model.step == .model)
         model.advance()
         #expect(model.step == .layout)
@@ -27,8 +31,6 @@ struct OnboardingModelTests {
         #expect(model.step == .extensions)
         model.advance()
         #expect(model.step == .bookmarks)
-        model.advance()
-        #expect(model.step == .passwords)
         model.advance()
         #expect(model.step == .finish)
         #expect(model.isLastStep)
@@ -52,8 +54,6 @@ struct OnboardingModelTests {
         #expect(model.step == .finish)
 
         model.back()
-        #expect(model.step == .passwords)
-        model.back()
         #expect(model.step == .bookmarks)
         model.back()
         #expect(model.step == .extensions)
@@ -61,6 +61,10 @@ struct OnboardingModelTests {
         #expect(model.step == .layout)
         model.back()
         #expect(model.step == .model)
+        model.back()
+        #expect(model.step == .passwords)
+        model.back()
+        #expect(model.step == .tour)
         model.back()
         #expect(model.step == .welcome)
 
@@ -77,6 +81,12 @@ struct OnboardingModelTests {
         model.beginIfNeeded()
         #expect(!model.showsNavigation)
         model.advance()
+        #expect(model.step == .tour)
+        #expect(model.showsNavigation)
+        model.advance()
+        #expect(model.step == .passwords)
+        #expect(model.showsNavigation)
+        model.advance()
         #expect(model.step == .model)
         #expect(model.showsNavigation)
         model.advance()
@@ -89,9 +99,7 @@ struct OnboardingModelTests {
         #expect(model.step == .bookmarks)
         #expect(model.showsNavigation)
         model.advance()
-        #expect(model.step == .passwords)
-        #expect(model.showsNavigation)
-        model.advance()
+        #expect(model.step == .finish)
         #expect(!model.showsNavigation)
     }
 
@@ -116,6 +124,8 @@ struct OnboardingModelTests {
         let model = OnboardingModel(defaults: defaults)
 
         model.beginIfNeeded()
+        model.advance()
+        model.advance()
         model.advance()
         model.advance()
         #expect(model.step == .layout)
@@ -203,6 +213,60 @@ struct OnboardingModelTests {
         available = true
         model.openApplePasswords()
         #expect(await waitUntil { launches == 3 && !model.applePasswordsUnavailable })
+    }
+
+    @Test func replayResetsIntroAndPreservesExistingSettingsUntilChanged() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = OnboardingModel(defaults: defaults)
+
+        model.beginIfNeeded()
+        model.markIntroPlayed()
+        model.finish()
+        #expect(!model.isPresented)
+        #expect(model.hasPlayedIntro)
+
+        model.replay(currentProviderID: ProviderCatalog.appleOnDevice.id)
+        #expect(model.isPresented)
+        #expect(model.isReplaying)
+        #expect(!model.hasPlayedIntro)
+        #expect(model.step == .welcome)
+        #expect(model.modelChoice == .onDevice)
+        #expect(!model.shouldApplyModelChoice)
+        #expect(model.windowStyleChoice == nil)
+
+        model.setDefaultModelChoice(.remote)
+        #expect(!model.shouldApplyModelChoice)
+        #expect(model.modelChoice == .remote)
+
+        model.selectModelChoice(.onDevice)
+        #expect(model.shouldApplyModelChoice)
+        #expect(model.modelChoice == .onDevice)
+
+        model.windowStyleChoice = .minimal
+        model.finish()
+        #expect(!model.isPresented)
+        #expect(!model.isReplaying)
+        #expect(!model.didChangeModelChoice)
+        #expect(model.windowStyleChoice == nil)
+        #expect(model.step == nil)
+
+        let reopened = OnboardingModel(defaults: defaults)
+        reopened.beginIfNeeded()
+        #expect(!reopened.isPresented)
+
+        model.replay(currentProviderID: "anthropic")
+        #expect(model.modelChoice == .remote)
+        #expect(!model.shouldApplyModelChoice)
+    }
+
+    @Test func tourScenesCycleAcrossAllFourBeatsInOrder() {
+        let scenes = OnboardingTourScene.allCases
+        #expect(scenes == [.tabs, .sleeping, .shared, .vault])
+        let expectedNext = Array(scenes.dropFirst()) + [scenes[0]]
+        for (scene, nextScene) in zip(scenes, expectedNext) {
+            #expect(scene.next == nextScene)
+        }
     }
 
     private func makeDefaults() -> (UserDefaults, String) {

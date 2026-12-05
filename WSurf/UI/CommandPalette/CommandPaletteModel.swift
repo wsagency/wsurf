@@ -855,7 +855,7 @@ final class CommandPaletteModel {
             coordinator.closeOtherPanes()
         case .toggleSidebar, .toggleWindowStyle, .toggleActivity, .toggleLyrics, .toggleFullScreen, .closeWindow, .minimizeWindow,
             .toggleSpeech, .toggleListening, .stopExternalConnections, .showHistory, .showDownloads, .clearHistory,
-            .settings, .extensions, .checkForUpdates, .releaseNotes, .aboutWSurf, .quitWSurf:
+            .settings, .extensions, .checkForUpdates, .releaseNotes, .showOnboarding, .aboutWSurf, .quitWSurf:
             performApplicationAction(action)
         }
     }
@@ -883,6 +883,13 @@ final class CommandPaletteModel {
             coordinator.toggleMicListening()
         case .stopExternalConnections:
             coordinator.stopExternalConnections()
+        default:
+            performAppPageAction(action)
+        }
+    }
+
+    private func performAppPageAction(_ action: CommandPaletteAction) {
+        switch action {
         case .showHistory:
             coordinator.showHistory()
         case .showDownloads:
@@ -897,6 +904,8 @@ final class CommandPaletteModel {
             coordinator.updates.checkNow()
         case .releaseNotes:
             coordinator.showReleaseNotes()
+        case .showOnboarding:
+            coordinator.showOnboarding()
         case .aboutWSurf:
             BuildIdentity.showAboutPanel()
         case .quitWSurf:

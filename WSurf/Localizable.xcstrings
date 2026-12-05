@@ -8359,7 +8359,15 @@
       }
     },
     "Skip Setup" : {
-      "comment" : "Secondary button on the onboarding screens; ends onboarding without granting anything. Title Case."
+      "comment" : "Secondary button on the onboarding screens; ends onboarding without granting anything. Title Case.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preskoči postavljanje"
+          }
+        }
+      }
     },
     "Skips the animations when switching layouts and opening Reader." : {
       "comment" : "Caption of the Fast transitions setting in Settings › Appearance › Window, and its Settings search summary. Layouts are the Standard and Minimal window styles. Reader is WSurf’s distraction-free reading view and keeps its name."
@@ -9168,9 +9176,6 @@
     },
     "Tint selected tab" : {
       "comment" : "Title of the Appearance settings switch that colors the selected sidebar tab using the website icon, and the same row in Settings search. Sentence case; tint is a verb."
-    },
-    "to skip" : {
-
     },
     "to speak" : {
       "comment" : "Second half of the hint under the empty address field: “hold ⌥Space to speak”, with the recorded shortcut drawn as key caps between “hold” and this string. A purpose clause, deliberately lowercase and very short; it must read as one phrase with the “hold” entry."
@@ -15457,61 +15462,6 @@
         }
       }
     },
-    "CSV or backup file" : {
-      "comment" : "Row title on the password import onboarding screen for importing a CSV file or WSurf vault backup.",
-      "localizations" : {
-        "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CSV ili sigurnosna kopija"
-          }
-        }
-      }
-    },
-    "Create a vault and import a CSV file or WSurf backup in Settings → Autofill." : {
-      "comment" : "Caption under CSV or backup file on the password import onboarding screen.",
-      "localizations" : {
-        "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Izradite trezor i uvezite CSV datoteku ili WSurf sigurnosnu kopiju u Settings → Autofill."
-          }
-        }
-      }
-    },
-    "Import your passwords" : {
-      "comment" : "Heading of the password import onboarding screen, where the user learns how to bring passwords, passkeys, and verification codes from Apple Passwords into WSurf.",
-      "localizations" : {
-        "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uvezite svoje lozinke"
-          }
-        }
-      }
-    },
-    "In Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically." : {
-      "comment" : "Caption on the Apple Passwords row during onboarding explaining how to export credentials from Apple’s Passwords app into WSurf.",
-      "localizations" : {
-        "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "U aplikaciji Lozinke odaberite Datoteka → Izvoz podataka u drugu aplikaciju… i izaberite WSurf. WSurf će automatski otvoriti pregled."
-          }
-        }
-      }
-    },
-    "Move passwords, passkeys and verification codes from Apple Passwords into WSurf’s encrypted vault." : {
-      "comment" : "Subtitle under Import your passwords on the password import onboarding screen.",
-      "localizations" : {
-        "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prenesite lozinke, pristupne ključeve i kodove za provjeru iz Apple Lozinki u šifrirani trezor WSurfa."
-          }
-        }
-      }
-    },
     "Open Apple Passwords" : {
       "comment" : "Button on the password import onboarding screen that opens Apple’s Passwords app. Title Case.",
       "localizations" : {
@@ -15541,6 +15491,402 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Otvorite aplikaciju Lozinke iz mape Aplikacije i odaberite Datoteka → Izvoz podataka u drugu aplikaciju…"
+          }
+        }
+      }
+    },
+    "Show Onboarding…" : {
+      "comment" : "Menu item in the WSurf app menu and command in the ⌘K command palette that replays the full onboarding walkthrough (Welcome intro, animated tour, Passwords guide and setup). Title Case with trailing ellipsis.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prikaži uvod…"
+          }
+        }
+      }
+    },
+    "intro, tour, passwords" : {
+      "comment" : "Detail subtitle on the Show Onboarding… row in the ⌘K command palette. Lowercase keywords.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "uvod, obilazak, lozinke"
+          }
+        }
+      }
+    },
+    "See how WSurf works" : {
+      "comment" : "Headline on the animated feature tour step of onboarding.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pogledajte kako WSurf radi"
+          }
+        }
+      }
+    },
+    "A quick look at tabs, memory, sharing and your encrypted vault." : {
+      "comment" : "Subtitle under See how WSurf works on the animated feature tour onboarding step.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brzi pregled kartica, memorije, dijeljenja i šifriranog trezora."
+          }
+        }
+      }
+    },
+    "Unloading" : {
+      "comment" : "Short pill title for the second scene in the onboarding feature tour (automatic tab unloading).",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uspavljivanje"
+          }
+        }
+      }
+    },
+    "Shared" : {
+      "comment" : "Short pill title for the third scene in the onboarding feature tour (Shared Spaces across Macs).",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dijeljeno"
+          }
+        }
+      }
+    },
+    "Pin everyday pages at the top of each Space while regular tabs stay organized below." : {
+      "comment" : "Caption below the first scene (Tabs & Spaces) in the animated onboarding tour.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prikvačite svakodnevne stranice na vrh svakog prostora dok obične kartice ostaju uređene ispod."
+          }
+        }
+      }
+    },
+    "Inactive tabs sleep to free memory while keeping their place and link, and wake on a click." : {
+      "comment" : "Caption below the second scene (automatic tab unloading) in the animated onboarding tour.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neaktivne kartice spavaju radi uštede memorije, čuvaju svoje mjesto i poveznicu te se bude na klik."
+          }
+        }
+      }
+    },
+    "Share a Space across your Macs over opt-in iCloud sync while each Mac keeps its own active tab and local cookies." : {
+      "comment" : "Caption below the third scene (Shared Spaces) in the animated onboarding tour.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podijelite prostor između svojih Macova putem dobrovoljne iCloud sinkronizacije dok svaki Mac zadržava vlastitu aktivnu karticu i lokalne kolačiće."
+          }
+        }
+      }
+    },
+    "Switch between WebKit and Chromium per site while WSurf’s encrypted vault autofills across both." : {
+      "comment" : "Caption below the fourth scene (dual engines & encrypted vault) in the animated onboarding tour.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prebacujte se između WebKita i Chromiuma po stranici dok šifrirani trezor WSurfa automatski ispunjava na oba."
+          }
+        }
+      }
+    },
+    "Pause tour preview" : {
+      "comment" : "VoiceOver label on the pause button beside the animated onboarding tour scene pills.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pauziraj pregled"
+          }
+        }
+      }
+    },
+    "Play tour preview" : {
+      "comment" : "VoiceOver label on the play button beside the animated onboarding tour scene pills.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokreni pregled"
+          }
+        }
+      }
+    },
+    "Docs" : {
+      "comment" : "Synthetic example pinned tab label inside the animated onboarding tour preview. Short, 1 word.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dokumenti"
+          }
+        }
+      }
+    },
+    "Mail" : {
+      "comment" : "Synthetic example pinned tab label inside the animated onboarding tour preview. Short, 1 word.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pošta"
+          }
+        }
+      }
+    },
+    "Board" : {
+      "comment" : "Synthetic example pinned tab label inside the animated onboarding tour preview. Short, 1 word.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ploča"
+          }
+        }
+      }
+    },
+    "Pinned tab stays ready" : {
+      "comment" : "Status badge inside the Tabs onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prikvačena kartica ostaje spremna"
+          }
+        }
+      }
+    },
+    "Organized by Space" : {
+      "comment" : "Status badge inside the Tabs onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uređeno po prostoru"
+          }
+        }
+      }
+    },
+    "Sleeping" : {
+      "comment" : "Badge on a sleeping example tab inside the Unloading onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spava"
+          }
+        }
+      }
+    },
+    "Shared Space" : {
+      "comment" : "Label above the two synced Macs inside the Shared onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dijeljeni prostor"
+          }
+        }
+      }
+    },
+    "Local cookies" : {
+      "comment" : "Badge explaining that session cookies stay local to each Mac inside the Shared onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lokalni kolačići"
+          }
+        }
+      }
+    },
+    "Encrypted Vault" : {
+      "comment" : "Card header inside the Vault onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Šifrirani trezor"
+          }
+        }
+      }
+    },
+    "Signed in on both engines" : {
+      "comment" : "Status badge inside the Vault onboarding tour animation when both WebKit and Chromium use the vault.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prijavljeno na oba mehanizma"
+          }
+        }
+      }
+    },
+    "Touch ID unlocks autofill" : {
+      "comment" : "Status badge inside the Vault onboarding tour animation before filling.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch ID otključava ispunjavanje"
+          }
+        }
+      }
+    },
+    "Filled" : {
+      "comment" : "Short pill badge shown on a password field after autofill in the Vault tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ispunjeno"
+          }
+        }
+      }
+    },
+    "Touch ID" : {
+      "comment" : "Short pill badge indicating Touch ID verification on the password row in the Vault tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch ID"
+          }
+        }
+      }
+    },
+    "Your passwords, always yours" : {
+      "comment" : "Headline on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaše lozinke, uvijek vaše"
+          }
+        }
+      }
+    },
+    "Bring logins, passkeys and 2FA codes from Apple Passwords into WSurf’s encrypted vault — nothing is deleted, and you can export back anytime." : {
+      "comment" : "Subtitle under Your passwords, always yours on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prenesite prijave, pristupne ključeve i 2FA kodove iz Apple Lozinki u šifrirani trezor WSurfa — ništa se ne briše, a izvoz natrag dostupan je u svakom trenutku."
+          }
+        }
+      }
+    },
+    "Why WSurf has its own vault" : {
+      "comment" : "Explanation row title on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zašto WSurf ima vlastiti trezor"
+          }
+        }
+      }
+    },
+    "Works in both WebKit and Chromium tabs, supports per-Space vaults and optional end-to-end encrypted iCloud sync, and keeps credentials isolated from AI assistants unless you approve." : {
+      "comment" : "Explanation row body under Why WSurf has its own vault on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radi i u WebKit i u Chromium karticama, podržava trezore po prostoru te dobrovoljnu obostrano šifriranu iCloud sinkronizaciju, a vjerodajnice drži odvojenima od AI pomoćnika osim ako to ne odobrite."
+          }
+        }
+      }
+    },
+    "Nothing is lost" : {
+      "comment" : "Explanation row title on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ništa se ne gubi"
+          }
+        }
+      }
+    },
+    "Importing copies your items — your logins, passkeys and verification codes stay untouched in Apple Passwords, and you review everything before saving." : {
+      "comment" : "Explanation row body under Nothing is lost on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uvoz kopira vaše stavke — prijave, pristupni ključevi i kodovi za provjeru ostaju netaknuti u Apple Lozinkama, a sve pregledate prije spremanja."
+          }
+        }
+      }
+    },
+    "Export back to Apple Passwords anytime" : {
+      "comment" : "Explanation row title on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izvoz natrag u Apple Lozinke bilo kada"
+          }
+        }
+      }
+    },
+    "No lock-in. In Settings → Autofill you can send passwords, passkeys and 2FA codes back to Apple Passwords, or save an encrypted backup or CSV." : {
+      "comment" : "Explanation row body under Export back to Apple Passwords anytime on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez vezivanja. U Postavke → Automatsko ispunjavanje možete poslati lozinke, pristupne ključeve i 2FA kodove natrag u Apple Lozinke ili spremiti šifriranu sigurnosnu kopiju ili CSV."
+          }
+        }
+      }
+    },
+    "In Apple Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically." : {
+      "comment" : "Caption under Apple Passwords on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "U aplikaciji Apple Lozinke odaberite Datoteka → Izvoz podataka u drugu aplikaciju… i odaberite WSurf. WSurf automatski otvara pregled."
+          }
+        }
+      }
+    },
+    "Vault, CSV or backup" : {
+      "comment" : "Secondary option title on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trezor, CSV ili sigurnosna kopija"
+          }
+        }
+      }
+    },
+    "Create a vault, import a CSV or backup file, or export back later in Settings → Autofill." : {
+      "comment" : "Caption under Vault, CSV or backup on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izradite trezor, uvezite CSV ili sigurnosnu kopiju ili kasnije izvezite natrag u Postavke → Automatsko ispunjavanje."
           }
         }
       }

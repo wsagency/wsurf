@@ -18,7 +18,7 @@ struct OnboardingOverlay: View {
             OnboardingShimmer(clock: clock)
             OnboardingUI.StepView(coordinator: coordinator, model: model, clock: clock)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            OnboardingUI.HUD(model: model)
+            OnboardingUI.HUD(coordinator: coordinator, model: model)
         }
         .ignoresSafeArea()
         .contentShape(Rectangle())
@@ -32,8 +32,8 @@ struct OnboardingOverlay: View {
             }
         }
         .task {
-            if !AnyLanguageModelAgent.isSystemModelAvailable {
-                model.modelChoice = .remote
+            if !model.isReplaying, !AnyLanguageModelAgent.isSystemModelAvailable {
+                model.setDefaultModelChoice(.remote)
             }
         }
     }
@@ -45,7 +45,7 @@ enum OnboardingUI {
     static let actionWidth: CGFloat = 168
 
     static func advance(model: OnboardingModel, coordinator: AppCoordinator, clock: ShimmerClock) {
-        if model.step == .model {
+        if model.step == .model, model.shouldApplyModelChoice {
             applyModelChoice(model: model, coordinator: coordinator)
         }
 
@@ -95,6 +95,7 @@ enum OnboardingUI {
 
 extension OnboardingUI {
     struct HUD: View {
+        let coordinator: AppCoordinator
         let model: OnboardingModel
 
         var body: some View {
@@ -108,13 +109,25 @@ extension OnboardingUI {
                         }
                     }
 
-                    HStack(spacing: 4) {
-                        KeyCap("esc")
-                        Text("to skip")
+                    HStack(spacing: 0) {
+                        Spacer(minLength: 0)
+
+                        Button {
+                            OnboardingUI.finish(model: model, coordinator: coordinator)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text("Skip")
+                                KeyCap("esc")
+                            }
+                            .font(Theme.Font.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("Skip Setup"))
                     }
-                    .font(Theme.Font.caption)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .padding(.horizontal, 20)
                 .frame(height: Theme.topBarHeight)
@@ -122,6 +135,7 @@ extension OnboardingUI {
                 Spacer(minLength: 0)
             }
             .opacity(model.showsNavigation ? 1 : 0)
+            .allowsHitTesting(model.showsNavigation)
             .animation(Theme.Motion.drift, value: model.showsNavigation)
         }
 
@@ -152,6 +166,10 @@ extension OnboardingUI {
             switch model.step {
             case .welcome:
                 WelcomeScreen(coordinator: coordinator, model: model, clock: clock)
+            case .tour:
+                TourScreen(coordinator: coordinator, model: model, clock: clock)
+            case .passwords:
+                PasswordsScreen(coordinator: coordinator, model: model, clock: clock)
             case .model:
                 ModelScreen(coordinator: coordinator, model: model, clock: clock)
             case .layout:
@@ -160,8 +178,6 @@ extension OnboardingUI {
                 ExtensionsScreen(coordinator: coordinator, model: model, clock: clock)
             case .bookmarks:
                 BookmarksScreen(coordinator: coordinator, model: model, clock: clock)
-            case .passwords:
-                PasswordsScreen(coordinator: coordinator, model: model, clock: clock)
             case .finish:
                 FinishScreen(coordinator: coordinator, model: model)
             case nil:

@@ -12,11 +12,12 @@ import Observation
 final class OnboardingModel {
     enum Step: Int, CaseIterable {
         case welcome
+        case tour
+        case passwords
         case model
         case layout
         case extensions
         case bookmarks
-        case passwords
         case finish
     }
 
@@ -45,6 +46,10 @@ final class OnboardingModel {
     private(set) var applePasswordsUnavailable = false
 
     private(set) var hasPlayedIntro = false
+
+    private(set) var isReplaying = false
+
+    private(set) var didChangeModelChoice = false
 
     /// What asks the system whether WSurf is the default browser. A test passes its own so it never reads LaunchServices.
     private let defaultBrowserCheck: () -> Bool
@@ -97,6 +102,32 @@ final class OnboardingModel {
         self.step = previous
     }
 
+    var shouldApplyModelChoice: Bool {
+        !isReplaying || didChangeModelChoice
+    }
+
+    func selectModelChoice(_ choice: ModelChoice) {
+        modelChoice = choice
+        didChangeModelChoice = true
+    }
+
+    func setDefaultModelChoice(_ choice: ModelChoice) {
+        modelChoice = choice
+    }
+
+    /// Re-opens the full intro and onboarding walkthrough on demand without altering existing model
+    /// or layout choices unless the user picks new ones during replay.
+    func replay(currentProviderID: String) {
+        isReplaying = true
+        hasPlayedIntro = false
+        windowStyleChoice = nil
+        didChangeModelChoice = false
+        modelChoice = currentProviderID == ProviderCatalog.appleOnDevice.id ? .onDevice : .remote
+        applePasswordsUnavailable = false
+        handedOverToSystemSettings = false
+        step = .welcome
+    }
+
     func markIntroPlayed() {
         hasPlayedIntro = true
     }
@@ -105,6 +136,9 @@ final class OnboardingModel {
         guard step != nil else { return }
         defaults.set(true, forKey: Self.completedKey)
         step = nil
+        isReplaying = false
+        didChangeModelChoice = false
+        windowStyleChoice = nil
     }
 
     /// Applies the setup choices to the settings. Called once, when setup ends: skipping without choosing keeps
