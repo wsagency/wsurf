@@ -48,7 +48,9 @@ struct ExportToAnotherAppRow: View {
         let new = model.newExportCount
         let updated = model.updatedExportCount
         if new > 0, updated > 0 {
-            return String(localized: "\(new) new and \(updated) updated since your last import or export.")
+            let newPart = String(localized: "\(new) new")
+            let updatedPart = String(localized: "\(updated) updated")
+            return String(localized: "\(newPart) and \(updatedPart) since your last import or export.")
         }
         if new > 0 {
             return String(localized: "\(new) new since your last import or export.")
@@ -101,8 +103,16 @@ struct CredentialExportSheet: View {
         _shownStamps = State(initialValue: model.exportStamps ?? [:])
     }
 
+    private var scopedSummaries: [CredentialSummary] {
+        var all = csv ? model.summaries.filter(CredentialCSVExport.isExportable) : model.summaries
+        if !csv, scope == .newOrUpdated {
+            all = all.filter(\.exchangeDelta.hasNewOrUpdated)
+        }
+        return all.filter { CredentialExportSelection(allOf: $0).hasParts }
+    }
+
     private var chosen: [CredentialExportSelection] {
-        model.summaries.compactMap { selection[$0.id] }.filter(\.hasParts)
+        scopedSummaries.compactMap { selection[$0.id] }.filter(\.hasParts)
     }
 
     private var changedCount: Int {
@@ -112,11 +122,7 @@ struct CredentialExportSheet: View {
     /// The credentials this export can carry that match the search: the list's rule, over the summaries' precomputed keys. A CSV
     /// file holds no cards or other items, so a credential that holds only those is not listed for one.
     private var listed: [CredentialSummary] {
-        var all = csv ? model.summaries.filter(CredentialCSVExport.isExportable) : model.summaries
-        if !csv, scope == .newOrUpdated {
-            all = all.filter(\.exchangeDelta.hasNewOrUpdated)
-        }
-        return CredentialListFilter.visible(all.filter { CredentialExportSelection(allOf: $0).hasParts }, query: query, filter: .all)
+        CredentialListFilter.visible(scopedSummaries, query: query, filter: .all)
     }
 
     /// What a CSV file cannot hold, counted over the whole vault and shown before anything is written.
@@ -169,11 +175,12 @@ struct CredentialExportSheet: View {
                     """)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                let kinds = CredentialExportSelection.itemKinds(selection, in: model.summaries)
+                let selectedMap = Dictionary(uniqueKeysWithValues: chosen.map { ($0.accountID, $0) })
+                let kinds = CredentialExportSelection.itemKinds(selectedMap, in: model.summaries)
                 if !kinds.isEmpty {
                     itemsNotice(kinds)
                 }
-                let files = CredentialExportSelection.fileCount(selection, in: model.summaries)
+                let files = CredentialExportSelection.fileCount(selectedMap, in: model.summaries)
                 if files > 0 {
                     Text("The \(files) attached files stay in WSurf: other apps can’t receive files. To copy one, open its entry and choose Save Copy….")
                         .foregroundStyle(.secondary)
@@ -227,6 +234,17 @@ struct CredentialExportSheet: View {
         }
         .padding(24)
         .frame(width: 520)
+        .task {
+            let hadReport = model.hasExchangeReport
+            await model.refreshExchangeDelta()
+            if !hadReport, !csv, scope == .newOrUpdated, selection.isEmpty {
+                selection = CredentialExportSelection.selectingNewOrUpdated(for: scopedSummaries, in: [:])
+            }
+        }
+        .onChange(of: scope) {
+            let allowed = Set(scopedSummaries.map(\.id))
+            selection = selection.filter { allowed.contains($0.key) }
+        }
         .onChange(of: model.summaries) { reconcile() }
         .onChange(of: model.exportStamps) { reconcile() }
     }
@@ -263,9 +281,9 @@ struct CredentialExportSheet: View {
             }
             if !csv, scope == .all {
                 Button("New & Updated") {
-                    selection = CredentialExportSelection.selectingNewOrUpdated(for: model.summaries, in: [:])
+                    selection = CredentialExportSelection.selectingNewOrUpdated(for: listed, in: selection)
                 }
-                .disabled(changedCount == 0)
+                .disabled(!listed.contains { $0.exchangeDelta.hasNewOrUpdated })
             }
             Button("Select None") { selection = CredentialExportSelection.setting(false, for: listed, csv: csv, in: selection) }
             Text("\(chosen.count) selected").foregroundStyle(.secondary).fixedSize()

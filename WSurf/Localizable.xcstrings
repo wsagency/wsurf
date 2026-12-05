@@ -6416,7 +6416,15 @@
       "comment" : "Summary of a profile that has never been used, shown in place of its counts."
     },
     "New" : {
-      "comment" : "VoiceOver value of a sidebar tab that opened in the background and has not been shown yet. One word; it names the dot beside the tab’s icon."
+      "comment" : "VoiceOver value of a sidebar tab that opened in the background and has not been shown yet, or badge on a newly created credential in Export Credentials. One word.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novo"
+          }
+        }
+      }
     },
     "New Folder" : {
       "comment" : "The name a newly created sidebar folder carries until it is renamed. Title Case, the way macOS names new folders."
@@ -11191,7 +11199,15 @@
       "comment" : "Text of a tiny capsule badge on a sidebar tab row meaning an external app (connected by MCP) holds access to that tab. Abbreviation of artificial intelligence; use the common local abbreviation. Two letters at most, very tight."
     },
     "All" : {
-      "comment" : "Filter chip with a count after it, such as “All 12”: every item in the import review sheet, and every kind of entry in the Vault tab’s list of credentials. One word, very tight."
+      "comment" : "Filter chip or segment title (e.g. “All 12”, import review sheet, Vault list, Export Credentials). One word, very tight.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sve"
+          }
+        }
+      }
     },
     "Allow Development" : {
       "comment" : "Button in the dialog that asks whether a connected app may access a tab, next to Read Only, Allow Control and Don’t Allow. It grants development access: inspecting page structure and styles, reading console and network metadata, and changing the viewport. Title Case; a verb phrase."
@@ -14763,7 +14779,15 @@
       "comment" : "Stands in for an item’s title at the start of a line in the import review sheet when the other app sent an item with no title, followed by a colon and the reason, as in “Untitled item: …”. A noun phrase, Sentence case."
     },
     "Updated" : {
-      "comment" : "One word in the caption of each imported credential in the Transfer finished list, saying what the import did with it: Added, Updated, Already saved or Skipped. Joined with the kind and website by “ · ”. Past participle."
+      "comment" : "One word in the Transfer finished caption or Export Credentials badge saying an item was updated since import or export. Past participle.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ažurirano"
+          }
+        }
+      }
     },
     "Updated %@" : {
       "comment" : "Date caption of a saved credential showing when it last changed, in the list and the editor; it follows “Created …”, “Moved to WSurf …” or “Imported …”, separated by a middle dot. %@ is a formatted date, with the time in the editor.",
@@ -15533,13 +15557,13 @@
         }
       }
     },
-    "A quick look at tabs, memory, sharing and your encrypted vault." : {
+    "A quick look at tabs, memory, sharing, your encrypted vault and AI agents." : {
       "comment" : "Subtitle under See how WSurf works on the animated feature tour onboarding step.",
       "localizations" : {
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brzi pregled kartica, memorije, dijeljenja i šifriranog trezora."
+            "value" : "Brzi pregled kartica, memorije, dijeljenja, šifriranog trezora i AI agenata."
           }
         }
       }
@@ -16083,13 +16107,107 @@
         }
       }
     },
-    "%lld new and %lld updated since your last import or export." : {
-      "comment" : "Status summary caption when the vault holds both newly created and locally updated credentials relative to the last import/export.",
+    "%@ and %@ since your last import or export." : {
+      "comment" : "Status summary caption when the vault holds both newly created and locally updated credentials relative to the last import/export; placeholders are formatted counts of new and updated items.",
       "localizations" : {
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld novih i %lld ažuriranih od zadnjeg uvoza ili izvoza."
+            "value" : "%1$@ i %2$@ od zadnjeg uvoza ili izvoza."
+          }
+        }
+      }
+    },
+    "%lld new" : {
+      "comment" : "Count of newly created credentials inserted into the combined new-and-updated export status caption.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novi"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nova"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novih"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld updated" : {
+      "comment" : "Count of locally updated credentials inserted into the combined new-and-updated export status caption.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirani"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirana"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažuriranih"
+                }
+              }
+            }
           }
         }
       }
@@ -16097,10 +16215,46 @@
     "%lld new since your last import or export." : {
       "comment" : "Status summary caption when the vault holds newly created credentials since the last import/export.",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since your last import or export."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since your last import or export."
+                }
+              }
+            }
+          }
+        },
         "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld novih od zadnjeg uvoza ili izvoza."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novi od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nova od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novih od zadnjeg uvoza ili izvoza."
+                }
+              }
+            }
           }
         }
       }
@@ -16108,10 +16262,46 @@
     "%lld updated since your last import or export." : {
       "comment" : "Status summary caption when the vault holds credentials updated since the last import/export.",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated since your last import or export."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated since your last import or export."
+                }
+              }
+            }
+          }
+        },
         "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld ažuriranih od zadnjeg uvoza ili izvoza."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirani od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirana od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažuriranih od zadnjeg uvoza ili izvoza."
+                }
+              }
+            }
           }
         }
       }

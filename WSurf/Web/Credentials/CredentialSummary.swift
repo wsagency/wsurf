@@ -55,7 +55,7 @@ nonisolated struct CredentialSummary: Identifiable, Equatable, Sendable {
     /// What "Open Website" opens: the first login address, else the first website, else the first passkey's site. Always HTTPS.
     let website: URL?
     let dates: CredentialDates
-    let exchangeDelta: CredentialExchangeDelta
+    var exchangeDelta: CredentialExchangeDelta = .empty
     /// What a search looks in, built once here so a keystroke never rebuilds it: the title, the username (unless concealed) and
     /// every website's host, folded so a search ignores case and accents. Never a password, note, code seed or passkey key.
     let searchKey: String
@@ -64,10 +64,6 @@ nonisolated struct CredentialSummary: Identifiable, Equatable, Sendable {
     var health: PasswordHealthFinding?
 
     init(_ account: CredentialAccount) {
-        self.init(account, importMemoryKey: nil)
-    }
-
-    init(_ account: CredentialAccount, importMemoryKey: ImportMemoryKey?) {
         id = account.id
         let concealed = account.basicAuthenticationMetadata?.username?.fieldType == .concealedString
         let visibleUsername = concealed || account.username.isEmpty ? nil : account.username
@@ -99,7 +95,6 @@ nonisolated struct CredentialSummary: Identifiable, Equatable, Sendable {
         website = account.loginURLs.first ?? account.origins.first.flatMap(URL.init(string:))
             ?? account.passkeys.first.flatMap { URL(string: "https://\($0.rpID)") }
         dates = CredentialDates(account)
-        exchangeDelta = CredentialExchangeDelta(account: account, importMemoryKey: importMemoryKey)
         let title = Self.title(displayName: account.displayName, origins: account.origins, username: visibleUsername, items: itemTitles)
         searchKey = Self.searchKey(title: title, username: visibleUsername, origins: account.origins, items: itemTitles)
     }

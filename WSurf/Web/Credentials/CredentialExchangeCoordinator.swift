@@ -716,7 +716,6 @@ final class CredentialExchangeCoordinator {
             }
             if entry.password, Self.hasLogin(original) {
                 account.passwordEvents = mark(account.passwordEvents, .password(original))
-                account.metadataEvents = mark(account.metadataEvents, .metadata(original))
             }
             if entry.totp, original.totp != nil {
                 account.totpEvents = mark(account.totpEvents, .totp(original))
@@ -731,6 +730,7 @@ final class CredentialExchangeCoordinator {
                 account.passkeys[index].events = mark(account.passkeys[index].events, .passkey(original.passkeys[index]))
             }
             if account != original {
+                account.metadataEvents = mark(account.metadataEvents, .metadata(original))
                 writes.append(AccountWrite(accountID: account.id, expected: .stamp(stamp), replacement: account))
             }
         }

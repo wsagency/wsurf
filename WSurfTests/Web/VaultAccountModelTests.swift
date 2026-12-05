@@ -44,6 +44,9 @@ struct VaultAccountModelTests {
         #expect(account.migratedAt == nil)
         #expect(account.passwordEvents == nil)
         #expect(account.totpEvents == nil)
+        #expect(account.notesEvents == nil)
+        #expect(account.secureItemsEvents == nil)
+        #expect(account.metadataEvents == nil)
         #expect(account.passwordBase == nil)
         #expect(account.totpBase == nil)
         let passkey = try #require(account.passkeys.first)
@@ -65,6 +68,9 @@ struct VaultAccountModelTests {
         account.migratedAt = VaultFixtures.reference(12)
         account.passwordEvents = events
         account.totpEvents = CredentialEvents(lastImportedAt: VaultFixtures.reference(4))
+        account.notesEvents = events
+        account.secureItemsEvents = events
+        account.metadataEvents = events
         account.passwordBase = ExchangeBase(contentHash: Data(repeating: 0xAB, count: 32), itemID: Data([8]))
         account.totpBase = ExchangeBase(contentHash: Data(repeating: 0xCD, count: 32), itemID: nil)
         account.passkeys[0].events = events
@@ -89,6 +95,9 @@ struct VaultAccountModelTests {
         let edits: [(inout CredentialAccount) -> Void] = [
             { $0.passwordEvents = bad },
             { $0.totpEvents = bad },
+            { $0.notesEvents = bad },
+            { $0.secureItemsEvents = bad },
+            { $0.metadataEvents = bad },
             { $0.passkeys[0].events = bad },
         ]
         for edit in edits {
@@ -114,6 +123,9 @@ struct VaultAccountModelTests {
         #expect(stamped.migratedAt == nil)
         #expect(stamped.passwordEvents == nil)
         #expect(stamped.totpEvents == nil)
+        #expect(stamped.notesEvents == nil)
+        #expect(stamped.secureItemsEvents == nil)
+        #expect(stamped.metadataEvents == nil)
         #expect(stamped.passwordBase == nil)
         #expect(stamped.totpBase == nil)
         #expect(account.createdAt == nil)

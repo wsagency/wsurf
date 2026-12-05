@@ -8,7 +8,6 @@ import WSurfVault
 /// The model keeps the only instance and drops it the moment that epoch ends.
 struct CredentialVaultSession {
     let epoch: UInt64
-    let importMemoryKey: ImportMemoryKey?
     var revision: UInt64
     /// The accounts' stamps as of `stampsRevision`; an export binds its selection to them.
     var stamps: [UUID: AccountStamp]
@@ -45,6 +44,8 @@ struct CredentialVaultSession {
     var pendingUnlockRemoval: PendingUnlockRemoval?
     /// The last password health report (S4), kept so summaries read again at its revision keep their flags. Flags only.
     private(set) var health: PasswordHealthReport?
+    /// The last exchange delta report (`ProfileVaultStore.exchangeDeltaReport`), matched by `revision`.
+    private(set) var exchangeReport: CredentialExchangeReport?
     /// Verified counts of the vault and its Trash, as of the last Trash load.
     var counts: (live: HistoryCounts, trash: HistoryCounts)?
     var trash: [TrashItem] = []
@@ -63,13 +64,12 @@ struct CredentialVaultSession {
     /// The most actions Undo keeps; the oldest is dropped for a sixth.
     static let undoDepth = 5
 
-    init(epoch: UInt64, snapshot: StoreSnapshot, importMemoryKey: ImportMemoryKey? = nil) {
+    init(epoch: UInt64, snapshot: StoreSnapshot) {
         self.epoch = epoch
-        self.importMemoryKey = importMemoryKey
         revision = snapshot.revision
         stamps = snapshot.stamps
         stampsRevision = snapshot.revision
-        summaries = snapshot.accounts.map { CredentialSummary($0, importMemoryKey: importMemoryKey) }
+        summaries = snapshot.accounts.map(CredentialSummary.init)
         blockedSiteCount = snapshot.blockedPasswordOrigins.count
     }
 
@@ -181,9 +181,28 @@ struct CredentialVaultSession {
         revision = snapshot.revision
         stamps = snapshot.stamps
         stampsRevision = snapshot.revision
-        summaries = snapshot.accounts.map { CredentialSummary($0, importMemoryKey: importMemoryKey) }
+        if exchangeReport?.revision != revision {
+            exchangeReport = nil
+        }
+        summaries = snapshot.accounts.map(CredentialSummary.init)
         blockedSiteCount = snapshot.blockedPasswordOrigins.count
         markHealth()
+        markExchangeDelta()
+    }
+
+    mutating func applyExchangeReport(_ report: CredentialExchangeReport) {
+        guard report.revision == revision else { return }
+        exchangeReport = report
+        markExchangeDelta()
+    }
+
+    private mutating func markExchangeDelta() {
+        guard let exchangeReport, exchangeReport.revision == revision else { return }
+        summaries = summaries.map { summary in
+            var marked = summary
+            marked.exchangeDelta = exchangeReport.deltas[summary.id] ?? .empty
+            return marked
+        }
     }
 
     /// The revision whose password health the summaries show, `nil` while they show none.
@@ -221,7 +240,10 @@ struct CredentialVaultSession {
     /// After a write this page made: the accounts as written, and no secret still shown. The stamps stay as they were read.
     mutating func committed(_ accounts: [CredentialAccount], revision: UInt64) {
         self.revision = revision
-        summaries = accounts.map { CredentialSummary($0, importMemoryKey: importMemoryKey) }
+        if exchangeReport?.revision != revision {
+            exchangeReport = nil
+        }
+        summaries = accounts.map(CredentialSummary.init)
         hideSecrets()
     }
 }

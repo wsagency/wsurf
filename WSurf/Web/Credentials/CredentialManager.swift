@@ -984,4 +984,11 @@ extension CredentialManager {
     func importMemoryKey() async throws -> ImportMemoryKey {
         try await reading { access in try await store.importMemoryKey(vaultID: vaultID, using: access) }
     }
+
+    /// Computes per-credential exchange delta classifications off the main actor for `expectedRevision`.
+    func exchangeDeltaReport(expectedRevision: UInt64) async throws -> CredentialExchangeReport {
+        try await reading { access in
+            try await store.exchangeDeltaReport(vaultID: vaultID, expectedRevision: expectedRevision, using: access)
+        }
+    }
 }

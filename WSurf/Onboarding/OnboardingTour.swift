@@ -81,7 +81,7 @@ extension OnboardingUI {
             Screen(scrollable: true) {
                 Heading(
                     title: "See how WSurf works",
-                    caption: "A quick look at tabs, memory, sharing and your encrypted vault."
+                    caption: "A quick look at tabs, memory, sharing, your encrypted vault and AI agents."
                 )
 
                 TourStage(scene: activeScene, phase: displayedPhase)

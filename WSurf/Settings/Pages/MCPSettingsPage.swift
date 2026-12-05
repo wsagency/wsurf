@@ -10,11 +10,7 @@ struct MCPSettingsPage: View {
     let server: BrowserMCPServer
     let onBack: () -> Void
 
-    @State private var namingConfiguration = false
-    @State private var configurationName = ""
-    @State private var configurationFailure: String?
-    /// "Copied. It leaves the clipboard in a minute." after the paired configuration (which holds a token) was copied.
-    @State private var configurationNotice: String?
+    @State private var copier = MCPConfigurationCopier()
 
     private var trustStore: MCPTrustStore {
         server.trustStore
@@ -41,13 +37,8 @@ struct MCPSettingsPage: View {
         }
 
         SettingsSection(title: "Clients", symbol: "app.connected.to.app.below.fill", accessory: {
-            SettingsButton(title: trustStore.isAvailable ? "Copy Configuration…" : "Copy Configuration") {
-                if trustStore.isAvailable {
-                    configurationName = ""
-                    namingConfiguration = true
-                } else {
-                    copy(server.configuration, concealed: false)
-                }
+            SettingsButton(title: copier.buttonTitle(for: trustStore)) {
+                copier.requestCopy(server: server)
             }
         }) {
             MCPClientSetupRows(trustStore: trustStore)
@@ -67,24 +58,10 @@ struct MCPSettingsPage: View {
                 EmptyView()
             }
 
-            if let configurationFailure {
-                RowSeparator()
-                DetailRow(verbatimTitle: configurationFailure) { EmptyView() }
-            }
-
-            if let configurationNotice {
-                RowSeparator()
-                DetailRow(verbatimTitle: configurationNotice) { EmptyView() }
-            }
+            MCPConfigurationStatusRows(copier: copier)
         }
         .task { trustStore.loadIfNeeded() }
-        .alert("Name This App", isPresented: $namingConfiguration) {
-            TextField("Name", text: $configurationName)
-            Button("Copy") { copyPairedConfiguration() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("WSurf copies a configuration that pairs the app you paste it into. Keep it private.")
-        }
+        .mcpPairingAlert(server: server, copier: copier)
 
         if !server.sessions.isEmpty {
             SettingsSection(title: "Connected clients", symbol: "cable.connector") {
@@ -96,37 +73,6 @@ struct MCPSettingsPage: View {
                 }
             }
         }
-    }
-}
-
-extension MCPSettingsPage {
-    /// Pairs a new app under the typed name and copies a configuration holding its token.
-    private func copyPairedConfiguration() {
-        do {
-            let token = try MCPPairing.makeToken()
-            try trustStore.pair(token: token, name: configurationName, kind: nil)
-            copy(server.configuration(pairedWith: token), concealed: true)
-            configurationFailure = nil
-            configurationNotice = String(localized: "Copied. It leaves the clipboard in a minute.")
-            Task {
-                try? await Task.sleep(for: .seconds(6))
-                configurationNotice = nil
-            }
-        } catch {
-            configurationNotice = nil
-            configurationFailure = String(localized: "WSurf couldn’t pair this app. Try again.")
-        }
-    }
-
-    private func copy(_ configuration: String, concealed: Bool) {
-        if concealed {
-            // The pairing token is a secret: for this Mac only, concealed from clipboard managers, and gone after a minute or at quit.
-            SecretClipboard.shared.copy(configuration, from: .mcp)
-            return
-        }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(configuration, forType: .string)
     }
 }
 

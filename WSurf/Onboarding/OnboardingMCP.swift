@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
 // SPDX-License-Identifier: BUSL-1.1
 
-import AppKit
 import SwiftUI
 
 extension OnboardingUI {
@@ -10,10 +9,7 @@ extension OnboardingUI {
         let model: OnboardingModel
         let clock: ShimmerClock
 
-        @State private var namingConfiguration = false
-        @State private var configurationName = ""
-        @State private var configurationFailure: String?
-        @State private var configurationNotice: String?
+        @State private var copier = MCPConfigurationCopier()
 
         private var server: BrowserMCPServer {
             coordinator.mcpServer
@@ -21,6 +17,13 @@ extension OnboardingUI {
 
         private var trustStore: MCPTrustStore {
             server.trustStore
+        }
+
+        private var otherAgentsCaption: LocalizedStringResource {
+            if trustStore.isAvailable {
+                return "Copy a paired configuration for any other MCP client. Manage permissions later in Settings → Advanced → External connections."
+            }
+            return "Pairing isn’t available because WSurf can’t reach its secure storage. Apps ask for approval each time they connect."
         }
 
         var body: some View {
@@ -58,30 +61,17 @@ extension OnboardingUI {
 
                     DetailRow(
                         title: "Other MCP agents",
-                        caption: "Copy a paired configuration for any other MCP client. Manage permissions later in Settings → Advanced → External connections."
+                        caption: otherAgentsCaption
                     ) {
                         SettingsButton(
-                            title: trustStore.isAvailable ? "Copy Configuration…" : "Copy Configuration",
+                            title: copier.buttonTitle(for: trustStore),
                             minWidth: OnboardingUI.actionWidth
                         ) {
-                            if trustStore.isAvailable {
-                                configurationName = ""
-                                namingConfiguration = true
-                            } else {
-                                copy(server.configuration, concealed: false)
-                            }
+                            copier.requestCopy(server: server)
                         }
                     }
 
-                    if let configurationFailure {
-                        RowSeparator()
-                        DetailRow(verbatimTitle: configurationFailure) { EmptyView() }
-                    }
-
-                    if let configurationNotice {
-                        RowSeparator()
-                        DetailRow(verbatimTitle: configurationNotice) { EmptyView() }
-                    }
+                    MCPConfigurationStatusRows(copier: copier)
                 }
                 .frame(width: OnboardingUI.columnWidth)
                 .multilineTextAlignment(.leading)
@@ -97,40 +87,7 @@ extension OnboardingUI {
                 )
             }
             .task { trustStore.loadIfNeeded() }
-            .alert("Name This App", isPresented: $namingConfiguration) {
-                TextField("Name", text: $configurationName)
-                Button("Copy") { copyPairedConfiguration() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("WSurf copies a configuration that pairs the app you paste it into. Keep it private.")
-            }
-        }
-
-        private func copyPairedConfiguration() {
-            do {
-                let token = try MCPPairing.makeToken()
-                try trustStore.pair(token: token, name: configurationName, kind: nil)
-                copy(server.configuration(pairedWith: token), concealed: true)
-                configurationFailure = nil
-                configurationNotice = String(localized: "Copied. It leaves the clipboard in a minute.")
-                Task {
-                    try? await Task.sleep(for: .seconds(6))
-                    configurationNotice = nil
-                }
-            } catch {
-                configurationNotice = nil
-                configurationFailure = String(localized: "WSurf couldn’t pair this app. Try again.")
-            }
-        }
-
-        private func copy(_ configuration: String, concealed: Bool) {
-            if concealed {
-                SecretClipboard.shared.copy(configuration, from: .mcp)
-                return
-            }
-            let pasteboard = NSPasteboard.general
-            pasteboard.clearContents()
-            pasteboard.setString(configuration, forType: .string)
+            .mcpPairingAlert(server: server, copier: copier)
         }
     }
 }

@@ -139,6 +139,9 @@ nonisolated extension CredentialExportSelection {
             notes: summary.hasNotes && isChanged(delta.notes),
             secureItems: !summary.itemKinds.isEmpty && isChanged(delta.secureItems)
         )
+        if !hasParts && delta.metadataUpdated {
+            self = Self(allOf: summary)
+        }
     }
 
     /// Updates `selection` for `summaries` to include only new or updated parts per credential.

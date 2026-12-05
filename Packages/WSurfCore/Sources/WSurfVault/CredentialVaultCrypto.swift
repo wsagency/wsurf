@@ -462,9 +462,10 @@ public nonisolated enum CredentialVaultCrypto {
 
     /// The bytes the store may have to write for one account, which `encodedAccountBytes` bounds: the canonical JSON (the encoder
     /// every live row and history row uses) of the account with everything that is set after it was checked filled in at its
-    /// largest. The store stamps three dates when it saves, the export hand-off marks the login, the code and each passkey with
-    /// dates and a hash, and an observed-base record holds a hash and a copy of the exporter's item id. Measuring the account with
-    /// those present means one at the bound can still be saved, edited and marked, and does not grow past the bound afterwards.
+    /// largest. The store stamps three dates when it saves, the export hand-off marks the login, the code, the notes, the items,
+    /// the metadata and each passkey with dates and a hash, and an observed-base record holds a hash and a copy of the exporter's
+    /// item id. Measuring the account with those present means one at the bound can still be saved, edited and marked, and does
+    /// not grow past the bound afterwards.
     static func storedBytes(of account: CredentialAccount) throws -> Int {
         var full = account
         let date = Date(timeIntervalSinceReferenceDate: 812_345_678.123_456_79)

@@ -5,9 +5,19 @@ import AuthenticationServices
 import Foundation
 import WSurfVault
 
+struct ExchangeDeltaRequest {
+    var key: HealthKey?
+    var task: Task<Void, Never>?
+}
+
 /// Sending the selection to another app, or writing it as a CSV file. Both prove the selection against the vault first, and both ask
 /// for Touch ID once before a passkey, a password, a code, a card or an identity document leaves the vault (`+PasswordPrivacy`).
 extension CredentialSettingsModel {
+    var hasExchangeReport: Bool {
+        guard let live else { return false }
+        return live.exchangeReport?.revision == live.revision
+    }
+
     var newExportCount: Int {
         summaries.filter { $0.exchangeDelta.overallState == .new }.count
     }
@@ -20,6 +30,42 @@ extension CredentialSettingsModel {
         summaries.contains { $0.exchangeDelta.hasObservedExchange }
     }
 
+    func scheduleExchangeDeltaIfNeeded() {
+        guard let live, let manager else { return }
+        if live.exchangeReport?.revision == live.revision {
+            return
+        }
+        let key = HealthKey(vaultID: manager.vaultID, epoch: live.epoch, revision: live.revision)
+        guard key != exchangeDeltaRequest.key else { return }
+        exchangeDeltaRequest.key = key
+        exchangeDeltaRequest.task?.cancel()
+        exchangeDeltaRequest.task = Task { [weak self] in
+            await self?.refreshExchangeDelta()
+        }
+    }
+
+    func refreshExchangeDelta() async {
+        guard let live, let manager else { return }
+        if live.exchangeReport?.revision == live.revision {
+            return
+        }
+        let key = HealthKey(vaultID: manager.vaultID, epoch: live.epoch, revision: live.revision)
+        exchangeDeltaRequest.key = key
+        guard let report = try? await manager.exchangeDeltaReport(expectedRevision: key.revision),
+              !Task.isCancelled,
+              self.manager === manager,
+              report.vaultID == key.vaultID,
+              self.live?.epoch == key.epoch,
+              self.live?.revision == key.revision else { return }
+        try? update(key.epoch) { $0.applyExchangeReport(report) }
+    }
+
+    func cancelExchangeDeltaRead() {
+        exchangeDeltaRequest.task?.cancel()
+        exchangeDeltaRequest.task = nil
+        exchangeDeltaRequest.key = nil
+    }
+
     /// `epoch` is the one the selection was made at; a lock, a re-unlock or a change to a selected account since the page
     /// read it rejects it. A cancel before any data was passed is `.cancelled` and leaves no status; every other result is recorded.
     func exportCredentials(
@@ -28,6 +74,8 @@ extension CredentialSettingsModel {
         in anchor: @autoclosure () -> ASPresentationAnchor
     ) async -> CredentialExportOutcome? {
         let vault = manager?.vaultID
+        let beforeRevision = live?.revision
+        let beforeSummaries = summaries
         ownMessage = nil
         var outcome: CredentialExportOutcome?
         let sent = await perform(describe: { Self.exportMessage(for: $0) }) {
@@ -45,8 +93,23 @@ extension CredentialSettingsModel {
         if !sent, ownMessage?.message.kind == .exportSelectionChanged {
             await load()
         } else if outcome == .transferred {
-            // Re-read immediately so newly recorded hand-off hashes clear the New & Updated export counts.
-            await load()
+            // Refresh the session in place so Undo/Redo, Trash, marked deletions and health state survive export hand-off.
+            if let (_, snapshot) = try? await authorizedSnapshot(epoch: epoch),
+               let report = try? await manager?.exchangeDeltaReport(expectedRevision: snapshot.revision) {
+                let strippedBefore = beforeSummaries.map { summary in
+                    var copy = summary
+                    copy.health = nil
+                    return copy
+                }
+                if let beforeRevision, snapshot.accounts.map(CredentialSummary.init) == strippedBefore {
+                    carryHealthGrant(from: beforeRevision, to: snapshot.revision)
+                }
+                exchangeDeltaRequest.key = HealthKey(vaultID: report.vaultID, epoch: epoch, revision: report.revision)
+                try? update(epoch) {
+                    $0.refresh(snapshot)
+                    $0.applyExchangeReport(report)
+                }
+            }
         }
         if let outcome, outcome != .cancelled {
             ownMessage = outcome.message.map { ($0, vault) }
