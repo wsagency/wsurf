@@ -112,6 +112,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
         menu.addItem(.separator())
         menu.addItem(command("Check for Updates…", #selector(checkForUpdates)))
         menu.addItem(command("Release Notes…", #selector(showReleaseNotes)))
+        menu.addItem(command("Show Onboarding…", #selector(showOnboarding)))
         menu.addItem(.separator())
         menu.addItem(command("Settings…", #selector(openSettings), key: ","))
         menu.addItem(command("Passwords…", #selector(openPasswords), key: "k", modifiers: [.command, .option]))
@@ -356,6 +357,10 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     }
     @objc private func showReleaseNotes() {
         coordinator.mainWindowForCommands().showReleaseNotes()
+    }
+
+    @objc private func showOnboarding() {
+        coordinator.mainWindowForCommands().showOnboarding()
     }
 
     @objc private func openDownloads() {
@@ -638,7 +643,7 @@ final class MainMenu: NSObject, NSMenuItemValidation {
     private static let withoutAWindow: Set<Selector> = [
         #selector(newWindow), #selector(newTab), #selector(newPrivateWindow), #selector(newMicroWindow),
         #selector(openSettings), #selector(openPasswords), #selector(checkForUpdates), #selector(reopenClosedTab),
-        #selector(showAbout),
+        #selector(showOnboarding), #selector(showAbout),
     ]
 
     /// The items answered without a browser window: ⌘W in the Passwords window, Reopen Last Closed Window, and with no browser

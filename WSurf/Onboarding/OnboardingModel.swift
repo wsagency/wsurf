@@ -12,6 +12,7 @@ import Observation
 final class OnboardingModel {
     enum Step: Int, CaseIterable {
         case welcome
+        case tour
         case model
         case layout
         case extensions
@@ -45,6 +46,14 @@ final class OnboardingModel {
     private(set) var applePasswordsUnavailable = false
 
     private(set) var hasPlayedIntro = false
+
+    private(set) var isReplaying = false
+
+    private(set) var didChangeModelChoice = false
+
+    private(set) var replayGeneration = 0
+
+    private var initialReplayModelChoice: ModelChoice?
 
     /// What asks the system whether WSurf is the default browser. A test passes its own so it never reads LaunchServices.
     private let defaultBrowserCheck: () -> Bool
@@ -97,6 +106,42 @@ final class OnboardingModel {
         self.step = previous
     }
 
+    var shouldApplyModelChoice: Bool {
+        !isReplaying || didChangeModelChoice
+    }
+
+    func selectModelChoice(_ choice: ModelChoice) {
+        modelChoice = choice
+        didChangeModelChoice = isReplaying ? (initialReplayModelChoice != choice) : true
+    }
+
+    func setDefaultModelChoice(_ choice: ModelChoice) {
+        modelChoice = choice
+    }
+
+    /// Re-opens the full intro and onboarding walkthrough from the welcome screen. When setup was already
+    /// completed, replay preserves existing model and layout choices unless the user selects new ones;
+    /// when invoked mid-first-run, in-progress setup choices stay intact.
+    func replay(currentProviderID: String) {
+        let alreadyCompleted = defaults.bool(forKey: Self.completedKey)
+        replayGeneration += 1
+        hasPlayedIntro = false
+        applePasswordsUnavailable = false
+        handedOverToSystemSettings = false
+        if alreadyCompleted {
+            let initialChoice: ModelChoice = currentProviderID == ProviderCatalog.appleOnDevice.id ? .onDevice : .remote
+            isReplaying = true
+            windowStyleChoice = nil
+            didChangeModelChoice = false
+            initialReplayModelChoice = initialChoice
+            modelChoice = initialChoice
+        } else if !isPresented {
+            isReplaying = false
+            initialReplayModelChoice = nil
+        }
+        step = .welcome
+    }
+
     func markIntroPlayed() {
         hasPlayedIntro = true
     }
@@ -105,6 +150,10 @@ final class OnboardingModel {
         guard step != nil else { return }
         defaults.set(true, forKey: Self.completedKey)
         step = nil
+        isReplaying = false
+        didChangeModelChoice = false
+        initialReplayModelChoice = nil
+        windowStyleChoice = nil
     }
 
     /// Applies the setup choices to the settings. Called once, when setup ends: skipping without choosing keeps
