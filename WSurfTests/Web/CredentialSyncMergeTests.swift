@@ -498,6 +498,19 @@ struct CredentialSyncMergeTests {
         let codes = changed(incoming, .totp)
         let both = try #require(try decide(live(codes), local: mine, base: try base(agreed)).written)
         #expect(both.totpBase == codes.totpBase, "with the code")
+
+        var notesUpdated = changed(agreed, .notes)
+        notesUpdated.notesEvents = CredentialEvents(lastExportHandoffHash: Data(repeating: 7, count: 32))
+        notesUpdated.notesBase = ExchangeBase(contentHash: Data(repeating: 6, count: 32), itemID: Data([7]))
+        var itemsUpdated = changed(notesUpdated, .secureItems)
+        itemsUpdated.secureItemsEvents = CredentialEvents(lastExportHandoffHash: Data(repeating: 8, count: 32))
+        var allEvents = changed(itemsUpdated, .metadata)
+        allEvents.metadataEvents = CredentialEvents(lastExportHandoffHash: Data(repeating: 9, count: 32))
+        let synced = try #require(try decide(live(allEvents), local: agreed, base: try base(agreed)).written)
+        #expect(synced.notesEvents == allEvents.notesEvents)
+        #expect(synced.notesBase == allEvents.notesBase)
+        #expect(synced.secureItemsEvents == allEvents.secureItemsEvents)
+        #expect(synced.metadataEvents == allEvents.metadataEvents)
     }
 
     // MARK: Parts
@@ -510,7 +523,11 @@ struct CredentialSyncMergeTests {
         noise.createdAt = Date(timeIntervalSinceReferenceDate: 1)
         noise.modifiedAt = Date(timeIntervalSinceReferenceDate: 2)
         noise.passwordBase = ExchangeBase(contentHash: Data(count: 32), itemID: nil)
+        noise.notesBase = noise.passwordBase
         noise.passwordEvents = CredentialEvents(lastImportedAt: Date(timeIntervalSinceReferenceDate: 3))
+        noise.notesEvents = noise.passwordEvents
+        noise.secureItemsEvents = noise.passwordEvents
+        noise.metadataEvents = noise.passwordEvents
         noise.passkeys[0].lastSignedAt = Date(timeIntervalSinceReferenceDate: 4)
         #expect(try parts(noise) == parts(account))
         #expect(try parts(account).sum == parts(noise).sum)

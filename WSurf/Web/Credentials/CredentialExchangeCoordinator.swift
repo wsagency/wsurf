@@ -720,10 +720,17 @@ final class CredentialExchangeCoordinator {
             if entry.totp, original.totp != nil {
                 account.totpEvents = mark(account.totpEvents, .totp(original))
             }
+            if entry.notes, original.notes != nil {
+                account.notesEvents = mark(account.notesEvents, .note(original))
+            }
+            if entry.secureItems, original.secureItems != nil {
+                account.secureItemsEvents = mark(account.secureItemsEvents, .secureItems(original))
+            }
             for index in account.passkeys.indices where entry.passkeyIDs.contains(account.passkeys[index].id) {
                 account.passkeys[index].events = mark(account.passkeys[index].events, .passkey(original.passkeys[index]))
             }
             if account != original {
+                account.metadataEvents = mark(account.metadataEvents, .metadata(original))
                 writes.append(AccountWrite(accountID: account.id, expected: .stamp(stamp), replacement: account))
             }
         }

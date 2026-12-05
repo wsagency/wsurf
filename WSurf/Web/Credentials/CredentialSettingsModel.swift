@@ -75,6 +75,7 @@ final class CredentialSettingsModel {
     /// The vault, epoch and revision the last report was asked for, and the task asking: a newer revision cancels it.
     @ObservationIgnored var healthKey: HealthKey?
     @ObservationIgnored var healthTask: Task<Void, Never>?
+    @ObservationIgnored var exchangeDeltaRequest = ExchangeDeltaRequest()
     /// Opens an address in a new tab of the window that shows this page (`openWebsite`); `nil` where there is none, such as a test.
     @ObservationIgnored var websiteOpener: (@MainActor (URL) -> Void)?
     /// The 30 s after one confirmation in which a copy from the list asks for none (`+PasswordPrivacy`); `nil` asks every time.
@@ -336,6 +337,7 @@ final class CredentialSettingsModel {
         pendingBackup = nil
         syncReview = nil
         cancelHealthRead()
+        cancelExchangeDeltaRead()
     }
 
     func dropLoadedVaultIfIntegrityFailed(_ error: any Error) {
@@ -370,7 +372,9 @@ final class CredentialSettingsModel {
             vaultExists = true
             // A new session holds no health flags yet, whatever the last one held.
             healthKey = nil
+            exchangeDeltaRequest.key = nil
             scheduleHealthIfNeeded()
+            await refreshExchangeDelta()
         } catch {
             guard !Task.isCancelled, authorizationEpoch == epoch else { return }
             dropLoadedVault()
@@ -909,6 +913,7 @@ final class CredentialSettingsModel {
         guard session?.epoch == epoch, manager?.authorizationEpoch == epoch else { throw CredentialVaultError.unauthorized }
         change(&session!)
         scheduleHealthIfNeeded()
+        scheduleExchangeDeltaIfNeeded()
     }
 
     /// Nothing throws once the vault has committed: the receipt reflects what is on disk, and a lock that

@@ -177,6 +177,8 @@ extension OnboardingUI {
                 PasswordsScreen(coordinator: coordinator, model: model, clock: clock)
             case .model:
                 ModelScreen(coordinator: coordinator, model: model, clock: clock)
+            case .mcp:
+                MCPScreen(coordinator: coordinator, model: model, clock: clock)
             case .layout:
                 LayoutScreen(coordinator: coordinator, model: model, clock: clock)
             case .extensions:

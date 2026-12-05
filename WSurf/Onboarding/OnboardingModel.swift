@@ -14,6 +14,7 @@ final class OnboardingModel {
         case welcome
         case tour
         case model
+        case mcp
         case layout
         case extensions
         case bookmarks

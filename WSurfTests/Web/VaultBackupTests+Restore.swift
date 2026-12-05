@@ -225,4 +225,32 @@ extension VaultBackupTests {
             #expect(model.transferMessage?.kind == .csvUnreadable)
         }
     }
+
+    @Test func backupRestorePreservesNotesItemsAndMetadataHandoffEvents() async throws {
+        try await base.withFixture { f in
+            let accounts = try everyKind()
+            var rich = accounts[0]
+            let hash = Data(repeating: 0x42, count: 32)
+            rich.notesEvents = CredentialEvents(lastExportHandoffAt: Self.when, lastExportHandoffHash: hash)
+            rich.secureItems = accounts[4].secureItems
+            rich.secureItemsEvents = CredentialEvents(lastExportHandoffAt: Self.when, lastExportHandoffHash: hash)
+            rich.metadataEvents = CredentialEvents(lastExportHandoffAt: Self.when, lastExportHandoffHash: hash)
+            try await f.seed([rich])
+
+            let folder = try temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let url = folder.appending(path: "events.json")
+            _ = try await export(f, to: url, password: nil)
+
+            try await f.seed([], into: f.other)
+            let backup = try await f.coordinator.readBackup(try Data(contentsOf: url), password: nil)
+            try await f.coordinator.beginBackupImport(backup, into: f.other, owner: f.owner) { _ in }
+            _ = try await f.coordinator.commitImport(into: f.other, owner: f.owner)
+
+            let restored = try #require(try await f.stored(f.other).accounts.first)
+            #expect(restored.notesEvents == rich.notesEvents)
+            #expect(restored.secureItemsEvents == rich.secureItemsEvents)
+            #expect(restored.metadataEvents == rich.metadataEvents)
+        }
+    }
 }

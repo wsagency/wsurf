@@ -95,6 +95,7 @@ nonisolated extension CredentialAccount {
         var result = self
         result.passwordBase = old.passwordBase
         result.totpBase = old.totpBase
+        result.notesBase = old.notesBase
         result.secureItemsBase = old.secureItemsBase
         result.importTrace = old.importTrace
         result.mergedFrom = mergedFrom?.map { link in
@@ -197,8 +198,13 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
     public var migratedAt: Date?
     public var passwordEvents: CredentialEvents?
     public var totpEvents: CredentialEvents?
+    public var notesEvents: CredentialEvents?
+    public var secureItemsEvents: CredentialEvents?
+    public var metadataEvents: CredentialEvents?
     public var passwordBase: ExchangeBase?
     public var totpBase: ExchangeBase?
+    /// What the other app last sent for this credential's notes (`notes`), for delta export tracking.
+    var notesBase: ExchangeBase?
     /// What the other app last sent for this credential's items (`secureItems`), like `totpBase` for its code.
     var secureItemsBase: ExchangeBase?
     /// The other app's items that were merged into this credential. `nil` means none: an empty array is never stored.
@@ -235,8 +241,12 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         migratedAt: Date? = nil,
         passwordEvents: CredentialEvents? = nil,
         totpEvents: CredentialEvents? = nil,
+        notesEvents: CredentialEvents? = nil,
+        secureItemsEvents: CredentialEvents? = nil,
+        metadataEvents: CredentialEvents? = nil,
         passwordBase: ExchangeBase? = nil,
         totpBase: ExchangeBase? = nil,
+        notesBase: ExchangeBase? = nil,
         secureItemsBase: ExchangeBase? = nil,
         mergedFrom: [MergedItemLink]? = nil,
         attachments: [CredentialAttachment]? = nil
@@ -260,8 +270,12 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         self.migratedAt = migratedAt
         self.passwordEvents = passwordEvents
         self.totpEvents = totpEvents
+        self.notesEvents = notesEvents
+        self.secureItemsEvents = secureItemsEvents
+        self.metadataEvents = metadataEvents
         self.passwordBase = passwordBase
         self.totpBase = totpBase
+        self.notesBase = notesBase
         self.secureItemsBase = secureItemsBase
         self.mergedFrom = mergedFrom
         self.attachments = attachments
@@ -324,6 +338,9 @@ public nonisolated struct CredentialAccount: Codable, Sendable, Identifiable, Eq
         try validateAttachments()
         try passwordEvents?.validate()
         try totpEvents?.validate()
+        try notesEvents?.validate()
+        try secureItemsEvents?.validate()
+        try metadataEvents?.validate()
         try validateMergedFrom()
         try importTrace?.validate()
         if let notSameAs {

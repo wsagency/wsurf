@@ -3501,7 +3501,15 @@
       "comment" : "Settings → Assistant. Row that opens the list of providers not yet set up. Matches \"Add Profile…\" on the Profiles page."
     },
     "Added" : {
-      "comment" : "Label of a disabled button on the onboarding extensions screen, shown in place of Add once that extension is installed. Title Case."
+      "comment" : "Label of a disabled button on the onboarding extensions screen, shown in place of Add once that extension is installed. Also used in the Transfer finished caption when an imported credential is added.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dodano"
+          }
+        }
+      }
     },
     "Adding WSurf…" : {
       "comment" : "External MCP client setup in Advanced settings."
@@ -6416,7 +6424,15 @@
       "comment" : "Summary of a profile that has never been used, shown in place of its counts."
     },
     "New" : {
-      "comment" : "VoiceOver value of a sidebar tab that opened in the background and has not been shown yet. One word; it names the dot beside the tab’s icon."
+      "comment" : "VoiceOver value of a sidebar tab that opened in the background and has not been shown yet, or badge on a newly created credential in Export Credentials. One word.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Novo"
+          }
+        }
+      }
     },
     "New Folder" : {
       "comment" : "The name a newly created sidebar folder carries until it is renamed. Title Case, the way macOS names new folders."
@@ -11191,13 +11207,29 @@
       "comment" : "Text of a tiny capsule badge on a sidebar tab row meaning an external app (connected by MCP) holds access to that tab. Abbreviation of artificial intelligence; use the common local abbreviation. Two letters at most, very tight."
     },
     "All" : {
-      "comment" : "Filter chip with a count after it, such as “All 12”: every item in the import review sheet, and every kind of entry in the Vault tab’s list of credentials. One word, very tight."
+      "comment" : "Filter chip or segment title (e.g. “All 12”, import review sheet, Vault list, Export Credentials). One word, very tight.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sve"
+          }
+        }
+      }
     },
     "Allow Development" : {
       "comment" : "Button in the dialog that asks whether a connected app may access a tab, next to Read Only, Allow Control and Don’t Allow. It grants development access: inspecting page structure and styles, reading console and network metadata, and changing the viewport. Title Case; a verb phrase."
     },
     "Already saved" : {
-      "comment" : "Heading of a group in the import review sheet, and its filter chip: items already in the vault or changed only in WSurf. Also the first word of an import receipt line for a credential that was left unchanged. A state, not a command. Sentence case."
+      "comment" : "Heading of a group in the import review sheet, and its filter chip: items already in the vault or changed only in WSurf. Also the first word of an import receipt line for a credential that was left unchanged. A state, not a command. Sentence case.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Već spremljeno"
+          }
+        }
+      }
     },
     "Already saved as “%@”" : {
       "comment" : "Caption in the details of one part of an import review row: the saved credential that holds it. %@ is that credential’s title and should not be translated. No final period."
@@ -14062,7 +14094,15 @@
       "comment" : "Item in the ⋯ menu of an import review group heading: imports nothing of any item in the group. Title Case, a command."
     },
     "Skipped" : {
-      "comment" : "Heading of a group in the import review sheet, and its filter chip: items left out by default, such as ones removed here before. Also the first word of an import receipt line for a credential that was skipped. A past participle, not a command."
+      "comment" : "Heading of a group in the import review sheet, and its filter chip: items left out by default, such as ones removed here before. Also the first word of an import receipt line for a credential that was skipped. A past participle, not a command.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preskočeno"
+          }
+        }
+      }
     },
     "Some copies are still saved on this Mac. Try again." : {
       "comment" : "Error text on the move-to-vault card in Settings › Autofill (Vault tab) when erasing the old copies did not finish. Sentence case."
@@ -14763,7 +14803,15 @@
       "comment" : "Stands in for an item’s title at the start of a line in the import review sheet when the other app sent an item with no title, followed by a colon and the reason, as in “Untitled item: …”. A noun phrase, Sentence case."
     },
     "Updated" : {
-      "comment" : "One word in the caption of each imported credential in the Transfer finished list, saying what the import did with it: Added, Updated, Already saved or Skipped. Joined with the kind and website by “ · ”. Past participle."
+      "comment" : "One word in the Transfer finished caption or Export Credentials badge saying an item was updated since import or export. Past participle.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ažurirano"
+          }
+        }
+      }
     },
     "Updated %@" : {
       "comment" : "Date caption of a saved credential showing when it last changed, in the list and the editor; it follows “Created …”, “Moved to WSurf …” or “Imported …”, separated by a middle dot. %@ is a formatted date, with the time in the editor.",
@@ -15522,17 +15570,6 @@
         }
       }
     },
-    "intro, tour, passwords" : {
-      "comment" : "Detail subtitle on the Show Onboarding… row in the ⌘K command palette. Lowercase keywords.",
-      "localizations" : {
-        "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "uvod, obilazak, lozinke"
-          }
-        }
-      }
-    },
     "See how WSurf works" : {
       "comment" : "Headline on the animated feature tour step of onboarding.",
       "localizations" : {
@@ -15544,13 +15581,13 @@
         }
       }
     },
-    "A quick look at tabs, memory, sharing and your encrypted vault." : {
+    "A quick look at tabs, memory, sharing, your encrypted vault and AI agents." : {
       "comment" : "Subtitle under See how WSurf works on the animated feature tour onboarding step.",
       "localizations" : {
         "hr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brzi pregled kartica, memorije, dijeljenja i šifriranog trezora."
+            "value" : "Brzi pregled kartica, memorije, dijeljenja, šifriranog trezora i AI agenata."
           }
         }
       }
@@ -15863,17 +15900,6 @@
         }
       }
     },
-    "No lock-in. In Settings → Autofill you can send passwords, passkeys and 2FA codes back to Apple Passwords, or save an encrypted backup or CSV." : {
-      "comment" : "Explanation row body under Export back to Apple Passwords anytime on the Passwords onboarding screen.",
-      "localizations" : {
-        "hr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bez vezivanja. U Settings → Autofill možete poslati lozinke, pristupne ključeve i 2FA kodove natrag u Apple Lozinke ili spremiti šifriranu sigurnosnu kopiju ili CSV."
-          }
-        }
-      }
-    },
     "In Apple Passwords, choose File → Export Data to Another App… and pick WSurf. WSurf opens the review automatically." : {
       "comment" : "Caption under Apple Passwords on the Passwords onboarding screen.",
       "localizations" : {
@@ -15914,6 +15940,447 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktivna"
+          }
+        }
+      }
+    },
+    "intro, tour, mcp, passwords" : {
+      "comment" : "Detail subtitle on the Show Onboarding… row in the ⌘K command palette. Lowercase keywords; mcp stays untranslated.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "uvod, obilazak, mcp, lozinke"
+          }
+        }
+      }
+    },
+    "MCP" : {
+      "comment" : "Short pill title for the fifth scene in the onboarding feature tour (MCP agent connections). Protocol acronym, leave unchanged.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP"
+          }
+        }
+      }
+    },
+    "Connect Claude Code, Codex, Cursor or any MCP agent to tabs you share while private tabs and your Vault stay protected." : {
+      "comment" : "Caption below the fifth scene (MCP agent connections) in the animated onboarding tour.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Povežite Claude Code, Codex, Cursor ili bilo kojeg MCP agenta s karticama koje podijelite dok privatne kartice i vaš trezor ostaju zaštićeni."
+          }
+        }
+      }
+    },
+    "Connected via MCP" : {
+      "comment" : "Status badge inside the MCP onboarding tour animation when an agent is connected.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Povezano putem MCP-a"
+          }
+        }
+      }
+    },
+    "Ready to pair" : {
+      "comment" : "Status badge inside the MCP onboarding tour animation before connection.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spremno za uparivanje"
+          }
+        }
+      }
+    },
+    "Acting in shared tab" : {
+      "comment" : "Status pill inside the MCP onboarding tour animation showing the agent acts only in an approved tab.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radi u dijeljenoj kartici"
+          }
+        }
+      }
+    },
+    "Shared Tab" : {
+      "comment" : "Label of the example approved browser tab inside the MCP onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dijeljena kartica"
+          }
+        }
+      }
+    },
+    "Approved" : {
+      "comment" : "Short status pill on the approved browser tab row inside the MCP onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odobreno"
+          }
+        }
+      }
+    },
+    "Private & Vault" : {
+      "comment" : "Label of the protected browser area row inside the MCP onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privatno i Trezor"
+          }
+        }
+      }
+    },
+    "Protected" : {
+      "comment" : "Short status pill on the Private & Vault row inside the MCP onboarding tour animation.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zaštićeno"
+          }
+        }
+      }
+    },
+    "Connect your AI agents" : {
+      "comment" : "Headline on the MCP agent connection step of onboarding.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Povežite svoje AI agente"
+          }
+        }
+      }
+    },
+    "Let Claude Code, Codex, Cursor and other MCP tools work in tabs you share — private tabs and your Vault stay protected." : {
+      "comment" : "Subtitle under Connect your AI agents on the MCP onboarding step.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omogućite alatima Claude Code, Codex, Cursor i drugim MCP klijentima rad u karticama koje podijelite — privatne kartice i vaš trezor ostaju zaštićeni."
+          }
+        }
+      }
+    },
+    "Start the local MCP server so paired coding agents can connect to tabs you approve." : {
+      "comment" : "Caption under MCP server toggle on the MCP onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pokrenite lokalni MCP poslužitelj kako bi se upareni agenti za programiranje mogli povezati s karticama koje odobrite."
+          }
+        }
+      }
+    },
+    "Other MCP agents" : {
+      "comment" : "Row title on the MCP onboarding screen for copying a paired config into custom MCP clients.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ostali MCP agenti"
+          }
+        }
+      }
+    },
+    "Copy a paired configuration for any other MCP client. Manage permissions later in Settings → Advanced → External connections." : {
+      "comment" : "Caption under Other MCP agents on the MCP onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopirajte uparenu konfiguraciju za bilo koji drugi MCP klijent. Dozvolama kasnije upravljajte u Settings → Advanced → External connections."
+          }
+        }
+      }
+    },
+    "No lock-in. WSurf tracks passwords, passkeys and 2FA codes you create or update here, so in Settings → Autofill you can export all items — or only new and updated ones — back to Apple Passwords, or save an encrypted backup or CSV." : {
+      "comment" : "Explanation row body under Export back to Apple Passwords anytime on the Passwords onboarding screen.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bez vezivanja. WSurf prati lozinke, pristupne ključeve i 2FA kodove koje ovdje izradite ili ažurirate, pa u Settings → Autofill možete izvesti sve stavke — ili samo nove i ažurirane — natrag u Apple Lozinke, ili spremiti šifriranu sigurnosnu kopiju ili CSV."
+          }
+        }
+      }
+    },
+    "Export New & Updated…" : {
+      "comment" : "Secondary export button in Settings → Autofill beside Export… when the vault has credentials created or updated since the last import or export.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Izvezi nove i ažurirane…"
+          }
+        }
+      }
+    },
+    "%@ and %@ since your last import or export." : {
+      "comment" : "Status summary caption when the vault holds both newly created and locally updated credentials relative to the last import/export; placeholders are formatted counts of new and updated items.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ i %2$@ od zadnjeg uvoza ili izvoza."
+          }
+        }
+      }
+    },
+    "%lld new" : {
+      "comment" : "Count of newly created credentials inserted into the combined new-and-updated export status caption.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novi"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nova"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novih"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld updated" : {
+      "comment" : "Count of locally updated credentials inserted into the combined new-and-updated export status caption.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated"
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirani"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirana"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažuriranih"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld new since your last import or export." : {
+      "comment" : "Status summary caption when the vault holds newly created credentials since the last import/export.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since your last import or export."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld new since your last import or export."
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novi od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld nova od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld novih od zadnjeg uvoza ili izvoza."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld updated since your last import or export." : {
+      "comment" : "Status summary caption when the vault holds credentials updated since the last import/export.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated since your last import or export."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld updated since your last import or export."
+                }
+              }
+            }
+          }
+        },
+        "hr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirani od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažurirana od zadnjeg uvoza ili izvoza."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ažuriranih od zadnjeg uvoza ili izvoza."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Everything matches your last import or export." : {
+      "comment" : "Status summary caption when every credential matches the last observed Apple Passwords import or export hand-off.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sve odgovara zadnjem uvozu ili izvozu."
+          }
+        }
+      }
+    },
+    "Filter" : {
+      "comment" : "Accessibility label of the All / New & Updated segmented picker in the Export Credentials sheet.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtar"
+          }
+        }
+      }
+    },
+    "New & Updated (%lld)" : {
+      "comment" : "Second segment title in the Export Credentials sheet picker showing the count of new or updated credentials.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nove i ažurirane (%lld)"
+          }
+        }
+      }
+    },
+    "New & Updated" : {
+      "comment" : "Toolbar button inside the Export Credentials sheet that selects only newly created or updated credential parts.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nove i ažurirane"
+          }
+        }
+      }
+    },
+    "Everything in this vault matches your last import or export." : {
+      "comment" : "Empty state shown inside the Export Credentials sheet when scoped to New & Updated and zero items changed.",
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sve u ovom trezoru odgovara zadnjem uvozu ili izvozu."
           }
         }
       }
