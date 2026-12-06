@@ -66,8 +66,10 @@ extension BrowserPage {
                 webKit.loadHTMLString("", baseURL: nil)
             }
         }
-        chromium?.beginClose()
-        removeFromSuperview()
+        autoreleasepool {
+            chromium?.beginClose()
+            removeFromSuperview()
+        }
     }
 
     func close() async {

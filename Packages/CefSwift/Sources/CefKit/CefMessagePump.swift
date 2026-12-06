@@ -168,7 +168,7 @@ final class CefMessagePump {
         }
         isPerformingWork = true
         let started = now()
-        runLoopWork()
+        autoreleasepool { runLoopWork() }
         isPerformingWork = false
         if now() - started >= Self.workingPassDuration {
             extendBusyWindow()

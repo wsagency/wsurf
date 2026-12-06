@@ -910,24 +910,6 @@ final class BrowserApplication {
             || usedProfiles.values.contains { $0.settings.clearsDataOnQuit }
     }
 
-    func closePagesForTermination() async {
-        await closeTabsForTermination()
-        await ChromiumRuntime.shared.shutdown()
-    }
-
-    func closeTabsForTermination() async {
-        for coordinator in windows {
-            coordinator.media.releaseControl()
-            coordinator.media.unwatch()
-            coordinator.closePeekImmediately()
-            let tabs = coordinator.browser.tabs
-            coordinator.browser.closeAllTabs(saving: false)
-            for tab in tabs {
-                await tab.waitForRetirement()
-            }
-        }
-    }
-
     func finishTermination() {
         isTerminating = true
         for context in usedProfiles.values {
@@ -986,5 +968,27 @@ final class BrowserApplication {
             }
         }
         return coordinator.extensions.adapter(for: coordinator.browser)
+    }
+}
+
+extension BrowserApplication {
+    func closePagesForTermination() async {
+        await closeTabsForTermination()
+        await ChromiumRuntime.shared.shutdown()
+    }
+
+    func closeTabsForTermination() async {
+        for coordinator in windows {
+            coordinator.media.releaseControl()
+            coordinator.media.unwatch()
+            let tabs = coordinator.browser.tabs
+            autoreleasepool {
+                coordinator.closePeekImmediately()
+                coordinator.browser.closeAllTabs(saving: false)
+            }
+            for tab in tabs {
+                await tab.waitForRetirement()
+            }
+        }
     }
 }

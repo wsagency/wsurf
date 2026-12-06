@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import AppKit
+import CCefAppKit
 import Foundation
 import Testing
 
@@ -85,6 +86,88 @@ struct ChromiumCloseTimeoutTests {
             clock.advance(by: ChromiumPage.closeTimeout)
             await Task {}.value
             #expect(tab.isDeferred)
+        }
+    }
+
+    @Test func disarmingANonHostViewIsANoOp() {
+        let plainView = NSView()
+        CEFDisarmBrowserHostView(nil)
+        CEFDisarmBrowserHostView(plainView)
+        #expect(!CEFBrowserHostViewHasBrowser(nil))
+        #expect(!CEFBrowserHostViewHasBrowser(plainView))
+    }
+
+    @Test func closingInsideAnOuterAutoreleasePoolReleasesTheHostViewBeforeTheOuterPoolDrains() async throws {
+        try await LiveWindowRig.with(engine: .chromium) { rig in
+            let tab = try await rig.open("/still")
+            _ = try await rig.open("/still")
+            let clock = TestClock()
+            weak var hostView: NSView?
+            weak var releasedChromium: ChromiumPage?
+            autoreleasepool {
+                do {
+                    let chromium = try #require(tab.page.chromium)
+                    let child = try #require(chromium.subviews.first)
+                    chromium.closeClock = clock
+                    child.window?.makeFirstResponder(child)
+                    hostView = child
+                    releasedChromium = chromium
+                } catch {
+                    Issue.record(error)
+                }
+            }
+            try #require(hostView != nil)
+
+            autoreleasepool {
+                rig.coordinator.unloadTab(tab)
+                #expect(hostView == nil, "detaching the browser must release CefBrowserHostView inside its own autorelease pool")
+            }
+
+            #expect(await waitUntil(timeout: .seconds(30)) { releasedChromium == nil },
+                    "CEF must confirm the close via on_before_close without waiting for the outer pool or hitting closeTimeout")
+            clock.advance(by: ChromiumPage.closeTimeout)
+            await Task {}.value
+            #expect(tab.isDeferred)
+        }
+    }
+
+    @Test func aHostViewRetainedPastCloseTimeoutIsDisarmedBeforeRelease() async throws {
+        try await LiveWindowRig.with(engine: .chromium) { rig in
+            let tab = try await rig.open("/still")
+            _ = try await rig.open("/still")
+            let clock = TestClock()
+            var retainedHostView: NSView?
+            weak var releasedChromium: ChromiumPage?
+            do {
+                let chromium = try #require(tab.page.chromium)
+                let child = try #require(chromium.subviews.first)
+                chromium.closeClock = clock
+                retainedHostView = child
+                releasedChromium = chromium
+            }
+            #expect(CEFBrowserHostViewHasBrowser(retainedHostView))
+
+            rig.coordinator.unloadTab(tab)
+            try #require(await waitUntil(timeout: .seconds(10)) {
+                retainedHostView?.superview == nil && clock.pendingCount == 1
+            })
+            #expect(releasedChromium?.isClosed == false,
+                    "a retained CefBrowserHostView defers WindowDestroyed until dealloc or closeTimeout")
+
+            clock.advance(by: ChromiumPage.closeTimeout)
+            #expect(await waitUntil(timeout: .seconds(10)) { releasedChromium == nil },
+                    "the closeTimeout ends the page cleanly")
+            #expect(!CEFBrowserHostViewHasBrowser(retainedHostView),
+                    "didClose must disarm any surviving CefBrowserHostView before CEF frees its browser host")
+
+            autoreleasepool {
+                retainedHostView = nil
+            }
+
+            rig.browser.activate(tab)
+            _ = await tab.waitForPendingNavigation()
+            let url = try rig.server.url("/still")
+            #expect(await waitUntil(timeout: .seconds(60)) { tab.page.url == url && !tab.page.isLoading })
         }
     }
 }

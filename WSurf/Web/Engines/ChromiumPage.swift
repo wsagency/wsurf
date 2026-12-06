@@ -3,6 +3,7 @@
 
 import AppKit
 import CCef
+import CCefAppKit
 import CefKit
 import Foundation
 import MachO
@@ -853,11 +854,19 @@ final class ChromiumPage: NSView {
         pendingLoad?.cancel()
         preparation?.cancel()
         devTools.close()
-        // The tab's protected-work confirmation has already completed before retirement.
-        requestBrowserClose(timingOut: true)
-        // CEF acknowledges destruction when its child host view is released.
-        // Retaining that child until on_before_close would deadlock retirement.
-        nativeView?.removeFromSuperview()
+        autoreleasepool {
+            // Drain temporary AppKit references now; outer quit pools pin them across NSTerminateLater.
+            // The tab's protected-work confirmation has already completed before retirement.
+            requestBrowserClose(timingOut: true)
+            if let hostView = nativeView, let window = hostView.window,
+               let responder = window.firstResponder as? NSView,
+               responder.isDescendant(of: hostView) {
+                window.makeFirstResponder(nil)
+            }
+            // CEF acknowledges destruction when its child host view is released.
+            // Retaining that child until on_before_close would deadlock retirement.
+            nativeView?.removeFromSuperview()
+        }
     }
 
     func didClose() {
@@ -866,6 +875,8 @@ final class ChromiumPage: NSView {
         pendingLoad?.cancel()
         preparation?.cancel()
         devTools.close()
+        // Disarm surviving CefBrowserHostView before CEF frees its browser host / calls cef_shutdown().
+        CEFDisarmBrowserHostView(nativeView)
         // A page still waiting for its pop-up keeps the client: CEF reports the browser or the abort to it.
         if !awaitsPopup {
             client?.close()
