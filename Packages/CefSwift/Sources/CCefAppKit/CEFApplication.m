@@ -6,8 +6,17 @@
 // browsers cleanly before the application exits.
 
 #import "CCefAppKit.h"
+#import <string.h>
 
 static CEFApplicationTerminateHandler g_terminate_handler = NULL;
+
+static BOOL isCefBrowserHostView(NSView* _Nullable view) {
+  if (view == nil) {
+    return NO;
+  }
+  Class hostClass = NSClassFromString(@"CefBrowserHostView");
+  return hostClass != Nil && [view isKindOfClass:hostClass];
+}
 
 @implementation CEFApplication {
   BOOL _handlingSendEvent;
@@ -52,3 +61,47 @@ static CEFApplicationTerminateHandler g_terminate_handler = NULL;
 }
 
 @end
+
+void CEFDisarmBrowserHostView(NSView* _Nullable view) {
+  if (!isCefBrowserHostView(view)) {
+    return;
+  }
+  SEL setBrowser = NSSelectorFromString(@"setBrowser:");
+  if (![view respondsToSelector:setBrowser]) {
+    return;
+  }
+  NSMethodSignature* signature = [view methodSignatureForSelector:setBrowser];
+  if (signature == nil || signature.numberOfArguments != 3) {
+    return;
+  }
+  const char* returnType = [signature methodReturnType];
+  const char* argType = [signature getArgumentTypeAtIndex:2];
+  if (returnType == NULL || strcmp(returnType, "v") != 0 ||
+      argType == NULL || strcmp(argType, "^v") != 0) {
+    return;
+  }
+  void (*setter)(id, SEL, void*) = (void (*)(id, SEL, void*))[view methodForSelector:setBrowser];
+  if (setter != NULL) {
+    setter(view, setBrowser, NULL);
+  }
+}
+
+BOOL CEFBrowserHostViewHasBrowser(NSView* _Nullable view) {
+  if (!isCefBrowserHostView(view)) {
+    return NO;
+  }
+  SEL getBrowser = NSSelectorFromString(@"browser");
+  if (![view respondsToSelector:getBrowser]) {
+    return NO;
+  }
+  NSMethodSignature* signature = [view methodSignatureForSelector:getBrowser];
+  if (signature == nil || signature.numberOfArguments != 2) {
+    return NO;
+  }
+  const char* returnType = [signature methodReturnType];
+  if (returnType == NULL || strcmp(returnType, "^v") != 0) {
+    return NO;
+  }
+  void* (*getter)(id, SEL) = (void* (*)(id, SEL))[view methodForSelector:getBrowser];
+  return getter != NULL && getter(view, getBrowser) != NULL;
+}

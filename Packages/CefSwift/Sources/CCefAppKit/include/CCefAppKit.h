@@ -51,6 +51,16 @@ typedef BOOL (*CEFApplicationTerminateHandler)(void);
 
 @end
 
+/// Clears CEF's raw non-owning `browser_` pointer on a `CefBrowserHostView`
+/// when the view outlives its browser (for example, retained in an enclosing
+/// AppKit/AppleEvent autorelease pool past `on_before_close`, close timeout,
+/// or `cef_shutdown`). Safe no-op for `nil` or any non-`CefBrowserHostView`.
+void CEFDisarmBrowserHostView(NSView* _Nullable view);
+
+/// Returns YES if `view` is a `CefBrowserHostView` whose raw `browser_`
+/// pointer is currently non-NULL. Returns NO for `nil` or any other view.
+BOOL CEFBrowserHostViewHasBrowser(NSView* _Nullable view);
+
 NS_ASSUME_NONNULL_END
 
 #endif  // CCEF_APPKIT_H_
