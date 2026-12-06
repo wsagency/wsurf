@@ -1,5 +1,6 @@
 import AppKit
 import CCef
+import CCefAppKit
 import Foundation
 
 // MARK: - CefMouseButton
@@ -256,6 +257,7 @@ public final class CefBrowser: Identifiable {
 
     func handleBeforeClose() {
         delegate?.browserDidClose(self)
+        CEFDisarmBrowserHostView(nativeView)
         if let raw {
             cefRelease(UnsafeMutableRawPointer(raw))
         }

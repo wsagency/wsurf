@@ -52,9 +52,11 @@ final class MCPChromiumStandby {
         }
 
         func detach() {
-            window?.contentView = nil
-            window?.close()
-            window = nil
+            autoreleasepool {
+                window?.contentView = nil
+                window?.close()
+                window = nil
+            }
         }
     }
 
@@ -271,7 +273,7 @@ final class MCPChromiumStandby {
         let preparing = preparation
         preparing?.cancel()
         preparation = nil
-        entry.page.beginClose()
+        autoreleasepool { entry.page.beginClose() }
         closing = Task { [weak self] in
             await entry.page.close()
             await preparing?.value

@@ -223,7 +223,7 @@ extension BrowserTab {
         outgoing.chromium?.onPickCredential = nil
         outgoing.chromium?.showsPDF = nil
         outgoing.chromium?.onSavePDF = nil
-        outgoing.removeFromSuperview()
+        autoreleasepool { outgoing.removeFromSuperview() }
         progressObservation = nil
         loadingObservation = nil
         cameraObservation = nil
@@ -238,7 +238,7 @@ extension BrowserTab {
         secureContentObservation = nil
         permissions.onRevoke = nil
         navigationDelegate = nil
-        outgoing.beginClose()
+        autoreleasepool { outgoing.beginClose() }
         let task = Task { [weak self] in
             await outgoing.close()
             guard let self, retirementGeneration == generation else { return }

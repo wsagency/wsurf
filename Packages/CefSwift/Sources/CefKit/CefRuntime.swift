@@ -236,7 +236,7 @@ public final class CefRuntime {
         messagePump?.stop()
         messagePump = nil
         CEFApplication.setTerminateHandler(nil)
-        cef_shutdown()
+        autoreleasepool { cef_shutdown() }
         ccef_unload_framework()
         appContext = nil
         settings = nil
