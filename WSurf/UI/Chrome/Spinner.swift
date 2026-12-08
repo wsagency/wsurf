@@ -107,7 +107,13 @@ final class SpinnerLayerView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        applyBackingScale()
         syncAnimation()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        applyBackingScale()
     }
 
     func stopAnimations() {
@@ -141,6 +147,17 @@ final class SpinnerLayerView: NSView {
 
         rootLayer.addSublayer(trackLayer)
         rootLayer.addSublayer(arcLayer)
+        applyBackingScale()
+    }
+
+    private func applyBackingScale() {
+        let scale = max(1, window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        for targetLayer in [layer, trackLayer, arcLayer].compactMap({ $0 }) {
+            targetLayer.contentsScale = scale
+        }
     }
 
     private func updateGeometry() {

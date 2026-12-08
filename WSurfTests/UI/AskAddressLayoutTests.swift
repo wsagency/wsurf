@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import AppKit
+import QuartzCore
 import SwiftUI
 import Testing
 import WebKit
@@ -171,7 +172,12 @@ struct AskAddressLayoutTests {
                     controlsFrame = frame
                 }
             }
-            let host = NSHostingView(rootView: AnyView(row.environment(\.colorScheme, .light).frame(width: 480)))
+            let host = NSHostingView(
+                rootView: AnyView(
+                    row.environment(\.colorScheme, .light)
+                        .frame(width: 480, height: 60, alignment: .top)
+                )
+            )
             window.contentView = host
 
             var previousAddress = addressFrame
@@ -184,9 +190,8 @@ struct AskAddressLayoutTests {
             }
 
             #expect(addressFrame.width > 0)
-            if let tips = collectDynamicToolTips(in: host, across: addressFrame) {
-                #expect(tips.contains(capturedTooltip), "expected URL tooltip in \(tips)")
-            }
+            let tips = try #require(collectDynamicToolTips(in: host, across: addressFrame))
+            #expect(tips.contains(capturedTooltip), "expected URL tooltip in \(tips)")
         } catch {
             tab.liveView = nil
             await page.close()
@@ -218,15 +223,21 @@ struct AskAddressLayoutTests {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
         #expect(host.layoutCount == 0)
 
+        let expectedScale = max(1, window.backingScaleFactor)
         let layerViews = allViews(in: host).compactMap { $0 as? AddressLoadingLayerView }
         #expect(layerViews.count == 1)
         if let layerView = layerViews.first {
             #expect(layerView.hitTest(NSPoint(x: layerView.bounds.midX, y: layerView.bounds.midY)) == nil)
+            if let rootLayer = layerView.layer {
+                for layer in allSublayers(of: rootLayer) {
+                    #expect(layer.contentsScale == expectedScale)
+                }
+            }
         }
         #expect(AddressLoadingLayerView().hitTest(.zero) == nil)
     }
 
-    @Test func spinnerCausesZeroHostingViewLayoutsAndIgnoresHitTesting() {
+    @Test func spinnerCausesZeroHostingViewLayoutsAndIgnoresHitTesting() throws {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 40, height: 40),
             styleMask: [.borderless],
@@ -244,8 +255,30 @@ struct AskAddressLayoutTests {
 
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
         #expect(host.layoutCount == 0)
+
+        let spinnerView = SpinnerLayerView(size: 13, lineWidth: 1.6, reduceMotion: false)
+        window.contentView = spinnerView
+        spinnerView.layoutSubtreeIfNeeded()
+        let expectedScale = max(1, window.backingScaleFactor)
+        let shapeLayers = spinnerView.layer?.sublayers?.compactMap { $0 as? CAShapeLayer } ?? []
+        #expect(shapeLayers.count == 2)
+        for shapeLayer in shapeLayers {
+            #expect(shapeLayer.contentsScale == expectedScale)
+        }
+        let arcLayer = try #require(shapeLayers.last)
+        #expect(arcLayer.animation(forKey: "spin") != nil)
+        #expect(arcLayer.animation(forKey: "breathe") == nil)
+
+        spinnerView.update(size: 13, lineWidth: 1.6, reduceMotion: true)
+        #expect(arcLayer.animation(forKey: "spin") == nil)
+        #expect(arcLayer.animation(forKey: "breathe") != nil)
+
         #expect(SpinnerLayerView().hitTest(.zero) == nil)
         #expect(SpinnerLayerView(size: 13, lineWidth: 1.6, reduceMotion: true).hitTest(.zero) == nil)
+    }
+
+    private func allSublayers(of root: CALayer) -> [CALayer] {
+        [root] + (root.sublayers ?? []).flatMap { allSublayers(of: $0) }
     }
 
     private func allViews(in root: NSView) -> [NSView] {

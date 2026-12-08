@@ -769,7 +769,9 @@ final class ChromiumPage: NSView {
             }
             return
         }
-        let matchesRequested = requestedURL?.absoluteString == url || URL(string: url).map(matchesRequestedURL) == true
+        let matchesRequested = sameDocumentWait?.isHistoryMove == true
+            || requestedURL?.absoluteString == url
+            || URL(string: url).map(matchesRequestedURL) == true
         guard !initialDocument, !awaitingNativeNavigation || matchesRequested else { return }
         awaitingNativeNavigation = false
         sameDocumentWait = nil

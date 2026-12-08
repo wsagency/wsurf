@@ -271,9 +271,15 @@ final class AddressLoadingLayerView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        applyBackingScale()
         let now = ProcessInfo.processInfo.systemUptime
         syncTimer(at: now)
         renderFrame(at: now)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        applyBackingScale()
     }
 
     func stopAnimation() {
@@ -291,12 +297,15 @@ final class AddressLoadingLayerView: NSView {
     ) {
         let now = ProcessInfo.processInfo.systemUptime
         if lastInput != input {
+            let wasLoading = lastInput?.isLoading == true
             lastInput = input
             animation.update(input, at: now)
             if input.isLoading {
                 stopAt = nil
-            } else if animation.hasProgress, !reduceMotion {
+            } else if wasLoading, animation.hasProgress, !reduceMotion {
                 stopAt = now + animation.completionDuration(at: now)
+            } else if !wasLoading, let existingStop = stopAt, now < existingStop {
+                stopAt = existingStop
             } else {
                 stopAt = now
             }
@@ -347,7 +356,22 @@ final class AddressLoadingLayerView: NSView {
         contentLayer.addSublayer(sharpTailLayer)
         contentLayer.addSublayer(headDotLayer)
         rootLayer.addSublayer(contentLayer)
+        applyBackingScale()
         applyResolvedColors()
+    }
+
+    private func applyBackingScale() {
+        let scale = max(1, window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let targetLayers: [CALayer?] = [
+            layer, contentLayer, trackLayer, trackMaskLayer,
+            glowTailLayer, sharpTailLayer, headDotLayer, headDotHighlightLayer,
+        ]
+        for targetLayer in targetLayers.compactMap({ $0 }) {
+            targetLayer.contentsScale = scale
+        }
     }
 
     private func applyResolvedColors() {
@@ -395,9 +419,16 @@ final class AddressLoadingLayerView: NSView {
     private func syncTimer(at now: Double) {
         if shouldAnimate(at: now) {
             guard tickTimer == nil else { return }
-            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.tick()
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+                let keepRunning = MainActor.assumeIsolated {
+                    guard let self else {
+                        return false
+                    }
+                    self.tick()
+                    return true
+                }
+                if !keepRunning {
+                    timer.invalidate()
                 }
             }
             RunLoop.main.add(timer, forMode: .common)

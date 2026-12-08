@@ -357,8 +357,13 @@ extension ChromiumPage {
     /// changes nothing. An address that is loaded in the web view anyway is none of this.
     func remoteExternalScheme(_ message: CefRemoteMessage) {
         guard !closing, !isClosed, let url = URL(string: message.string(CefRemote.Key.url)),
-              !CefRemote.allowsNavigation(to: url), !ExternalApp.staysInWebView(url) else { return }
+              !CefRemote.allowsNavigation(to: url) else { return }
+        let isMain = message.bool(CefRemote.Key.isMain)
+        if isMain {
+            didRefuseMainFrameNavigation(to: url)
+        }
+        guard !ExternalApp.staysInWebView(url) else { return }
         let source = URL(string: message.string(CefRemote.Key.sourceURL))
-        _ = navigationDecision?(URLRequest(url: url), message.bool(CefRemote.Key.isMain), message.bool(CefRemote.Key.userGesture), false, .other, source, nil)
+        _ = navigationDecision?(URLRequest(url: url), isMain, message.bool(CefRemote.Key.userGesture), false, .other, source, nil)
     }
 }
