@@ -100,6 +100,11 @@ extension RemoteBrowser {
         let forwarded = event(CefRemote.Event.devToolsEvent)
         forwarded.set(CefRemote.Key.method, method)
         forwarded.set(CefRemote.Key.data, bytes: params, count: size)
+        if method == "Page.frameNavigated"
+            || method == "Security.securityStateChanged"
+            || method == "Security.visibleSecurityStateChanged" {
+            addVisibleState(to: forwarded)
+        }
         send(forwarded)
         // A same-document move (`pushState`, or Back between two entries of one address) is what no address or loading callback
         // may report (review F9); the page's own DevTools session (`Page.enable`) does.

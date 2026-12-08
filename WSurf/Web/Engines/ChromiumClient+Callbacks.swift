@@ -5,6 +5,7 @@ import AppKit
 import CCef
 import CefKit
 import Foundation
+import WebKit
 
 extension ChromiumClient {
     // MARK: File access
@@ -887,4 +888,39 @@ extension ChromiumClient {
         return values
     }
 
+    // MARK: Request decisions
+
+    @MainActor
+    func allowsBeforeBrowse(
+        _ navigationRequest: URLRequest,
+        url: URL,
+        isMain: Bool,
+        userGesture: Bool,
+        isRedirect: Bool,
+        navigationType: WKNavigationType,
+        sourceURL: URL?
+    ) -> Bool {
+        guard !isClosed, let page else { return false }
+        let sourceFrame = ExternalApp.staysInWebView(url) ? nil : page.sourceFrame(for: sourceURL)
+        guard page.navigationDecision?(
+            navigationRequest, isMain, userGesture, isRedirect, navigationType, sourceURL, sourceFrame
+        ) != false else {
+            if isMain {
+                page.didRefuseMainFrameNavigation(to: url)
+            }
+            return false
+        }
+        guard CefRemote.allowsNavigation(to: url) else {
+            if isMain {
+                page.didRefuseMainFrameNavigation(to: url)
+            }
+            return false
+        }
+        if isMain {
+            // Before the request is sent, so before any subresource of the new document can ask.
+            fileScope.mainFrameNavigation(to: url)
+            page.willNavigate(navigationRequest, isRedirect: isRedirect)
+        }
+        return true
+    }
 }

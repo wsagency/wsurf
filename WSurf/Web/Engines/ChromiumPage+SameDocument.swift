@@ -79,4 +79,57 @@ extension ChromiumPage {
             owner?.estimatedProgress = 1
         }
     }
+
+    func didChangeURL(_ url: URL?) {
+        guard !closing, !isClosed else { return }
+        guard !initialDocument || url?.absoluteString != "about:blank" else { return }
+        owner?.url = url
+        requestedURL = url
+        updateNativeSecurity()
+        // A same-document entry (`pushState`) can make Back possible without a loading change.
+        owner?.canGoBack = logicalCanGoBack()
+        refreshHistory()
+        if let url, awaitedMoveAddress == url {
+            awaitedMoveAddress = nil
+            owner?.onNavigatedWithinDocument?()
+        }
+    }
+
+    /// The main frame moved inside its document. The owner is told once it also holds the new address, which the engine
+    /// reports through `didChangeURL`, before or after this event.
+    func didNavigateWithinDocument(to url: URL) {
+        guard !closing, !isClosed, !initialDocument else { return }
+        completeAwaitedMoveWithinDocument()
+        guard owner?.url == url else {
+            awaitedMoveAddress = url
+            return
+        }
+        owner?.onNavigatedWithinDocument?()
+    }
+
+    /// Whether `url` is the address the page is waiting for Chromium to begin loading, tolerating GURL's trailing-slash and host-case normalization.
+    func matchesRequestedURL(_ url: URL) -> Bool {
+        guard let requestedURL else { return true }
+        if requestedURL == url {
+            return true
+        }
+        guard requestedURL.scheme?.lowercased() == url.scheme?.lowercased(),
+              requestedURL.host()?.lowercased() == url.host()?.lowercased(),
+              requestedURL.port == url.port,
+              requestedURL.query == url.query else { return false }
+        let requestedPath = requestedURL.path.isEmpty ? "/" : requestedURL.path
+        let candidatePath = url.path.isEmpty ? "/" : url.path
+        return requestedPath == candidatePath
+    }
+
+    /// A main-frame navigation was refused in `on_before_browse` before `willNavigate` could run: end an awaited unstarted load so `isLoading` does not latch on, and refresh visible security.
+    func didRefuseMainFrameNavigation(to url: URL) {
+        guard !closing, !isClosed else { return }
+        if awaitingNativeNavigation, matchesRequestedURL(url) {
+            endUnstartedLoad()
+        }
+        if !initialDocument {
+            updateNativeSecurity()
+        }
+    }
 }

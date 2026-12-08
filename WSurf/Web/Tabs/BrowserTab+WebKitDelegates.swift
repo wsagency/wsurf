@@ -681,6 +681,7 @@ final class TabNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
         pendingMainFrameURL = nil
         guard let page = BrowserPage.from(webView) else { return }
         page.certificateStanding.navigationCommitted()
+        page.syncWebKitSecurity()
         PageFrameRegistry.shared.navigationCommitted(navigation, in: page)
         // The committed document decides the inspector and the page appearance: leaving a website in Developer mode switches both off.
         tab?.context.settings.applyInspector(to: webView)
@@ -691,6 +692,7 @@ final class TabNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pendingMainFrameURL = nil
         guard let page = BrowserPage.from(webView) else { return }
+        page.syncWebKitSecurity()
         tab?.applyDevModeOverlays()
         page.onNavigationFinished?(page.navigation(for: navigation))
     }
@@ -699,6 +701,7 @@ final class TabNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
         pendingMainFrameURL = nil
         guard let page = BrowserPage.from(webView) else { return }
         PageFrameRegistry.shared.navigationFailed(navigation, in: page)
+        page.syncWebKitSecurity()
         page.onNavigationFailed?(page.navigation(for: navigation), error)
     }
 
@@ -708,6 +711,7 @@ final class TabNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate 
             pendingMainFrameURL = nil
         }
         PageFrameRegistry.shared.navigationFailed(navigation, in: page)
+        page.syncWebKitSecurity()
         page.onNavigationFailed?(page.navigation(for: navigation), error)
     }
 

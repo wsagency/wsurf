@@ -70,7 +70,7 @@ final class ChromiumPage: NSView {
     var requestedURL: URL?
     var awaitingNativeNavigation = false
     /// The address of a same-document move the engine reported before it reported the address.
-    private var awaitedMoveAddress: URL?
+    var awaitedMoveAddress: URL?
     /// Set while the awaited native navigation may stay inside the document, so it never reaches `willNavigate`.
     var sameDocumentWait: SameDocumentWait?
     var navigationStarted = false
@@ -751,8 +751,9 @@ final class ChromiumPage: NSView {
 
     func didFinishLoad(status: Int) {
         guard !closing, !isClosed else { return }
-        guard !initialDocument, navigationStarted, !awaitingNativeNavigation else { return }
+        guard !initialDocument, !awaitingNativeNavigation else { return }
         updateNativeSecurity()
+        guard navigationStarted else { return }
         didChangeTitle()
         owner?.estimatedProgress = 1
         refreshHistory()
@@ -761,8 +762,18 @@ final class ChromiumPage: NSView {
     }
 
     func didFailLoad(code: Int, text: String, url: String) {
-        guard code != -3, !closing, !isClosed else { return } // ERR_ABORTED is normal cancellation.
-        guard !initialDocument, !awaitingNativeNavigation || requestedURL?.absoluteString == url else { return }
+        guard !closing, !isClosed else { return }
+        if code == -3 { // ERR_ABORTED is normal cancellation.
+            if !initialDocument {
+                updateNativeSecurity()
+            }
+            return
+        }
+        let matchesRequested = requestedURL?.absoluteString == url || URL(string: url).map(matchesRequestedURL) == true
+        guard !initialDocument, !awaitingNativeNavigation || matchesRequested else { return }
+        awaitingNativeNavigation = false
+        sameDocumentWait = nil
+        updateNativeSecurity()
         let error = NSError(domain: "Chromium", code: code,
             userInfo: [NSLocalizedDescriptionKey: text, NSURLErrorFailingURLStringErrorKey: url])
         owner?.isLoading = false
@@ -785,38 +796,18 @@ final class ChromiumPage: NSView {
         if let remote {
             // The visible entry's title, which the service sends with its events.
             owner?.title = remote.title
-            return
+        } else {
+            // The display callback substitutes a URL for an untitled document.
+            // The navigation entry retains its actual (possibly empty) title.
+            owner?.title = withHost { host in
+                guard let entry = host.pointee.get_visible_navigation_entry?(host) else { return "" }
+                defer { ChromiumInterop.release(UnsafeMutableRawPointer(entry)) }
+                return ChromiumInterop.takeString(entry.pointee.get_title?(entry))
+            }
         }
-        // The display callback substitutes a URL for an untitled document.
-        // The navigation entry retains its actual (possibly empty) title.
-        owner?.title = withHost { host in
-            guard let entry = host.pointee.get_visible_navigation_entry?(host) else { return "" }
-            defer { ChromiumInterop.release(UnsafeMutableRawPointer(entry)) }
-            return ChromiumInterop.takeString(entry.pointee.get_title?(entry))
+        if !initialDocument, !awaitingNativeNavigation {
+            updateNativeSecurity()
         }
-    }
-    func didChangeURL(_ url: URL?) {
-        guard !initialDocument || url?.absoluteString != "about:blank" else { return }
-        owner?.url = url
-        requestedURL = url
-        // A same-document entry (`pushState`) can make Back possible without a loading change.
-        owner?.canGoBack = logicalCanGoBack()
-        refreshHistory()
-        if let url, awaitedMoveAddress == url {
-            awaitedMoveAddress = nil
-            owner?.onNavigatedWithinDocument?()
-        }
-    }
-    /// The main frame moved inside its document. The owner is told once it also holds the new address, which the engine
-    /// reports through `didChangeURL`, before or after this event.
-    func didNavigateWithinDocument(to url: URL) {
-        guard !closing, !isClosed, !initialDocument else { return }
-        completeAwaitedMoveWithinDocument()
-        guard owner?.url == url else {
-            awaitedMoveAddress = url
-            return
-        }
-        owner?.onNavigatedWithinDocument?()
     }
     func didChangeLoading(_ loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard !closing, !isClosed, !initialDocument else { return }
@@ -825,15 +816,11 @@ final class ChromiumPage: NSView {
         owner?.canGoForward = canGoForward || !historyRecord.forward.isEmpty
         sameDocumentWait?.held = loading
         guard !awaitingNativeNavigation || loading else { return }
+        updateNativeSecurity()
         owner?.isLoading = loading
         if !loading {
             owner?.estimatedProgress = 1
         }
-    }
-    /// DevTools says the page's security changed: read the entry again under `hasOnlySecureContent(url:...)`, not its rating.
-    func didChangeSecurity() {
-        guard !closing, !isClosed else { return }
-        updateNativeSecurity()
     }
 
     func close() async {

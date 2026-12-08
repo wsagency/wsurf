@@ -174,6 +174,48 @@ struct CertificateEvaluationTests {
         await context.endPrivateSession()
     }
 
+    @Test(.boundedWebViews)
+    func syncWebKitSecurityReconcilesStaleFlagWithoutDroppingAnUnchangedPassingTrust() async throws {
+        let passing = try makeTrust(anchored: true)
+        let configuration = interactiveWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let webView = StubSecurityWebView(frame: NSRect(x: 0, y: 0, width: 200, height: 200), configuration: configuration)
+        let context = BrowserProfileContext(profile: .privateBrowsing())
+        let page = BrowserPage(webKit: webView, context: context)
+
+        do {
+            webView.stubServerTrust = passing
+            page.serverTrustChanged(passing)
+            #expect(await waitUntil(timeout: .seconds(5)) { page.certificateStanding.trustPassed })
+
+            // Stale KVO missed `hasOnlySecureContent = true`: sync reconciles without invalidating unchanged passing trust.
+            webView.stubHasOnlySecureContent = true
+            page.syncWebKitSecurity()
+            #expect(page.certificateStanding.webKitSecure)
+            #expect(page.hasOnlySecureContent)
+
+            // Reversing back to false also reconciles immediately.
+            webView.stubHasOnlySecureContent = false
+            page.syncWebKitSecurity()
+            #expect(!page.certificateStanding.webKitSecure)
+            #expect(!page.hasOnlySecureContent)
+            #expect(page.certificateStanding.trustPassed)
+
+            // A changed/nil serverTrust resets trust standing.
+            webView.stubHasOnlySecureContent = true
+            webView.stubServerTrust = nil
+            page.syncWebKitSecurity()
+            #expect(page.certificateStanding.trust == nil)
+            #expect(!page.hasOnlySecureContent)
+        } catch {
+            await page.close()
+            await context.endPrivateSession()
+            throw error
+        }
+        await page.close()
+        await context.endPrivateSession()
+    }
+
     private func makeTrust(anchored: Bool = true) throws -> SecTrust {
         let data = try #require(Data(base64Encoded: Self.certificate))
         let certificate = try #require(SecCertificateCreateWithData(nil, data as CFData))
@@ -211,4 +253,17 @@ private nonisolated final class UnusedChallengeSender: NSObject, URLAuthenticati
     func use(_ credential: URLCredential, for challenge: URLAuthenticationChallenge) {}
     func continueWithoutCredential(for challenge: URLAuthenticationChallenge) {}
     func cancel(_ challenge: URLAuthenticationChallenge) {}
+}
+
+private final class StubSecurityWebView: WKWebView {
+    var stubHasOnlySecureContent = false
+    var stubServerTrust: SecTrust?
+
+    override var hasOnlySecureContent: Bool {
+        stubHasOnlySecureContent
+    }
+
+    override var serverTrust: SecTrust? {
+        stubServerTrust
+    }
 }

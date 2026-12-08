@@ -61,6 +61,7 @@ private struct ChromeGlass<S: InsettableShape>: ViewModifier {
                         Theme.chrome(GlassPolicy.borderOpacity(contrast: contrast)),
                         lineWidth: 1
                     )
+                    .allowsHitTesting(false)
                 }
         } else {
             content
