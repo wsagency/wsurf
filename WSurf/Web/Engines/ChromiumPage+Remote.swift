@@ -322,7 +322,10 @@ extension ChromiumPage {
         guard !closing, !isClosed, let url = URL(string: question.string(CefRemote.Key.url)) else { return false }
         // A `file:` page is held to its own file or folder in process (`ChromiumFileScope`), by a handler on every request. The
         // service has none yet (phase 4): no `file:` page loads there, rather than one that can read its neighbours.
-        guard !url.isFileURL else { return false }
+        guard !url.isFileURL else {
+            didRefuseMainFrameNavigation(to: url)
+            return false
+        }
         var request = URLRequest(url: url)
         let method = question.string(CefRemote.Key.method)
         if !method.isEmpty {
@@ -337,9 +340,14 @@ extension ChromiumPage {
         let type = ChromiumClient.navigationType(cef_transition_type_t(rawValue: UInt32(truncatingIfNeeded: question.int(CefRemote.Key.transition))))
         let isRedirect = question.bool(CefRemote.Key.isRedirect)
         let sourceFrame = ExternalApp.staysInWebView(url) ? nil : sourceFrame(for: source)
-        guard navigationDecision?(request, true, question.bool(CefRemote.Key.userGesture), isRedirect, type, source, sourceFrame) != false
-        else { return false }
-        guard CefRemote.allowsNavigation(to: url) else { return false }
+        guard navigationDecision?(request, true, question.bool(CefRemote.Key.userGesture), isRedirect, type, source, sourceFrame) != false else {
+            didRefuseMainFrameNavigation(to: url)
+            return false
+        }
+        guard CefRemote.allowsNavigation(to: url) else {
+            didRefuseMainFrameNavigation(to: url)
+            return false
+        }
         willNavigate(request, isRedirect: isRedirect)
         return true
     }
@@ -349,8 +357,13 @@ extension ChromiumPage {
     /// changes nothing. An address that is loaded in the web view anyway is none of this.
     func remoteExternalScheme(_ message: CefRemoteMessage) {
         guard !closing, !isClosed, let url = URL(string: message.string(CefRemote.Key.url)),
-              !CefRemote.allowsNavigation(to: url), !ExternalApp.staysInWebView(url) else { return }
+              !CefRemote.allowsNavigation(to: url) else { return }
+        let isMain = message.bool(CefRemote.Key.isMain)
+        if isMain {
+            didRefuseMainFrameNavigation(to: url)
+        }
+        guard !ExternalApp.staysInWebView(url) else { return }
         let source = URL(string: message.string(CefRemote.Key.sourceURL))
-        _ = navigationDecision?(URLRequest(url: url), message.bool(CefRemote.Key.isMain), message.bool(CefRemote.Key.userGesture), false, .other, source, nil)
+        _ = navigationDecision?(URLRequest(url: url), isMain, message.bool(CefRemote.Key.userGesture), false, .other, source, nil)
     }
 }

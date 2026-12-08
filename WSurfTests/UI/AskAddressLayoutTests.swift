@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import AppKit
+import QuartzCore
 import SwiftUI
 import Testing
+import WebKit
 
 @testable import WSurf
 
@@ -112,5 +114,207 @@ struct AskAddressLayoutTests {
             encoding: .utf8
         )
         #expect(row.contains(".help(Text(verbatim: restingContent?.tooltip(engine: model.addressEngine) ?? \"\"))"))
+
+        let appearance = try String(
+            contentsOf: URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent().appending(path: "WSurf/UI/Ask/AskSurfaceAppearance.swift"),
+            encoding: .utf8
+        )
+        #expect(appearance.contains(".help(Text(verbatim: content.tooltip(engine: model.addressEngine)))"))
+    }
+
+    @Test(.boundedWebViews)
+    func hoveringOverCenteredAddressTextResolvesTooltipWhenEngineBadgeIsShown() async throws {
+        let coordinator = AppCoordinator(browser: BrowserModel(database: .temporary()))
+        defer { coordinator.closeWindow() }
+        let tab = coordinator.browser.newTab()
+        tab.urlString = Self.longAddress
+        let configuration = interactiveWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let page = BrowserPage(
+            webKit: WKWebView(frame: NSRect(x: 0, y: 0, width: 200, height: 200), configuration: configuration),
+            context: tab.context
+        )
+        tab.liveView = page
+
+        var addressFrame = CGRect.zero
+        var controlsFrame = CGRect.zero
+        let model = AskSurfaceModel(placement: .toolbar, browser: coordinator.browser, coordinator: coordinator)
+        var capturedTooltip = ""
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 60),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        do {
+            let shown = try #require(model.restingContent)
+            let expectedTooltip = shown.tooltip(engine: model.addressEngine)
+            #expect(model.addressEngine == .webKit)
+            #expect(expectedTooltip == Self.longAddress + "\n" + String(localized: BrowserEngine.webKit.label))
+            capturedTooltip = expectedTooltip
+
+            let row = AskSurfaceRow(
+                model: model,
+                sections: [],
+                restingContent: shown,
+                placeholder: "",
+                accessibilityValue: "",
+                security: .secure
+            ) { part, frame in
+                switch part {
+                case .address:
+                    addressFrame = frame
+                case .controls:
+                    controlsFrame = frame
+                }
+            }
+            let host = NSHostingView(
+                rootView: AnyView(
+                    row.environment(\.colorScheme, .light)
+                        .frame(width: 480, height: 60, alignment: .top)
+                )
+            )
+            window.contentView = host
+
+            var previousAddress = addressFrame
+            var steady = 0
+            for _ in 0..<60 where steady < 3 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(10))
+                steady = addressFrame == previousAddress && addressFrame.width > 0 && controlsFrame.width > 0 ? steady + 1 : 0
+                previousAddress = addressFrame
+            }
+
+            #expect(addressFrame.width > 0)
+            let tips = try #require(collectDynamicToolTips(in: host, across: addressFrame))
+            #expect(tips.contains(capturedTooltip), "expected URL tooltip in \(tips)")
+        } catch {
+            tab.liveView = nil
+            await page.close()
+            throw error
+        }
+        tab.liveView = nil
+        await page.close()
+    }
+
+    @Test func animatingLoadingIndicatorCausesZeroHostingViewLayoutsAndIgnoresHitTesting() {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 34),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let host = LayoutCountingHostingView(
+            rootView: AddressLoadingIndicator(progress: 0.4, isLoading: true, isSuppressed: false)
+                .frame(width: 400, height: 34)
+        )
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        host.layoutCount = 0
+
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
+        #expect(host.layoutCount == 0)
+
+        let expectedScale = max(1, window.backingScaleFactor)
+        let layerViews = allViews(in: host).compactMap { $0 as? AddressLoadingLayerView }
+        #expect(layerViews.count == 1)
+        if let layerView = layerViews.first {
+            #expect(layerView.hitTest(NSPoint(x: layerView.bounds.midX, y: layerView.bounds.midY)) == nil)
+            if let rootLayer = layerView.layer {
+                for layer in allSublayers(of: rootLayer) {
+                    #expect(layer.contentsScale == expectedScale)
+                }
+            }
+        }
+        #expect(AddressLoadingLayerView().hitTest(.zero) == nil)
+    }
+
+    @Test func spinnerCausesZeroHostingViewLayoutsAndIgnoresHitTesting() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 40, height: 40),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+
+        let host = LayoutCountingHostingView(rootView: Spinner(size: 13).frame(width: 24, height: 24))
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        host.layoutCount = 0
+
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
+        #expect(host.layoutCount == 0)
+
+        let spinnerView = SpinnerLayerView(size: 13, lineWidth: 1.6, reduceMotion: false)
+        window.contentView = spinnerView
+        spinnerView.layoutSubtreeIfNeeded()
+        let expectedScale = max(1, window.backingScaleFactor)
+        let shapeLayers = spinnerView.layer?.sublayers?.compactMap { $0 as? CAShapeLayer } ?? []
+        #expect(shapeLayers.count == 2)
+        for shapeLayer in shapeLayers {
+            #expect(shapeLayer.contentsScale == expectedScale)
+        }
+        let arcLayer = try #require(shapeLayers.last)
+        #expect(arcLayer.animation(forKey: "spin") != nil)
+        #expect(arcLayer.animation(forKey: "breathe") == nil)
+
+        spinnerView.update(size: 13, lineWidth: 1.6, reduceMotion: true)
+        #expect(arcLayer.animation(forKey: "spin") == nil)
+        #expect(arcLayer.animation(forKey: "breathe") != nil)
+
+        #expect(SpinnerLayerView().hitTest(.zero) == nil)
+        #expect(SpinnerLayerView(size: 13, lineWidth: 1.6, reduceMotion: true).hitTest(.zero) == nil)
+    }
+
+    private func allSublayers(of root: CALayer) -> [CALayer] {
+        [root] + (root.sublayers ?? []).flatMap { allSublayers(of: $0) }
+    }
+
+    private func allViews(in root: NSView) -> [NSView] {
+        [root] + root.subviews.flatMap { allViews(in: $0) }
+    }
+
+    private func collectDynamicToolTips(in host: NSView, across rect: CGRect) -> [String]? {
+        let managerSelector = NSSelectorFromString("_dynamicToolTipManager")
+        let querySelector = NSSelectorFromString("dynamicToolTipStringAtPoint:trackingRect:")
+        guard host.responds(to: managerSelector),
+              let manager = host.perform(managerSelector)?.takeUnretainedValue(),
+              manager.responds(to: querySelector),
+              let managerClass = object_getClass(manager),
+              let implementation = class_getMethodImplementation(managerClass, querySelector) else { return nil }
+        typealias ToolTipQuery = @convention(c) (AnyObject, Selector, NSPoint, UnsafeMutablePointer<NSRect>) -> NSString?
+        let query = unsafeBitCast(implementation, to: ToolTipQuery.self)
+        var results: [String] = []
+        let startX = rect.minX + 8
+        let endX = rect.maxX - 8
+        if startX <= endX {
+            for x in stride(from: startX, through: endX, by: 16) {
+                var trackingRect = NSRect.zero
+                if let tip = query(manager, querySelector, NSPoint(x: x, y: rect.midY), &trackingRect) {
+                    results.append(tip as String)
+                }
+            }
+        }
+        return results
+    }
+}
+
+private final class LayoutCountingHostingView<Content: View>: NSHostingView<Content> {
+    var layoutCount = 0
+
+    override func layout() {
+        layoutCount += 1
+        super.layout()
     }
 }

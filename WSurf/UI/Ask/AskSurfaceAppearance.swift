@@ -65,16 +65,19 @@ struct AskSurfaceBorder: View {
     let isFocused: Bool
 
     var body: some View {
-        if isPrivate {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(
-                    status == .listening ? Theme.danger.opacity(0.55) : Color.white.opacity(0.35),
-                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
-                )
-        } else {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: 1)
+        Group {
+            if isPrivate {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        status == .listening ? Theme.danger.opacity(0.55) : Color.white.opacity(0.35),
+                        style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                    )
+            } else {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(borderColor, lineWidth: 1)
+            }
         }
+        .allowsHitTesting(false)
     }
 
     private var borderColor: Color {
@@ -273,6 +276,7 @@ struct AskRestingLine: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
+                .help(Text(verbatim: content.tooltip(engine: model.addressEngine)))
             }
         }
     }

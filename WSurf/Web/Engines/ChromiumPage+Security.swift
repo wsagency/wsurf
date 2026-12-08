@@ -5,6 +5,12 @@ import CCef
 import Foundation
 
 extension ChromiumPage {
+    /// DevTools says the page's security changed: read the entry again under `hasOnlySecureContent(url:...)`, not its rating.
+    func didChangeSecurity() {
+        guard !closing, !isClosed else { return }
+        updateNativeSecurity()
+    }
+
     /// `hasOnlySecureContent` of the visible navigation entry, by the rule below.
     func updateNativeSecurity() {
         if let remote {

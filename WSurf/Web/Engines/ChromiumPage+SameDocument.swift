@@ -8,13 +8,15 @@ import Foundation
 extension ChromiumPage {
     /// The wait of a native navigation that may stay inside its document.
     struct SameDocumentWait {
+        /// True while waiting on `goBack()` / `goForward()` / `go(to:)`, whose target URL is unknown before CEF begins loading.
+        var isHistoryMove = false
         /// The last loading state CEF reported while `awaitingNativeNavigation` dropped it; nil before any report.
         var held: Bool?
     }
 
     func awaitHistoryMove() {
         awaitingNativeNavigation = true
-        sameDocumentWait = SameDocumentWait()
+        sameDocumentWait = SameDocumentWait(isHistoryMove: true)
     }
 
     /// A load stays inside the document only when it differs from the address by its fragment; a reload never does.
@@ -77,6 +79,77 @@ extension ChromiumPage {
         if wait.held != true {
             owner?.isLoading = false
             owner?.estimatedProgress = 1
+        }
+    }
+
+    func didChangeURL(_ url: URL?) {
+        guard !closing, !isClosed else { return }
+        guard !initialDocument || url?.absoluteString != "about:blank" else { return }
+        owner?.url = url
+        requestedURL = url
+        updateNativeSecurity()
+        // A same-document entry (`pushState`) can make Back possible without a loading change.
+        owner?.canGoBack = logicalCanGoBack()
+        refreshHistory()
+        if let url, awaitedMoveAddress == url {
+            awaitedMoveAddress = nil
+            owner?.onNavigatedWithinDocument?()
+        }
+    }
+
+    /// The main frame moved inside its document. The owner is told once it also holds the new address, which the engine
+    /// reports through `didChangeURL`, before or after this event.
+    func didNavigateWithinDocument(to url: URL) {
+        guard !closing, !isClosed, !initialDocument else { return }
+        completeAwaitedMoveWithinDocument()
+        guard owner?.url == url else {
+            awaitedMoveAddress = url
+            return
+        }
+        owner?.onNavigatedWithinDocument?()
+    }
+
+    /// Whether `url` is the address the page is waiting for Chromium to begin loading, tolerating GURL's default-port, root-slash and host-case normalization.
+    func matchesRequestedURL(_ url: URL) -> Bool {
+        guard let requestedURL else { return true }
+        if requestedURL == url {
+            return true
+        }
+        guard requestedURL.scheme?.lowercased() == url.scheme?.lowercased(),
+              requestedURL.host(percentEncoded: true)?.lowercased() == url.host(percentEncoded: true)?.lowercased(),
+              Self.effectivePort(for: requestedURL) == Self.effectivePort(for: url),
+              requestedURL.query(percentEncoded: true) == url.query(percentEncoded: true) else { return false }
+        let requestedPath = requestedURL.path(percentEncoded: true)
+        let candidatePath = url.path(percentEncoded: true)
+        return (requestedPath.isEmpty ? "/" : requestedPath) == (candidatePath.isEmpty ? "/" : candidatePath)
+    }
+
+    func matchesAwaitedNavigation(_ url: URL) -> Bool {
+        sameDocumentWait?.isHistoryMove == true || matchesRequestedURL(url)
+    }
+
+    private static func effectivePort(for url: URL) -> Int? {
+        if let port = url.port {
+            return port
+        }
+        switch url.scheme?.lowercased() {
+        case "http":
+            return 80
+        case "https":
+            return 443
+        default:
+            return nil
+        }
+    }
+
+    /// A main-frame navigation was refused in `on_before_browse` before `willNavigate` could run: refresh visible security and end an awaited unstarted load so `isLoading` does not latch on.
+    func didRefuseMainFrameNavigation(to url: URL) {
+        guard !closing, !isClosed else { return }
+        if !initialDocument {
+            updateNativeSecurity()
+        }
+        if awaitingNativeNavigation, matchesAwaitedNavigation(url) {
+            endUnstartedLoad()
         }
     }
 }

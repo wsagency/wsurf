@@ -451,6 +451,7 @@ final class RemoteBrowser {
         message.set(CefRemote.Key.loading, loading)
         message.set(CefRemote.Key.canGoBack, canGoBack)
         message.set(CefRemote.Key.canGoForward, canGoForward)
+        addVisibleState(to: message)
         send(message)
         // Both ways, not only when loading ends: a collapse that arrives while a read of an unchanged list is in flight must wait for
         // that read's result (`aCollapseThatArrivesWhileAReadOfAnUnchangedListIsInFlightWaitsForItsResult`, review F5), and the read
@@ -459,7 +460,9 @@ final class RemoteBrowser {
     }
 
     func loadStarted() {
-        send(event(CefRemote.Event.loadStart))
+        let message = event(CefRemote.Event.loadStart)
+        addVisibleState(to: message)
+        send(message)
     }
 
     func loadEnded(url: String, status: Int64) {
@@ -476,6 +479,7 @@ final class RemoteBrowser {
         message.set(CefRemote.Key.code, code)
         message.set(CefRemote.Key.text, text)
         message.set(CefRemote.Key.url, url)
+        addVisibleState(to: message)
         send(message)
     }
 
@@ -549,7 +553,7 @@ final class RemoteBrowser {
     private var externalRate = CefRemoteRateLimit(maxEvents: 3, window: 10)
 
     /// The visible entry's title and SSL status, pushed with the event instead of read by WSurf (plan §1.5).
-    private func addVisibleState(to message: CefRemoteMessage) {
+    func addVisibleState(to message: CefRemoteMessage) {
         guard let host = hostReference() else { return }
         defer { Native.release(UnsafeMutableRawPointer(host)) }
         guard let entry = host.pointee.get_visible_navigation_entry?(host) else { return }

@@ -3,6 +3,9 @@
 // Modified for WSurf by wsagency in 2026; based on Linen by Kavoye.
 // Linen portions: Apache-2.0; WSurf modifications: BUSL-1.1. See NOTICE.
 
+import AppKit
+import CoreImage
+import QuartzCore
 import SwiftUI
 
 struct AddressLoadingIndicator: View {
@@ -11,47 +14,25 @@ struct AddressLoadingIndicator: View {
     let isSuppressed: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var animation = AddressLoadingAnimation()
-    @State private var isAnimating = false
-    @State private var timelineStart = Date()
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     private var input: AddressLoadingInput {
         AddressLoadingInput(progress: progress, isLoading: isLoading)
     }
 
     var body: some View {
-        Group {
-            if isAnimating && !isSuppressed && !reduceMotion {
-                TimelineView(.periodic(from: timelineStart, by: 1.0 / 60)) { _ in
-                    artwork(at: ProcessInfo.processInfo.systemUptime)
-                }
-            } else {
-                artwork(at: ProcessInfo.processInfo.systemUptime)
-            }
-        }
+        AddressLoadingLayerRepresentable(
+            input: input,
+            isSuppressed: isSuppressed,
+            reduceMotion: reduceMotion,
+            accentColor: NSColor(Theme.systemAccent),
+            colorScheme: colorScheme,
+            colorSchemeContrast: colorSchemeContrast
+        )
         .opacity(isSuppressed ? 0 : 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .task(id: input) {
-            animation.update(input, at: ProcessInfo.processInfo.systemUptime)
-            isAnimating = input.isLoading || animation.hasProgress
-            guard !input.isLoading else { return }
-            if animation.hasProgress, !reduceMotion {
-                do {
-                    try await Task.sleep(for: .seconds(animation.completionDuration(at: ProcessInfo.processInfo.systemUptime)))
-                } catch {
-                    return
-                }
-            }
-            isAnimating = false
-        }
-    }
-
-    private func artwork(at time: Double) -> some View {
-        AddressLoadingArtwork(
-            frame: animation.frame(at: time, reduceMotion: reduceMotion),
-            color: Theme.systemAccent
-        )
     }
 }
 
@@ -193,61 +174,329 @@ struct AddressLoadingFrame {
     let opacity: Double
 }
 
-struct AddressLoadingArtwork: View {
-    let frame: AddressLoadingFrame
-    let color: Color
+private struct AddressLoadingLayerRepresentable: NSViewRepresentable {
+    let input: AddressLoadingInput
+    let isSuppressed: Bool
+    let reduceMotion: Bool
+    let accentColor: NSColor
+    let colorScheme: ColorScheme
+    let colorSchemeContrast: ColorSchemeContrast
 
-    var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            let tail = min(240, max(60, width * 0.45))
-            let head = width * frame.progress + frame.exit * (tail + 16)
-            let gradient = LinearGradient(
-                stops: [
-                    .init(color: color.opacity(0), location: 0),
-                    .init(color: color.opacity(0.18), location: 0.45),
-                    .init(color: color.opacity(0.7), location: 0.82),
-                    .init(color: color, location: 1),
-                ],
-                startPoint: .leading, endPoint: .trailing
-            )
+    func makeNSView(context: Context) -> AddressLoadingLayerView {
+        AddressLoadingLayerView()
+    }
 
-            ZStack(alignment: .bottomLeading) {
-                Capsule()
-                    .fill(color.opacity(0.65))
-                    .frame(width: width * frame.progress, height: 1.5)
-                    .mask {
-                        LinearGradient(
-                            colors: [.clear, .black],
-                            startPoint: UnitPoint(x: frame.exit * 1.2 - 0.2, y: 0.5),
-                            endPoint: UnitPoint(x: frame.exit * 1.2, y: 0.5)
-                        )
-                    }
+    func updateNSView(_ nsView: AddressLoadingLayerView, context: Context) {
+        nsView.update(
+            input: input,
+            isSuppressed: isSuppressed,
+            reduceMotion: reduceMotion,
+            accentColor: accentColor,
+            colorScheme: colorScheme,
+            colorSchemeContrast: colorSchemeContrast
+        )
+    }
 
-                Capsule()
-                    .fill(gradient)
-                    .frame(width: tail, height: 5)
-                    .blur(radius: 4)
-                    .opacity(frame.glow)
-                    .offset(x: head - tail)
+    static func dismantleNSView(_ nsView: AddressLoadingLayerView, coordinator: ()) {
+        nsView.stopAnimation()
+    }
+}
 
-                Capsule()
-                    .fill(gradient)
-                    .frame(width: tail, height: 1.5)
-                    .opacity(frame.glow)
-                    .offset(x: head - tail)
+/// Core Animation implementation of the address bar loading sweep so 60 Hz frame updates mutate CALayers directly
+/// without triggering SwiftUI / AppKit layout passes across the browser window.
+@MainActor
+final class AddressLoadingLayerView: NSView {
+    private var animation = AddressLoadingAnimation()
+    private var lastInput: AddressLoadingInput?
+    private var stopAt: Double?
+    private var tickTimer: Timer?
+    private var isSuppressed = false
+    private var reduceMotion = false
+    private var accentColor: NSColor = .controlAccentColor
+    private var colorScheme: ColorScheme = .light
+    private var colorSchemeContrast: ColorSchemeContrast = .standard
 
-                Circle()
-                    .fill(color)
-                    .overlay(Circle().fill(.white.opacity(0.35)))
-                    .frame(width: 5, height: 5)
-                    .blur(radius: 2.5)
-                    .opacity(frame.glow)
-                    .offset(x: head - 2.5, y: 1.75)
-            }
-            .frame(width: width, height: geometry.size.height, alignment: .bottomLeading)
-            .opacity(frame.opacity)
+    private let contentLayer = CALayer()
+    private let trackLayer = CALayer()
+    private let trackMaskLayer = CAGradientLayer()
+    private let glowTailLayer = CAGradientLayer()
+    private let sharpTailLayer = CAGradientLayer()
+    private let headDotLayer = CALayer()
+    private let headDotHighlightLayer = CALayer()
+    private var layersConfigured = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layerUsesCoreImageFilters = true
+        configureLayersIfNeeded()
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    isolated deinit {
+        tickTimer?.invalidate()
+    }
+
+    override var isFlipped: Bool {
+        true
+    }
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func layout() {
+        super.layout()
+        renderFrame(at: ProcessInfo.processInfo.systemUptime)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyResolvedColors()
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil {
+            stopAnimation()
         }
-        .clipped()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        applyBackingScale()
+        let now = ProcessInfo.processInfo.systemUptime
+        syncTimer(at: now)
+        renderFrame(at: now)
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        applyBackingScale()
+    }
+
+    func stopAnimation() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+    }
+
+    func update(
+        input: AddressLoadingInput,
+        isSuppressed: Bool,
+        reduceMotion: Bool,
+        accentColor: NSColor,
+        colorScheme: ColorScheme = .light,
+        colorSchemeContrast: ColorSchemeContrast = .standard
+    ) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if lastInput != input {
+            let wasLoading = lastInput?.isLoading == true
+            lastInput = input
+            animation.update(input, at: now)
+            if input.isLoading {
+                stopAt = nil
+            } else if wasLoading, animation.hasProgress, !reduceMotion {
+                stopAt = now + animation.completionDuration(at: now)
+            } else if !wasLoading, let existingStop = stopAt, now < existingStop {
+                stopAt = existingStop
+            } else {
+                stopAt = now
+            }
+        }
+        self.isSuppressed = isSuppressed
+        self.reduceMotion = reduceMotion
+        self.accentColor = accentColor
+        self.colorScheme = colorScheme
+        self.colorSchemeContrast = colorSchemeContrast
+        applyResolvedColors()
+        syncTimer(at: now)
+        renderFrame(at: now)
+    }
+
+    private func configureLayersIfNeeded() {
+        guard !layersConfigured, let rootLayer = layer else { return }
+        layersConfigured = true
+        rootLayer.masksToBounds = true
+        contentLayer.masksToBounds = false
+
+        trackLayer.cornerRadius = 0.75
+        trackMaskLayer.colors = [NSColor.clear.cgColor, NSColor.black.cgColor]
+
+        glowTailLayer.locations = [0, 0.45, 0.82, 1]
+        glowTailLayer.startPoint = CGPoint(x: 0, y: 0.5)
+        glowTailLayer.endPoint = CGPoint(x: 1, y: 0.5)
+        glowTailLayer.cornerRadius = 2.5
+        if let blur = Self.gaussianBlur(radius: 4) {
+            glowTailLayer.filters = [blur]
+        }
+
+        sharpTailLayer.locations = [0, 0.45, 0.82, 1]
+        sharpTailLayer.startPoint = CGPoint(x: 0, y: 0.5)
+        sharpTailLayer.endPoint = CGPoint(x: 1, y: 0.5)
+        sharpTailLayer.cornerRadius = 0.75
+
+        headDotLayer.cornerRadius = 2.5
+        headDotHighlightLayer.frame = CGRect(x: 0, y: 0, width: 5, height: 5)
+        headDotHighlightLayer.cornerRadius = 2.5
+        headDotHighlightLayer.backgroundColor = NSColor.white.withAlphaComponent(0.35).cgColor
+        headDotLayer.addSublayer(headDotHighlightLayer)
+        if let blur = Self.gaussianBlur(radius: 2.5) {
+            headDotLayer.filters = [blur]
+        }
+
+        contentLayer.addSublayer(trackLayer)
+        contentLayer.addSublayer(glowTailLayer)
+        contentLayer.addSublayer(sharpTailLayer)
+        contentLayer.addSublayer(headDotLayer)
+        rootLayer.addSublayer(contentLayer)
+        applyBackingScale()
+        applyResolvedColors()
+    }
+
+    private func applyBackingScale() {
+        let scale = max(1, window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let targetLayers: [CALayer?] = [
+            layer, contentLayer, trackLayer, trackMaskLayer,
+            glowTailLayer, sharpTailLayer, headDotLayer, headDotHighlightLayer,
+        ]
+        for targetLayer in targetLayers.compactMap({ $0 }) {
+            targetLayer.contentsScale = scale
+        }
+    }
+
+    private func applyResolvedColors() {
+        configureLayersIfNeeded()
+        let appearanceName: NSAppearance.Name = switch (colorScheme, colorSchemeContrast) {
+        case (.dark, .increased):
+            .accessibilityHighContrastDarkAqua
+        case (.dark, _):
+            .darkAqua
+        case (_, .increased):
+            .accessibilityHighContrastAqua
+        case (_, _):
+            .aqua
+        }
+        let appearance = NSAppearance(named: appearanceName) ?? effectiveAppearance
+        var resolved = NSColor.controlAccentColor.cgColor
+        appearance.performAsCurrentDrawingAppearance {
+            resolved = accentColor.cgColor
+        }
+        let zero = resolved.copy(alpha: 0) ?? resolved
+        let low = resolved.copy(alpha: resolved.alpha * 0.18) ?? resolved
+        let high = resolved.copy(alpha: resolved.alpha * 0.7) ?? resolved
+        let stops = [zero, low, high, resolved]
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        trackLayer.backgroundColor = resolved.copy(alpha: resolved.alpha * 0.65)
+        glowTailLayer.colors = stops
+        sharpTailLayer.colors = stops
+        headDotLayer.backgroundColor = resolved
+    }
+
+    private func shouldAnimate(at now: Double) -> Bool {
+        guard window != nil, !isSuppressed, !reduceMotion else { return false }
+        if lastInput?.isLoading == true {
+            return true
+        }
+        if let stopAt, animation.hasProgress, now < stopAt {
+            return true
+        }
+        return false
+    }
+
+    private func syncTimer(at now: Double) {
+        if shouldAnimate(at: now) {
+            guard tickTimer == nil else { return }
+            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+                let keepRunning = MainActor.assumeIsolated {
+                    guard let self else {
+                        return false
+                    }
+                    self.tick()
+                    return true
+                }
+                if !keepRunning {
+                    timer.invalidate()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            tickTimer = timer
+        } else {
+            stopAnimation()
+        }
+    }
+
+    private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        renderFrame(at: now)
+        if !shouldAnimate(at: now) {
+            stopAnimation()
+        }
+    }
+
+    private func renderFrame(at now: Double) {
+        configureLayersIfNeeded()
+        guard let rootLayer = layer else { return }
+        let frame = animation.frame(at: now, reduceMotion: reduceMotion)
+        let width = bounds.width
+        let height = bounds.height
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        rootLayer.masksToBounds = true
+        contentLayer.frame = bounds
+        contentLayer.opacity = Float(frame.opacity)
+
+        guard width > 0, height > 0 else {
+            trackLayer.frame = .zero
+            glowTailLayer.frame = .zero
+            sharpTailLayer.frame = .zero
+            headDotLayer.frame = .zero
+            return
+        }
+
+        let tail = min(240, max(60, width * 0.45))
+        let head = width * frame.progress + frame.exit * (tail + 16)
+        let trackWidth = max(0, width * frame.progress)
+
+        trackLayer.frame = CGRect(x: 0, y: height - 1.5, width: trackWidth, height: 1.5)
+        if frame.exit > 0 {
+            trackMaskLayer.frame = CGRect(origin: .zero, size: trackLayer.bounds.size)
+            trackMaskLayer.startPoint = CGPoint(x: frame.exit * 1.2 - 0.2, y: 0.5)
+            trackMaskLayer.endPoint = CGPoint(x: frame.exit * 1.2, y: 0.5)
+            trackLayer.mask = trackMaskLayer
+        } else {
+            trackLayer.mask = nil
+        }
+
+        glowTailLayer.frame = CGRect(x: head - tail, y: height - 5, width: tail, height: 5)
+        glowTailLayer.opacity = Float(frame.glow)
+
+        sharpTailLayer.frame = CGRect(x: head - tail, y: height - 1.5, width: tail, height: 1.5)
+        sharpTailLayer.opacity = Float(frame.glow)
+
+        headDotLayer.frame = CGRect(x: head - 2.5, y: height - 3.25, width: 5, height: 5)
+        headDotLayer.opacity = Float(frame.glow)
+    }
+
+    private nonisolated static func gaussianBlur(radius: CGFloat) -> CIFilter? {
+        guard let filter = CIFilter(name: "CIGaussianBlur") else { return nil }
+        filter.setDefaults()
+        filter.setValue(radius, forKey: kCIInputRadiusKey)
+        return filter
     }
 }
