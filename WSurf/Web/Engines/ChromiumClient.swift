@@ -828,18 +828,15 @@ final class ChromiumClient {
             }
             let navigationType = ChromiumClient.navigationType(transition)
             return MainActor.assumeIsolated {
-                guard !client.isClosed, let page = client.page else { return 1 }
-                let sourceFrame = ExternalApp.staysInWebView(url) ? nil : page.sourceFrame(for: sourceURL)
-                guard page.navigationDecision?(
-                    navigationRequest, isMain, userGesture != 0, redirect != 0, navigationType, sourceURL, sourceFrame
-                ) != false else { return 1 }
-                guard CefRemote.allowsNavigation(to: url) else { return 1 }
-                if isMain {
-                    // Before the request is sent, so before any subresource of the new document can ask.
-                    client.fileScope.mainFrameNavigation(to: url)
-                    page.willNavigate(navigationRequest, isRedirect: redirect != 0)
-                }
-                return 0
+                client.allowsBeforeBrowse(
+                    navigationRequest,
+                    url: url,
+                    isMain: isMain,
+                    userGesture: userGesture != 0,
+                    isRedirect: redirect != 0,
+                    navigationType: navigationType,
+                    sourceURL: sourceURL
+                ) ? 0 : 1
             }
         }
         handler.pointee.on_open_urlfrom_tab = { handlerSelf, browser, frame, targetURL, disposition, userGesture in

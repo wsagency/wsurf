@@ -3,6 +3,7 @@
 
 import Foundation
 import Security
+import WebKit
 
 /// What a WebKit page's certificates add to WebKit's own `hasOnlySecureContent`, so the page is secure for credentials by the
 /// same rule as a Chromium page (`ChromiumPage.hasOnlySecureContent`): WebKit keeps its flag on a page reached past a
@@ -51,6 +52,26 @@ extension BrowserPage {
             let passed = (try? await CertificateTrust.evaluate(trust)) == true
             guard let self, self.certificateStanding.trust === trust else { return }
             self.certificateStanding.trustPassed = passed
+        }
+    }
+
+    /// Re-reads WebKit's security state at navigation boundaries so a missed or reordered KVO update cannot leave `hasOnlySecureContent` stale.
+    func syncWebKitSecurity() {
+        guard let webKit else { return }
+        if certificateStanding.webKitSecure != webKit.hasOnlySecureContent {
+            certificateStanding.webKitSecure = webKit.hasOnlySecureContent
+        }
+        let current = webKit.serverTrust
+        let sameTrust: Bool = switch (certificateStanding.trust, current) {
+        case (nil, nil):
+            true
+        case let (lhs?, rhs?):
+            lhs === rhs || CFEqual(lhs, rhs)
+        default:
+            false
+        }
+        if !sameTrust {
+            serverTrustChanged(current)
         }
     }
 }

@@ -157,6 +157,256 @@ struct ChromiumOOPPageTests {
         await rig.end()
     }
 
+    @Test func securityUpdatesAutomaticallyAcrossRemoteNavigationAndDevToolsEvents() async throws {
+        let rig = makeRig()
+        rig.native.willNavigate(URLRequest(url: URL(string: "https://login.example/")!), isRedirect: false)
+
+        func setSecurity(url: String = "https://login.example/", secure: Bool = true, certStatus: Int64 = 0, contentStatus: Int64 = 0) -> (CefRemoteMessage) -> Void {
+            { message in
+                message.set(CefRemote.Key.securityURL, url)
+                message.set(CefRemote.Key.secureConnection, secure)
+                message.set(CefRemote.Key.certStatus, certStatus)
+                message.set(CefRemote.Key.contentStatus, contentStatus)
+            }
+        }
+
+        rig.event(CefRemote.Event.address) { message in
+            message.set(CefRemote.Key.url, "https://login.example/")
+            setSecurity()(message)
+        }
+        #expect(rig.page.hasOnlySecureContent)
+
+        rig.event(CefRemote.Event.loadEnd) { message in
+            message.set(CefRemote.Key.url, "https://login.example/")
+            message.set(CefRemote.Key.status, 200)
+            setSecurity(certStatus: 1 << 2)(message)
+        }
+        #expect(!rig.page.hasOnlySecureContent)
+
+        rig.event(CefRemote.Event.loadEnd) { message in
+            message.set(CefRemote.Key.url, "https://login.example/")
+            message.set(CefRemote.Key.status, 200)
+            setSecurity(certStatus: 0)(message)
+        }
+        #expect(rig.page.hasOnlySecureContent, "loadEnd updates visible security even when navigationStarted is already false")
+
+        rig.event(CefRemote.Event.title) { message in
+            message.set(CefRemote.Key.title, "Sign In")
+            setSecurity(contentStatus: 1)(message)
+        }
+        #expect(!rig.page.hasOnlySecureContent)
+
+        rig.event(CefRemote.Event.devToolsEvent) { message in
+            message.set(CefRemote.Key.method, "Security.visibleSecurityStateChanged")
+            message.set(CefRemote.Key.data, data: Data("{}".utf8))
+            setSecurity()(message)
+        }
+        #expect(rig.page.hasOnlySecureContent)
+
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, false)
+            message.set(CefRemote.Key.canGoBack, false)
+            message.set(CefRemote.Key.canGoForward, false)
+            setSecurity(secure: false)(message)
+        }
+        #expect(!rig.page.hasOnlySecureContent)
+
+        let framePayload = try JSONSerialization.data(withJSONObject: [
+            "frame": [
+                "id": "main",
+                "loaderId": "doc-2",
+                "url": "https://login.example/next",
+                "securityOrigin": "https://login.example",
+            ],
+        ])
+        rig.event(CefRemote.Event.devToolsEvent) { message in
+            message.set(CefRemote.Key.method, "Page.frameNavigated")
+            message.set(CefRemote.Key.data, data: framePayload)
+            setSecurity(url: "https://login.example/next")(message)
+        }
+        #expect(rig.page.hasOnlySecureContent)
+
+        rig.event(CefRemote.Event.loadError) { message in
+            message.set(CefRemote.Key.code, -3)
+            message.set(CefRemote.Key.text, "ERR_ABORTED")
+            message.set(CefRemote.Key.url, "https://login.example/sub")
+            setSecurity(url: "https://login.example/next", contentStatus: 2)(message)
+        }
+        #expect(!rig.page.hasOnlySecureContent)
+        await rig.end()
+    }
+
+    @Test func refusingAnAwaitedMainFrameNavigationClearsLoadingAndRefreshesSecurity() async {
+        let rig = makeRig()
+        let currentURL = URL(string: "https://account.example/")!
+        rig.native.willNavigate(URLRequest(url: currentURL), isRedirect: false)
+        rig.event(CefRemote.Event.address) { message in
+            message.set(CefRemote.Key.url, currentURL.absoluteString)
+            message.set(CefRemote.Key.securityURL, currentURL.absoluteString)
+            message.set(CefRemote.Key.secureConnection, true)
+            message.set(CefRemote.Key.certStatus, 0)
+            message.set(CefRemote.Key.contentStatus, 0)
+        }
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, false)
+            message.set(CefRemote.Key.canGoBack, false)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+        #expect(rig.page.hasOnlySecureContent)
+
+        rig.page.load(URLRequest(url: URL(string: "https://blocked.example")!))
+        #expect(rig.page.isLoading)
+
+        rig.native.navigationDecision = { _, _, _, _, _, _, _ in false }
+        let allowed = rig.remote.remoteAllowsNavigation(to: "https://blocked.example/")
+        #expect(!allowed)
+        #expect(!rig.page.isLoading)
+        #expect(rig.page.estimatedProgress == 1)
+        #expect(rig.page.hasOnlySecureContent)
+        await rig.end()
+    }
+
+    @Test func loadErrorMatchingRequestedURLWithTrailingSlashClearsAwaitedNavigation() async {
+        let rig = makeRig()
+        rig.native.willNavigate(URLRequest(url: URL(string: "https://account.example/")!), isRedirect: false)
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, false)
+            message.set(CefRemote.Key.canGoBack, false)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+
+        rig.page.load(URLRequest(url: URL(string: "https://fail.example")!))
+        #expect(rig.page.isLoading)
+
+        rig.event(CefRemote.Event.loadError) { message in
+            message.set(CefRemote.Key.code, -105)
+            message.set(CefRemote.Key.text, "ERR_NAME_NOT_RESOLVED")
+            message.set(CefRemote.Key.url, "https://fail.example/")
+        }
+        #expect(!rig.page.isLoading)
+
+        // Confirm awaitingNativeNavigation was cleared: a subsequent stop loading event is honored instead of dropped.
+        rig.native.didStartLoad()
+        #expect(rig.page.isLoading)
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, false)
+            message.set(CefRemote.Key.canGoBack, false)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+        #expect(!rig.page.isLoading)
+        await rig.end()
+    }
+
+    @Test func externalSchemeRefusalOfMainFrameClearsLoadingAndRefreshesSecurity() async {
+        let rig = makeRig()
+        let currentURL = URL(string: "https://account.example/")!
+        rig.native.willNavigate(URLRequest(url: currentURL), isRedirect: false)
+        rig.event(CefRemote.Event.address) { message in
+            message.set(CefRemote.Key.url, currentURL.absoluteString)
+            message.set(CefRemote.Key.securityURL, currentURL.absoluteString)
+            message.set(CefRemote.Key.secureConnection, true)
+            message.set(CefRemote.Key.certStatus, 0)
+            message.set(CefRemote.Key.contentStatus, 0)
+        }
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, false)
+            message.set(CefRemote.Key.canGoBack, false)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+
+        // External scheme (`mailto:`) cancelled by the service reports via `CefRemote.Event.externalScheme`.
+        rig.page.load(URLRequest(url: URL(string: "mailto:blocked@example.com")!))
+        #expect(rig.page.isLoading)
+        rig.event(CefRemote.Event.externalScheme) { message in
+            message.set(CefRemote.Key.url, "mailto:blocked@example.com")
+            message.set(CefRemote.Key.isMain, true)
+            message.set(CefRemote.Key.userGesture, true)
+        }
+        #expect(!rig.page.isLoading)
+        #expect(rig.page.estimatedProgress == 1)
+        #expect(rig.page.hasOnlySecureContent)
+
+        // Disallowed in-web-view scheme (`javascript:`) also reports via `externalScheme` in OOP mode.
+        rig.page.load(URLRequest(url: URL(string: "javascript:void(0)")!))
+        #expect(rig.page.isLoading)
+        rig.event(CefRemote.Event.externalScheme) { message in
+            message.set(CefRemote.Key.url, "javascript:void(0)")
+            message.set(CefRemote.Key.isMain, true)
+            message.set(CefRemote.Key.userGesture, false)
+        }
+        #expect(!rig.page.isLoading)
+        #expect(rig.page.hasOnlySecureContent)
+        await rig.end()
+    }
+
+    @Test func refusingOrFailingGoBackHistoryMoveClearsLoading() async {
+        let rig = makeRig()
+        let currentURL = URL(string: "https://current.example/")!
+        rig.native.willNavigate(URLRequest(url: currentURL), isRedirect: false)
+        rig.native.startupEntry = .dropped
+        rig.event(CefRemote.Event.historyChanged, entries(["https://previous.example/", "https://current.example/"], current: 1))
+        rig.event(CefRemote.Event.address) { message in
+            message.set(CefRemote.Key.url, currentURL.absoluteString)
+            message.set(CefRemote.Key.securityURL, currentURL.absoluteString)
+            message.set(CefRemote.Key.secureConnection, true)
+            message.set(CefRemote.Key.certStatus, 0)
+            message.set(CefRemote.Key.contentStatus, 0)
+        }
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, false)
+            message.set(CefRemote.Key.canGoBack, true)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+        #expect(rig.page.canGoBack)
+
+        #expect(rig.page.goBack() != nil)
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, true)
+            message.set(CefRemote.Key.canGoBack, true)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+        #expect(rig.page.isLoading)
+        rig.native.navigationDecision = { _, _, _, _, _, _, _ in false }
+        #expect(!rig.remote.remoteAllowsNavigation(to: "https://previous.example/"))
+        #expect(!rig.page.isLoading)
+        #expect(rig.page.hasOnlySecureContent)
+
+        rig.native.navigationDecision = nil
+        #expect(rig.page.goBack() != nil)
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, true)
+            message.set(CefRemote.Key.canGoBack, true)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+        #expect(rig.page.isLoading)
+        rig.event(CefRemote.Event.loadError) { message in
+            message.set(CefRemote.Key.code, -105)
+            message.set(CefRemote.Key.text, "ERR_NAME_NOT_RESOLVED")
+            message.set(CefRemote.Key.url, "https://previous.example/")
+        }
+        #expect(!rig.page.isLoading)
+
+        rig.native.didStartLoad()
+        #expect(rig.page.isLoading)
+        rig.event(CefRemote.Event.loadingState) { message in
+            message.set(CefRemote.Key.loading, false)
+            message.set(CefRemote.Key.canGoBack, true)
+            message.set(CefRemote.Key.canGoForward, false)
+        }
+        #expect(!rig.page.isLoading)
+        await rig.end()
+    }
+
+    @Test func requestedURLMatchingHandlesDefaultPortsAndTrailingSlashes() async {
+        let rig = makeRig()
+        rig.native.requestedURL = URL(string: "https://example.com:443")!
+        #expect(rig.native.matchesRequestedURL(URL(string: "https://EXAMPLE.COM/")!))
+        rig.native.requestedURL = URL(string: "http://example.com:80/a/b")!
+        #expect(rig.native.matchesRequestedURL(URL(string: "http://example.com/a/b")!))
+        #expect(!rig.native.matchesRequestedURL(URL(string: "http://example.com/a/b/")!))
+        await rig.end()
+    }
+
     @Test func theMuteIsMirroredAndSentAndAnEventOverridesIt() async {
         let rig = makeRig()
         #expect(!rig.native.isAudioMuted)

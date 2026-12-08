@@ -132,6 +132,7 @@ struct IslandBar: View {
                     Theme.chrome(GlassPolicy.borderOpacity(contrast: contrast)),
                     lineWidth: contrast == .increased ? 1 : 0.5
                 )
+                .allowsHitTesting(false)
             }
             .shadow(color: .black.opacity(isLight ? 0.12 : 0.3), radius: 10, y: 3)
         }

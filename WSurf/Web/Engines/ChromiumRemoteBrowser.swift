@@ -332,19 +332,19 @@ final class ChromiumRemoteBrowser: ChromiumRemoteBrowserHandle {
             if message.has(CefRemote.Key.title) {
                 title = message.string(CefRemote.Key.title)
             }
-            if message.has(CefRemote.Key.securityURL) {
-                security = Security(
-                    url: URL(string: message.string(CefRemote.Key.securityURL)),
-                    secureConnection: message.bool(CefRemote.Key.secureConnection),
-                    certStatus: UInt32(truncatingIfNeeded: message.int(CefRemote.Key.certStatus)),
-                    contentStatus: UInt32(truncatingIfNeeded: message.int(CefRemote.Key.contentStatus)))
-            }
         case CefRemote.Event.muteChanged:
             isMuted = message.bool(CefRemote.Key.muted)
         case CefRemote.Event.historyChanged:
             history = message.historyEntries
         default:
             break
+        }
+        if message.has(CefRemote.Key.securityURL) {
+            security = Security(
+                url: URL(string: message.string(CefRemote.Key.securityURL)),
+                secureConnection: message.bool(CefRemote.Key.secureConnection),
+                certStatus: UInt32(truncatingIfNeeded: message.int(CefRemote.Key.certStatus)),
+                contentStatus: UInt32(truncatingIfNeeded: message.int(CefRemote.Key.contentStatus)))
         }
     }
 }
