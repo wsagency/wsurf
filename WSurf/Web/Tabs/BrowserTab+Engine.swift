@@ -163,13 +163,13 @@ extension BrowserTab {
         return liveView == nil && SiteCookies.livePage(context) != nil ? (origins, nil) : nil
     }
 
-    /// The way back from `chromiumSignInHandoff`: this tab passed a provider's page, is held in WebKit for that sign-in and
+    /// The way back from `chromiumSignInHandoff`: this tab just passed a provider's page, is held in WebKit for that sign-in and
     /// shows a page of a website the person set to Chromium, where its next tab opens signed out. The origin of that page, once
-    /// per sign-in: nil for any other tab, and for a website nobody set to Chromium (an agent window's Chromium default is not
-    /// the person's choice).
+    /// per sign-in: nil for any other tab, for a page the held tab reaches after the sign-in's return (`openSignInMirror`), and
+    /// for a website nobody set to Chromium (an agent window's Chromium default is not the person's choice).
     var signInMirrorOrigin: String? {
         guard signInEngine == .webKit, loadedEngine == .webKit, extensionBaseURL == nil, !isShowingError,
-              let mirrored = mirroredSignInOrigins else { return nil }
+              let mirrored = openSignInMirror else { return nil }
         let origin = signInOrigin
         guard !origin.isEmpty, !mirrored.contains(origin), sitePermissions.storedEngine(for: origin) == .chromium else { return nil }
         return origin

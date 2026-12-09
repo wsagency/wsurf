@@ -224,6 +224,7 @@ extension BrowserTab {
             signInEngine = engine ?? ongoing ?? .webKit
             // Each provider page may make a new session, which is copied back again (`mirrorSignInToChromium`).
             mirroredSignInOrigins = []
+            signInMirrorDeadline = now.addingTimeInterval(SignInChain.lifetime)
             signInChainOrigins = flow
             // Each provider page (a second factor, a consent screen) extends the hold, so a slow sign-in keeps its return.
             signInChainDeadline = flow.isEmpty ? nil : now.addingTimeInterval(SignInChain.lifetime)
@@ -236,9 +237,15 @@ extension BrowserTab {
             }
             signInEngine = nil
             signInChain = SignInChain()
-        } else if signInChainDeadline != nil, SitePermissions.webKitOnlyOrigins.contains(signInOrigin) {
+        } else if SitePermissions.webKitOnlyOrigins.contains(signInOrigin) {
             // The provider's callback starts a fresh window, however long the person spent on its pages.
-            signInChainDeadline = signInClock().addingTimeInterval(SignInChain.lifetime)
+            let fresh = signInClock().addingTimeInterval(SignInChain.lifetime)
+            if signInChainDeadline != nil {
+                signInChainDeadline = fresh
+            }
+            if signInMirrorDeadline != nil {
+                signInMirrorDeadline = fresh
+            }
         }
     }
 

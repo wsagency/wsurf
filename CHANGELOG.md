@@ -7,7 +7,7 @@ release notes will be added above this provenance record.
 
 ## 0.2.7 (build 39) — 2026-12-10
 
-- A website you set to Chromium stays signed in there after you sign in with Google. The sign-in still runs in WebKit; WSurf then copies that website’s session to Chromium, so its next tab opens signed in. OpenAI sign-in follows the engine you chose and moves to WebKit only for the Google step.
+- A website you set to Chromium stays signed in there after you sign in with Google. The sign-in still runs in WebKit and its tab stays there; WSurf copies the website’s session to Chromium, so the website’s next tab opens signed in. OpenAI sign-in starts in the engine you chose and moves to WebKit at the Google step.
 - First-run setup adds an animated feature tour, explains the passwords vault, and can enable the local MCP server and pair coding clients. Skip it at any step or replay it from **WSurf → Show Onboarding…**.
 - Credential export can select only the entries that are new or updated since the last export.
 - Quitting WSurf with Chromium tabs open no longer crashes during shutdown.

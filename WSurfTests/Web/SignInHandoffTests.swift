@@ -428,21 +428,41 @@ struct SignInHandoffTests {
         let browser = BrowserModel(database: .temporary(), sitePermissions: temporaryPermissions())
         defer { browser.closeAllTabs(saving: false) }
         let provider = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
-        let tab = browser.makeTab(for: try #require(URL(string: "https://app.example.com/")))
+        let app = try #require(URL(string: "https://app.example.com/"))
+        let tab = browser.makeTab(for: app)
+        var now = Date(timeIntervalSince1970: 1_000_000)
+        tab.signInClock = { now }
         tab.signInEngine = .webKit
-        #expect(tab.mirroredSignInOrigins == nil)
+        #expect(tab.openSignInMirror == nil)
         tab.noteNavigation(to: provider, startedByUser: false)
-        #expect(tab.mirroredSignInOrigins == [])
+        #expect(tab.openSignInMirror == [])
         tab.mirroredSignInOrigins = ["https://app.example.com"]
         tab.noteNavigation(to: provider, startedByUser: false)
-        #expect(tab.mirroredSignInOrigins == [], "another sign-in in the same hold is copied again")
+        #expect(tab.openSignInMirror == [], "another sign-in in the same hold is copied again")
+
+        // The window counts from the provider's last page, however long the person spent there, and then closes: the hold can
+        // outlast it, and a page the tab reaches later is not the sign-in's return.
+        tab.urlString = provider.absoluteString
+        now += SignInChain.lifetime * 3
+        #expect(tab.openSignInMirror == nil)
+        tab.noteNavigation(to: app, startedByUser: false)
+        #expect(tab.openSignInMirror == [])
+        tab.urlString = app.absoluteString
+        now += SignInChain.lifetime + 1
+        tab.noteNavigation(to: try #require(URL(string: "https://elsewhere.example.net/")), startedByUser: false)
+        #expect(tab.signInEngine == .webKit, "the hold itself goes on")
+        #expect(tab.openSignInMirror == nil)
+
+        tab.noteNavigation(to: provider, startedByUser: false)
+        #expect(tab.openSignInMirror == [])
         tab.signInEngine = nil
-        #expect(tab.mirroredSignInOrigins == nil)
+        #expect(tab.openSignInMirror == nil)
     }
 
     @Test(arguments: [
         (".google.com", "google.com"), ("accounts.google.com", "google.com"), ("mail.google.co.uk", "google.co.uk"),
         ("localhost", "localhost"), ("127.0.0.1", "127.0.0.1"), ("::1", "::1"),
+        ("a.github.io", "a.github.io"), ("x.a.github.io", "a.github.io"),
     ])
     func aWholeWebsiteMovesNotOneHost(domain: String, website: String) {
         #expect(SignInCookieHandoff.website(of: domain) == website)
