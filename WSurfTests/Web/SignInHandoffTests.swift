@@ -71,10 +71,9 @@ struct SignInHandoffTests {
     }
 
     @Test func theProviderItselfIsNeverPartOfTheChain() throws {
-        let provider = try #require(URL(string: "https://auth.openai.com/authorize?redirect_uri=https%3A%2F%2Faccounts.google.com%2Fx"))
+        let provider = try #require(URL(string: "https://accounts.google.com/authorize?redirect_uri=https%3A%2F%2Faccounts.google.com%2Fx"))
         var chain = SignInChain()
         chain.note("https://accounts.google.com", engine: .chromium, now: start)
-        chain.note("https://auth.openai.com", engine: .chromium, now: start)
         chain.note("", engine: .chromium, now: start)
         #expect(chain.isEmpty)
         #expect(chain.origins(leadingTo: provider, now: start).isEmpty)
@@ -388,6 +387,65 @@ struct SignInHandoffTests {
         // Chromium applied Lax to it; WebKit's unspecified policy would be looser.
         #expect(unspecified.domain == ".wsagency.io" && unspecified.sameSitePolicy == .sameSiteLax && !unspecified.isSecure)
         withExtendedLifetime(dataStore) {}
+    }
+
+    // MARK: Back to Chromium
+
+    /// A WebKit cookie as DevTools' `Network.setCookie` takes it: a domain cookie by its domain, a host-only one by its host's
+    /// address (`SignInHandoffLiveTests` reads both back from a real Chromium store).
+    @Test func aWebKitCookieGoesToChromiumWithItsAttributes() throws {
+        func cookie(_ properties: [HTTPCookiePropertyKey: Any]) throws -> HTTPCookie {
+            try #require(HTTPCookie(properties: [.name: "n", .value: "v", .path: "/"].merging(properties) { _, new in new }))
+        }
+        let expires = start.addingTimeInterval(3600)
+        let host = SignInCookieHandoff.chromiumParameters(
+            try cookie([.name: "__Host-s", .domain: "accounts.example.com", .secure: "TRUE", .expires: expires])
+        )
+        #expect(host["name"] as? String == "__Host-s" && host["url"] as? String == "https://accounts.example.com/")
+        #expect(host["domain"] == nil, "a domain would make it a domain cookie, which a __Host- cookie may not be")
+        #expect(host["secure"] as? Bool == true && host["httpOnly"] as? Bool == false)
+        #expect(host["sameSite"] == nil, "WebKit reports None and no policy alike: Chromium's default, Lax, is never looser")
+        #expect(host["expires"] as? Double == expires.timeIntervalSince1970)
+        let wide = SignInCookieHandoff.chromiumParameters(try cookie([
+            .domain: ".example.com", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteLax, HTTPCookiePropertyKey("HttpOnly"): "TRUE",
+        ]))
+        #expect(wide["domain"] as? String == ".example.com" && wide["url"] == nil && wide["sameSite"] as? String == "Lax")
+        #expect(wide["httpOnly"] as? Bool == true && wide["expires"] == nil, "a session cookie stays one")
+        let strict = SignInCookieHandoff.chromiumParameters(
+            try cookie([.domain: "example.com", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteStrict])
+        )
+        #expect(strict["sameSite"] as? String == "Strict")
+        let plain = SignInCookieHandoff.chromiumParameters(try cookie([.domain: "example.com"]))
+        #expect(plain["url"] as? String == "http://example.com/")
+        #expect(plain["sameSite"] == nil)
+        let loopback = SignInCookieHandoff.chromiumParameters(try cookie([.domain: "::1"]))
+        #expect(loopback["url"] as? String == "http://[::1]/")
+    }
+
+    /// Only a tab that passed the provider's page copies its session back. A hold that a restored favourite or an opener gave
+    /// it is an older sign-in, whose cookies must not replace what Chromium holds now.
+    @Test func onlyAHoldThatPassedTheProviderIsCopiedBack() throws {
+        let browser = BrowserModel(database: .temporary(), sitePermissions: temporaryPermissions())
+        defer { browser.closeAllTabs(saving: false) }
+        let provider = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
+        let tab = browser.makeTab(for: try #require(URL(string: "https://app.example.com/")))
+        tab.signInEngine = .webKit
+        #expect(tab.mirroredSignInOrigins == nil)
+        tab.noteNavigation(to: provider, startedByUser: false)
+        #expect(tab.mirroredSignInOrigins == [])
+        tab.mirroredSignInOrigins = ["https://app.example.com"]
+        tab.noteNavigation(to: provider, startedByUser: false)
+        #expect(tab.mirroredSignInOrigins == [], "another sign-in in the same hold is copied again")
+        tab.signInEngine = nil
+        #expect(tab.mirroredSignInOrigins == nil)
+    }
+
+    @Test(arguments: [
+        (".google.com", "google.com"), ("accounts.google.com", "google.com"), ("mail.google.co.uk", "google.co.uk"),
+        ("localhost", "localhost"), ("127.0.0.1", "127.0.0.1"), ("::1", "::1"),
+    ])
+    func aWholeWebsiteMovesNotOneHost(domain: String, website: String) {
+        #expect(SignInCookieHandoff.website(of: domain) == website)
     }
 
     // MARK: Profiles

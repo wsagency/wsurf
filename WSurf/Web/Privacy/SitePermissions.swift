@@ -353,9 +353,20 @@ final class SitePermissions {
     func popups(for origin: String) -> PopupPolicy? {
         popupRecords[normalize(origin)]
     }
-    /// Google sign-in requires WebKit. OpenAI starts its session before redirecting to Google,
-    /// so its sign-in origin must use that same engine from the first request.
-    nonisolated private static let builtInWebKitOnlyOrigins: Set<String> = ["https://accounts.google.com", "https://auth.openai.com"]
+    /// Google sign-in requires WebKit. A site that starts its own session before redirecting there (OpenAI) needs no entry:
+    /// the flow's cookies follow the tab to WebKit (`SignInCookieHandoff.copy`) and its session comes back (`mirror`).
+    nonisolated private static let builtInWebKitOnlyOrigins: Set<String> = {
+        // Experiment, to go once measured: `defaults write io.wsagency.wsurf experiment.chromiumSignIn -bool YES` (or the launch
+        // argument `-experiment.chromiumSignIn YES`) lifts the rule from the next launch, to see whether Google still refuses
+        // sign-in in embedded Chromium. Read once: every use of the rule sees the same answer for the whole launch.
+        UserDefaults.standard.bool(forKey: chromiumSignInKey) ? [] : ["https://accounts.google.com"]
+    }()
+
+    nonisolated static let chromiumSignInKey = "experiment.chromiumSignIn"
+
+    /// Sign-in hosts whose engine choice stays on this Mac. Versions up to 0.2.6 refuse a Chromium choice for them and then stop
+    /// reading the website settings they share, so a choice made here must never reach them.
+    nonisolated static let unsharedEngineOrigins: Set<String> = ["https://accounts.google.com", "https://auth.openai.com"]
 
     #if DEBUG
     /// A loopback origin a test adds so a local fixture plays the sign-in provider; the real providers are never loaded in tests.

@@ -163,6 +163,35 @@ extension BrowserTab {
         return liveView == nil && SiteCookies.livePage(context) != nil ? (origins, nil) : nil
     }
 
+    /// The way back from `chromiumSignInHandoff`: this tab passed a provider's page, is held in WebKit for that sign-in and
+    /// shows a page of a website the person set to Chromium, where its next tab opens signed out. The origin of that page, once
+    /// per sign-in: nil for any other tab, and for a website nobody set to Chromium (an agent window's Chromium default is not
+    /// the person's choice).
+    var signInMirrorOrigin: String? {
+        guard signInEngine == .webKit, loadedEngine == .webKit, extensionBaseURL == nil, !isShowingError,
+              let mirrored = mirroredSignInOrigins else { return nil }
+        let origin = signInOrigin
+        guard !origin.isEmpty, !mirrored.contains(origin), sitePermissions.storedEngine(for: origin) == .chromium else { return nil }
+        return origin
+    }
+
+    /// Copies the WebKit cookies of `signInMirrorOrigin`'s website to Chromium (`SignInCookieHandoff.mirror`); the tab itself
+    /// stays where it is.
+    func mirrorSignInToChromium() {
+        // ponytail: once per page origin and hold, at its first finished page. A session a page sets later by script (a token
+        // exchange after the load) is not copied; compare the website's cookies at each finished page if that turns out to matter.
+        guard let origin = signInMirrorOrigin else { return }
+        mirroredSignInOrigins?.insert(origin)
+        let context = context
+        let store = dataStore.httpCookieStore
+        Task { [weak self] in
+            // Chromium was not reachable: the tab's next page tries again.
+            if await SignInCookieHandoff.mirror(origin: origin, context: context, from: store) == nil {
+                self?.mirroredSignInOrigins?.remove(origin)
+            }
+        }
+    }
+
     /// A tab that a Chromium page opened for a WebKit-only provider continues that page's flow: its chain starts with the
     /// opener's, so the flow's cookies move to WebKit with it. Only within one profile.
     func seedSignInChain(from opener: BrowserTab, for url: URL) {

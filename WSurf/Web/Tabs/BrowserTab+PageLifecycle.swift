@@ -134,6 +134,7 @@ extension BrowserTab {
         }
         probeReader()
         offerTranslation()
+        mirrorSignInToChromium()
         onNavigationFinished?(wasRestore || isShowingError)
     }
 
@@ -221,6 +222,8 @@ extension BrowserTab {
             let now = signInClock()
             let flow = startedByUser ? [] : heldSignInChainOrigins.union(signInChain.origins(leadingTo: url, now: now))
             signInEngine = engine ?? ongoing ?? .webKit
+            // Each provider page may make a new session, which is copied back again (`mirrorSignInToChromium`).
+            mirroredSignInOrigins = []
             signInChainOrigins = flow
             // Each provider page (a second factor, a consent screen) extends the hold, so a slow sign-in keeps its return.
             signInChainDeadline = flow.isEmpty ? nil : now.addingTimeInterval(SignInChain.lifetime)

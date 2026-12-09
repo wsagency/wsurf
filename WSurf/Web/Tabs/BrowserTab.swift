@@ -306,10 +306,15 @@ final class BrowserTab: Identifiable {
                 signInChainDeadline = nil
             }
             if signInEngine != oldValue {
+                mirroredSignInOrigins = nil
                 invalidateSessionState()
             }
         }
     }
+    /// The page origins whose WebKit sign-in this hold already copied to Chromium (`mirrorSignInToChromium`). Nil until the tab
+    /// passes a provider's page in this hold: a hold that a restored favourite or an opener gave it is an older sign-in, whose
+    /// cookies must not replace what Chromium holds now.
+    @ObservationIgnored var mirroredSignInOrigins: Set<String>?
     /// The HTTP(S) origin that an inherited or same-site-promoted `signInEngine` belongs to.
     /// Keeps automatic redirect and script hops from carrying that session onto unrelated websites,
     /// while staying nil for genuine sign-in provider flows (`webKitOnlyOrigins`) so OAuth callbacks stay in-session.
