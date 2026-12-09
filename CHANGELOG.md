@@ -5,6 +5,14 @@ This file preserves release notes inherited from the upstream
 describe upstream Linen releases, not releases published by WSurf. New WSurf
 release notes will be added above this provenance record.
 
+## 0.2.7 (build 39) — 2026-12-10
+
+- A website you set to Chromium stays signed in there after you sign in with Google. The sign-in still runs in WebKit; WSurf then copies that website’s session to Chromium, so its next tab opens signed in. OpenAI sign-in follows the engine you chose and moves to WebKit only for the Google step.
+- First-run setup adds an animated feature tour, explains the passwords vault, and can enable the local MCP server and pair coding clients. Skip it at any step or replay it from **WSurf → Show Onboarding…**.
+- Credential export can select only the entries that are new or updated since the last export.
+- Quitting WSurf with Chromium tabs open no longer crashes during shutdown.
+- Loading a page no longer causes continuous layout work, the address bar shows its tooltips while a page loads, and Chromium pages keep their loading and security state accurate after redirects.
+
 ## 0.2.6 (build 38) — 2026-12-04
 
 - First-run setup includes an Apple Passwords import step with direct links to Apple’s Passwords app and Settings → Autofill.
