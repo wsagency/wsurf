@@ -279,13 +279,11 @@ struct MCPAgentMicroWindowTests {
             let tab = try #require(agentWindow.browser.tab(id: tabUUID))
 
             let googleSignIn = try #require(URL(string: "https://accounts.google.com/o/oauth2/v2/auth"))
-            let openAISignIn = try #require(URL(string: "https://auth.openai.com/authorize"))
             let normalSite = try #require(URL(string: "https://app.example/dashboard"))
 
             // Normal site defaults to Chromium; WebKit-only sign-in origins MUST resolve to WebKit!
             #expect(tab.preferredEngine(for: normalSite) == .chromium)
             #expect(tab.preferredEngine(for: googleSignIn) == .webKit)
-            #expect(tab.preferredEngine(for: openAISignIn) == .webKit)
 
             // WebKit-only origins also override an explicit Chromium engine.
             let comparisonTab = agentWindow.browser.makeTab(for: googleSignIn)

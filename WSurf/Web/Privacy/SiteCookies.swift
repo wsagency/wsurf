@@ -249,7 +249,7 @@ enum SiteCookies {
     /// Runs `body` on a page of this profile's Chromium: an open tab's page when there is one, else a hidden page, which starts
     /// Chromium if it is not running. Nil when Chromium holds nothing for the profile or cannot be reached. Callers that must not
     /// start Chromium check `chromiumAccess` first.
-    private static func withChromium<T>(
+    static func withChromium<T>(
         context: BrowserProfileContext, _ body: (ChromiumPage) async throws -> T
     ) async throws -> T? {
         if let page = livePage(context) {
