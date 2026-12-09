@@ -800,6 +800,21 @@ struct MacWebsiteSyncTests {
         await b.stores.zoom.waitForPendingSave()
         await b.stores.blocker.waitForPendingCompilation()
     }
+
+    @Test func aSignInHostsEngineStaysOnThisMac() async throws {
+        let profile = Profile.original()
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mac = try MacSettingsFixture(profile: profile, folder: folder)
+        defer { mac.cleanup() }
+        mac.stores.permissions.setEngine(.chromium, for: "https://auth.openai.com")
+        mac.stores.permissions.setEngine(.chromium, for: "https://chatgpt.com")
+        #expect(mac.stores.permissions.storedEngine(for: "https://auth.openai.com") == .chromium)
+        let keys = try Set(mac.adapter.values(for: .websiteSettings, profileID: profile.id).keys)
+        #expect(keys.contains("engine|https://chatgpt.com"))
+        #expect(!keys.contains("engine|https://auth.openai.com"))
+        await mac.stores.permissions.waitForPendingSave()
+    }
 }
 
 @MainActor

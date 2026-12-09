@@ -41,7 +41,7 @@ The following architectural decisions are finalized for MCP v2:
      3. **Sign In Myself (Take Over)** — Hands the tab to the user (`status: "waitingForUser"`).
      4. **Cancel / Decline** — Refuses without touching the form (`status: "declined"`).
 3. **Chromium default for agent-opened tabs, switchable to WebKit:**
-   - `newTab` defaults to `.chromium` when `engine` is omitted (except origins in `SitePermissions.webKitOnlyOrigins` such as `https://accounts.google.com` and `https://auth.openai.com`, which always use `.webKit`).
+   - `newTab` defaults to `.chromium` when `engine` is omitted (except origins in `SitePermissions.webKitOnlyOrigins`, which is `https://accounts.google.com`, and always use `.webKit`).
    - Any `Control`-tier caller can pass `engine: "webkit"` or `"chromium"` on `newTab` or switch an existing shared tab via `setTabEngine` to test Safari/WebKit behavior (while still enforcing `webKitOnlyOrigins`).
 4. **`credentialTainted` DevTools & scripting secret guard:**
    - Whenever a document has been filled by WSurf Vault (`requestUserLogin`) OR currently holds any non-empty sensitive secret field not explicitly approved for inspection, `evaluateScript` is denied (`status: "denied"`, `code: "protectedSecretPresent"`), `readNetwork` omits `requestBody`/`responseBody` with `"omitted: protected credential form"`, and `readConsole` suppresses object `preview` payloads.

@@ -4,6 +4,7 @@
 import Foundation
 import os
 import WebKit
+import WSurfVault
 
 /// Copies a sign-in flow's own cookies from a profile's Chromium store to its WebKit store when a Chromium tab moves to WebKit for a
 /// WebKit-only provider (`SitePermissions.webKitOnlyOrigins`). The sites that started the flow (an app's CSRF cookie, an SSO
@@ -109,5 +110,96 @@ enum SignInCookieHandoff {
             copied += 1
         }
         return copied
+    }
+
+    // MARK: Back to Chromium
+
+    /// The website a host belongs to, as cookies see it: its registrable domain, or the host itself without one (`localhost`,
+    /// an address).
+    nonisolated static func website(of host: String) -> String? {
+        let name = host.hasPrefix(".") ? String(host.dropFirst()) : host
+        return SiteCookies.canonicalHost(name).map { RelyingPartyPolicy.registrableDomain(of: $0) ?? $0 }
+    }
+
+    /// `cookie` as DevTools' `Network.setCookie` takes it, with every attribute it had in WebKit. A domain cookie (`.example.com`)
+    /// goes by its domain. A host-only cookie goes by the address of its host and no domain, which is what makes Chromium keep it
+    /// host-only and keeps a `__Host-` cookie valid; an IPv6 host needs its brackets there.
+    /// WebKit reports `SameSite=None` and no policy alike, so neither is passed on and Chromium applies its own default, Lax:
+    /// a cookie never becomes looser than its site set it.
+    nonisolated static func chromiumParameters(_ cookie: HTTPCookie) -> [String: Any] {
+        // ponytail: a cookie the site did set to None is Lax in Chromium, so a session that an embedded frame of another website
+        // reads does not follow. Needs WebKit to report the two apart.
+        var params: [String: Any] = [
+            "name": cookie.name, "value": cookie.value, "path": cookie.path,
+            "secure": cookie.isSecure, "httpOnly": cookie.isHTTPOnly,
+        ]
+        if cookie.domain.hasPrefix(".") {
+            params["domain"] = cookie.domain
+        } else {
+            let host = cookie.domain.contains(":") && !cookie.domain.hasPrefix("[") ? "[\(cookie.domain)]" : cookie.domain
+            params["url"] = "\(cookie.isSecure ? "https" : "http")://\(host)/"
+        }
+        if let expires = cookie.expiresDate {
+            params["expires"] = expires.timeIntervalSince1970
+        }
+        switch cookie.sameSitePolicy?.rawValue.lowercased() {
+        case "lax":
+            params["sameSite"] = "Lax"
+        case "strict":
+            params["sameSite"] = "Strict"
+        default:
+            break
+        }
+        return params
+    }
+
+    /// Writes `cookies` through `page` and returns how many Chromium took. A cookie Chromium refuses is skipped, so one odd
+    /// cookie does not cost the session the rest; a page that closed or a connection that ended is thrown.
+    private static func write(_ cookies: [HTTPCookie], through page: ChromiumPage, context: BrowserProfileContext) async throws -> Int {
+        var taken = 0
+        for cookie in cookies {
+            guard !context.privateSessionEnded else { break }
+            do {
+                let answer = try await page.command("Network.setCookie", params: chromiumParameters(cookie))
+                if answer["success"] as? Bool == true {
+                    taken += 1
+                }
+            } catch ChromiumError.protocolFailure {
+                continue
+            }
+        }
+        return taken
+    }
+
+    /// The way back, after the sign-in: copies the WebKit cookies of the website of `origin` from `store` into the profile's
+    /// Chromium store, replacing Chromium's own. WebKit had to finish the sign-in (the provider loads only there), so the session
+    /// exists in WebKit alone and a website set to Chromium would open signed out in its next tab. The whole website moves, so
+    /// its sibling hosts' cookies come too (for a Google service that is the Google session itself). Only that website: the
+    /// caller names the page the tab shows, never a site a page could choose. Only within one profile.
+    /// Returns how many cookies Chromium took, or nil when Chromium could not be reached, so the caller may try again.
+    static func mirror(origin: String, context: BrowserProfileContext, from store: WKHTTPCookieStore) async -> Int? {
+        // ponytail: never starts Chromium, so a sign-in finished before Chromium first runs in this launch is not copied until
+        // the tab's next page. Queue the website and copy when the profile's Chromium context starts, if that turns out to matter.
+        guard let website = URL(string: origin).flatMap(SiteCookies.host(of:)).flatMap(website(of:)), !context.privateSessionEnded,
+              SiteCookies.chromiumAccess(context, allowStartup: false) == .available else { return nil }
+        let cookies = await store.allCookies().filter { Self.website(of: $0.domain) == website }
+        guard !cookies.isEmpty else { return 0 }
+        // The page found first may be the one the tab left for WebKit, which closes under the copy: a second page takes over.
+        for attempt in 0 ..< 2 {
+            do {
+                guard let taken = try await SiteCookies.withChromium(context: context, { page in
+                    try await write(cookies, through: page, context: context)
+                }) else { return nil }
+                ChromiumRuntime.shared.flushCookieStore(contextID: context.contextID)
+                log.info("Copied \(taken, privacy: .public) of \(cookies.count, privacy: .public) sign-in cookies to Chromium")
+                return taken
+            } catch ChromiumError.closed where attempt == 0 {
+                continue
+            } catch {
+                log.error("Could not copy a sign-in to Chromium: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }
+        return nil
     }
 }

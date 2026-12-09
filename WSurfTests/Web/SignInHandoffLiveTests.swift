@@ -78,11 +78,16 @@ struct SignInHandoffLiveTests {
             case "/provider/to-sso":
                 return redirect("\(sso)/sso/callback?state=s&code=p")
             case "/provider/to-app":
-                return redirect("\(app)/app/callback?code=p")
+                return redirect("\(app)/app/callback?code=p", setting: "provider_session=g-1; Path=/; HttpOnly")
             case "/sso/callback":
                 return cookies.contains("authentik_session=sso-1") ? redirect("\(app)/app/callback?code=s") : page("SSO rejected")
             case "/app/callback":
-                return page(cookies.contains("oauth_csrf=csrf-1") ? "Signed in" : "CSRF rejected")
+                guard cookies.contains("oauth_csrf=csrf-1") else { return page("CSRF rejected") }
+                return .html("<!doctype html><title>Signed in</title><p>Signed in</p>", headers: [
+                    "Cache-Control": "no-store", "Set-Cookie": "app_session=live-1; Path=/; HttpOnly; SameSite=Lax",
+                ])
+            case "/app/whoami":
+                return page(cookies.contains("app_session=live-1") ? "Signed in" : "Signed out")
             default:
                 return nil
             }
@@ -150,6 +155,95 @@ struct SignInHandoffLiveTests {
                     // The SSO host was not part of this flow: its Chromium cookies stay there.
                     #expect(stored["sso_none"] == nil && stored["sso_strict"] == nil)
                 }
+            }
+        }
+    }
+
+    /// The way back. The person set the app to Chromium, the provider finishes the sign-in in WebKit, and the tab stays there.
+    /// Once it shows the app's page, the app's own cookies are in Chromium too, with their attributes, and the app's next tab
+    /// opens in Chromium signed in. No other website's WebKit cookies move: not the provider's, not one a page could name.
+    /// Out of process only a tab reaches Chromium's cookies, so without one open there is nothing to check.
+    @Test(.boundedWebViews, arguments: [true, false])
+    func aWebKitSignInReachesTheWebsitesChromium(withAChromiumTabOpen: Bool) async throws {
+        guard withAChromiumTabOpen || ChromiumOOP.latch.mode != .outOfProcess else { return }
+        let log = Log()
+        try await LiveWindowRig.with(engine: .chromium, respond: Self.respond(log)) { rig in
+            let port = try #require(rig.server.port).rawValue
+            let app = "http://localhost:\(port)"
+            let provider = "http://[::1]:\(port)"
+            rig.browser.sitePermissions.setEngine(.chromium, for: app)
+            try await SitePermissions.withWebKitOnlyOriginForTesting(provider) {
+                let home = try #require(URL(string: "\(app)/app/home"))
+                if withAChromiumTabOpen {
+                    let other = rig.browser.newTab(url: home)
+                    other.page.ignoresWindowOcclusion = true
+                    try #require(await waitUntil(timeout: .seconds(60)) { other.page.url == home && !other.page.isLoading })
+                }
+                let tab = rig.browser.newTab(url: home)
+                tab.page.ignoresWindowOcclusion = true
+                try #require(await waitUntil(timeout: .seconds(60)) { tab.page.url == home && !tab.page.isLoading })
+                try #require(tab.loadedEngine == .chromium)
+                // WebKit cookies of websites that are no part of this page: a Google session as WebKit holds it (a Secure domain
+                // cookie, a host-only `__Host-` one, a sibling host's) and an unrelated website. And a Secure one of the app.
+                let webKit = tab.dataStore.httpCookieStore
+                let expires = (Date().timeIntervalSince1970 + 3600).rounded()
+                for properties: [HTTPCookiePropertyKey: Any] in [
+                    [.name: "SID", .domain: ".google.com", .secure: "TRUE", .expires: Date(timeIntervalSince1970: expires)],
+                    [.name: "__Host-GAPS", .domain: "accounts.google.com", .secure: "TRUE", HTTPCookiePropertyKey("HttpOnly"): "TRUE"],
+                    [.name: "OSID", .domain: "mail.google.com", .secure: "TRUE", .sameSitePolicy: HTTPCookieStringPolicy.sameSiteStrict],
+                    [.name: "elsewhere", .domain: "elsewhere.test"],
+                    [.name: "__Host-app", .domain: "localhost", .secure: "TRUE"],
+                ] {
+                    await webKit.setCookie(try #require(HTTPCookie(properties: [.value: "w", .path: "/"].merging(properties) { _, new in new })))
+                }
+
+                let done = try #require(URL(string: "\(app)/app/callback?code=p"))
+                tab.load(try #require(URL(string: "\(app)/app/direct")))
+                let finished = await waitUntil(timeout: .seconds(60)) {
+                    tab.loadedEngine == .webKit && tab.page.url == done && !tab.page.isLoading
+                }
+                try #require(finished, "requests: \(log.paths)")
+                #expect(try await tab.page.evaluateJavaScript("document.title") as? String == "Signed in", "requests: \(log.paths)")
+
+                func chromium(_ name: String, host: String) async -> SiteCookie? {
+                    await SiteCookies.list(host: host, context: tab.context).cookies.first { $0.engine == .chromium && $0.name == name }
+                }
+                try #require(await waitUntil(timeout: .seconds(30), tick: .milliseconds(200)) {
+                    await chromium("__Host-app", host: "localhost") != nil
+                }, "the app's cookies never reached Chromium")
+                let session = try #require(await chromium("app_session", host: "localhost"))
+                #expect(session.value == "live-1" && session.domain == "localhost" && session.isHTTPOnly && session.sameSite == "Lax")
+                #expect(session.expiresDate == nil, "a session cookie stays one")
+                let own = try #require(await chromium("__Host-app", host: "localhost"))
+                #expect(own.domain == "localhost" && own.isSecure && own.path == "/" && own.sameSite == nil, "never looser than set")
+                #expect(await chromium("provider_session", host: "::1") == nil, "the provider's session stays in WebKit")
+                #expect(await chromium("SID", host: "accounts.google.com") == nil, "no other website's cookies move")
+                #expect(await chromium("elsewhere", host: "elsewhere.test") == nil)
+                #expect(tab.signInEngine == .webKit && tab.loadedEngine == .webKit, "the tab itself stays in WebKit")
+                #expect(tab.signInMirrorOrigin == nil, "once per sign-in")
+
+                let whoami = try #require(URL(string: "\(app)/app/whoami"))
+                let next = rig.browser.newTab(url: whoami)
+                next.page.ignoresWindowOcclusion = true
+                try #require(await waitUntil(timeout: .seconds(60)) { next.page.url == whoami && !next.page.isLoading })
+                #expect(next.loadedEngine == .chromium)
+                #expect(try await next.page.evaluateJavaScript("document.title") as? String == "Signed in", "requests: \(log.paths)")
+
+                // A website with sibling hosts, as a Google service's page would name it: the whole website moves, each cookie
+                // as it was.
+                #expect(await SignInCookieHandoff.mirror(origin: "https://mail.google.com", context: tab.context, from: webKit) == 3)
+                let sid = try #require(await chromium("SID", host: "mail.google.com"))
+                #expect(sid.domain == ".google.com" && sid.isSecure && sid.sameSite == nil)
+                #expect(sid.expiresDate?.timeIntervalSince1970.rounded() == expires)
+                let gaps = try #require(await chromium("__Host-GAPS", host: "accounts.google.com"))
+                #expect(gaps.domain == "accounts.google.com" && gaps.isSecure && gaps.isHTTPOnly && gaps.path == "/")
+                #expect(await chromium("__Host-GAPS", host: "mail.google.com") == nil, "a host-only cookie stays host-only")
+                #expect(await chromium("OSID", host: "mail.google.com")?.sameSite == "Strict")
+                #expect(await chromium("elsewhere", host: "elsewhere.test") == nil)
+
+                // Another sign-in in the same tab is copied again.
+                tab.noteNavigation(to: try #require(URL(string: "\(provider)/provider/to-app")), startedByUser: false)
+                #expect(tab.signInMirrorOrigin == SitePermissions.origin(for: done))
             }
         }
     }

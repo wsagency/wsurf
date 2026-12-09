@@ -93,6 +93,19 @@ struct DevModePageTests {
         !view.isInspectable && view.configuration.preferences.value(forKey: "developerExtrasEnabled") as? Bool == false
     }
 
+    // MARK: State per tab
+
+    /// Developer mode keeps its state in an Objective-C map with the tab as the key. A tab that only compares hashes to one
+    /// constant there, so each lookup walks every tab that has state.
+    @Test func aTabHashesByIdentityAsAMapKey() {
+        let rig = makeRig()
+        defer { finish(rig) }
+        let first = rig.browser.makeTab(for: nil)
+        let second = rig.browser.makeTab(for: nil)
+        #expect(Set([first, second, first]).count == 2)
+        #expect((first as AnyObject).hash != (second as AnyObject).hash)
+    }
+
     // MARK: Inspector
 
     @Test func theInspectorFollowsTheDocumentTheViewCommitted() async throws {

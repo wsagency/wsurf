@@ -354,7 +354,7 @@ final class MacSettingsSyncAdapter {
         for (site, policy) in sites.assistantRecords {
             try add("assistant", site, policy)
         }
-        for (origin, engine) in sites.engineRecords {
+        for (origin, engine) in sites.engineRecords where !SitePermissions.unsharedEngineOrigins.contains(origin) {
             try add("engine", origin, engine)
         }
         for (origin, policy) in sites.autoplayRecords {

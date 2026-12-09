@@ -190,7 +190,7 @@ struct EngineRoutingTests {
         #expect(restored.loadedEngine == .chromium)
     }
 
-    @Test(arguments: ["https://accounts.google.com", "https://auth.openai.com"])
+    @Test(arguments: ["https://accounts.google.com"])
     func websiteSettingsKeepSignInInWebKit(signIn: String) async {
         let browser = BrowserModel(database: .temporary(), sitePermissions: temporaryPermissions())
         #expect(await browser.setEngine(.chromium, for: signIn) == false)
@@ -199,7 +199,9 @@ struct EngineRoutingTests {
         #expect(!browser.sitePermissions.engineOrigins.contains(signIn))
     }
 
-    @Test func openAISignInStartsInWebKitWithAStoredChromiumChoice() throws {
+    /// OpenAI's sign-in follows its stored engine like any website. Only the Google hop moves the flow to WebKit, where its
+    /// automatic return stays (`SignInHandoffLiveTests` runs such a flow with its cookies).
+    @Test func openAISignInFollowsItsStoredEngineUntilGoogle() throws {
         let file = FileManager.default.temporaryDirectory
             .appendingPathComponent("OpenAISignIn-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: file) }
@@ -213,14 +215,14 @@ struct EngineRoutingTests {
         let callback = try #require(URL(string: "https://auth.openai.com/api/accounts/callback/google?code=fixture"))
         let chatGPT = try #require(URL(string: "https://chatgpt.com/"))
         let tab = browser.makeTab(for: start)
-        #expect(permissions.engine(for: "https://auth.openai.com") == .webKit)
+        #expect(permissions.engine(for: "https://auth.openai.com") == .chromium)
         #expect(tab.preferredEngine(for: chatGPT) == .chromium)
 
         tab.noteNavigation(to: start, startedByUser: true)
-        try #require(tab.preferredEngine(for: start) == .webKit, "Keep the session set before going to Google in WebKit")
-        #expect(tab.permitsEngineNavigation(URLRequest(url: google), isMainFrame: true))
-        #expect(tab.permitsEngineNavigation(URLRequest(url: callback), isMainFrame: true))
-        #expect(tab.permitsEngineNavigation(URLRequest(url: chatGPT), isMainFrame: true))
+        #expect(tab.preferredEngine(for: start) == .chromium)
+        tab.noteNavigation(to: google, startedByUser: false)
+        #expect(tab.signInEngine == .webKit)
+        #expect(tab.preferredEngine(for: callback) == .webKit)
         #expect(tab.preferredEngine(for: chatGPT) == .webKit)
 
         tab.noteNavigation(to: chatGPT, startedByUser: true)
@@ -285,7 +287,7 @@ struct EngineRoutingTests {
         // Nothing commits in a test, so name the page the load left, as a committed one would be.
         a.pageBeforeEngineSwitch = (url: try #require(URL(string: site)), state: nil)
         if signInInProgress {
-            let signIn = try #require(URL(string: "https://auth.openai.com/authorize"))
+            let signIn = try #require(URL(string: "https://accounts.google.com/ServiceLogin"))
             a.noteNavigation(to: signIn, startedByUser: false)
         }
         // A prompt would block on a modal alert here; Back must go straight to the page it left.
