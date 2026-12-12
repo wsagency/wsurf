@@ -676,17 +676,38 @@ struct ChromiumHistoryRestoreTests {
         }
     }
 
-    @Test func duplicateAndReopenClosedTabKeepTheLists() async throws {
+    @Test(arguments: [false, true]) func duplicateAndReopenClosedTabKeepTheLists(inherited: Bool) async throws {
         try await withRig { rig, _ in
-            let tab = try await history(in: rig, back: 1)
+            let tab: BrowserTab
+            if inherited {
+                // Reach an unconfigured host by a link, without a comparison override or saved engine for localhost.
+                let opener = rig.browser.newTab(url: try rig.server.url("/still"))
+                try #require(await waitUntil { opener.committedURL?.path == "/still" && !opener.page.isLoading })
+                let port = try #require(rig.server.port).rawValue
+                let first = try #require(URL(string: "http://localhost:\(port)/a"))
+                opener.onOpenInNewTab?(first, true)
+                tab = try #require(rig.browser.activeTab)
+                try #require(tab !== opener && tab.inheritedEngine == .chromium)
+                try #require(await settles(tab, at: "/a", back: [], forward: []))
+                for path in ["b", "c"] {
+                    let url = first.deletingLastPathComponent().appendingPathComponent(path)
+                    tab.load(url, transition: .link, startedByUser: false)
+                    try #require(await waitUntil { tab.committedURL == url && !tab.page.isLoading })
+                }
+                tab.goBack()
+            } else {
+                tab = try await history(in: rig, back: 1)
+            }
             try #require(await settles(tab, at: "/b", back: ["/a"], forward: ["/c"]), "\(lists(tab))")
             let copy = rig.browser.duplicate(tab)
+            try #require(copy.page.engine == .chromium)
             #expect(await settles(copy, at: "/b", back: ["/a"], forward: ["/c"]), "\(lists(copy))")
 
             rig.browser.close(copy)
             rig.browser.reopenLastClosedTab()
             let reopened = try #require(rig.browser.activeTab)
             #expect(reopened.id == copy.id)
+            try #require(reopened.page.engine == .chromium)
             #expect(await settles(reopened, at: "/b", back: ["/a"], forward: ["/c"]), "\(lists(reopened))")
         }
     }

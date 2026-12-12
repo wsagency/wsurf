@@ -430,6 +430,7 @@ extension BrowserModel {
         let customTitle: String
         let url: String
         let state: Data?
+        let inheritedEngine: BrowserEngine?
         let pinnedURL: URL?
         let pinnedTitle: String
         let isFavorite: Bool
@@ -448,6 +449,7 @@ extension BrowserModel {
             customTitle = tab.customTitle
             url = tab.urlString
             state = tab.sessionState
+            inheritedEngine = tab.inheritedEngine
             pinnedURL = tab.pinnedURL
             pinnedTitle = tab.pinnedTitle
             isFavorite = tab.isFavorite

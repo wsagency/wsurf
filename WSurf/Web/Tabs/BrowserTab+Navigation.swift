@@ -10,6 +10,7 @@ import WebKit
 extension BrowserTab {
     func stopLoading() {
         leavingSignIn = nil
+        signInChain.endAuthorization()
         pendingNavigationTask?.cancel()
         page.stopLoading()
         stoppedNavigation = true
@@ -73,7 +74,7 @@ extension BrowserTab {
     @discardableResult
     func load(
         _ url: URL, transition: HistoryStore.Transition = .typed, startedByUser: Bool = true, byPerson: Bool = false,
-        authorized: (@MainActor () -> Bool)? = nil
+        signInSource: BrowserTab? = nil, authorized: (@MainActor () -> Bool)? = nil
     ) -> PageNavigation? {
         guard !isClosed, authorized?() ?? true else { return nil }
         let sourceSignIn = signInEngine
@@ -89,7 +90,7 @@ extension BrowserTab {
         if !deferNavigationState {
             prepareNavigation(to: url, engine: desired, transition: transition)
         }
-        let handoff = deferNavigationState && startedByUser ? nil : chromiumSignInHandoff(to: url, engine: desired)
+        let handoff = deferNavigationState && startedByUser ? nil : chromiumSignInHandoff(to: url, engine: desired, from: signInSource)
         if liveView.map({ $0.engine != desired }) == true || retirement != nil || engineSwitchTask != nil || handoff != nil {
             lastRequestedNavigation = nil
             // A Chromium hop back through restored entries leaves a page that is ahead of the new one: Back must not return there.

@@ -151,7 +151,7 @@ extension BrowserTab {
     /// The flow's origins and the Chromium page to read their cookies from, when loading `url` in `desired` moves a sign-in from
     /// Chromium to a WebKit-only provider: this tab's Chromium page, or for a tab with no page yet (a Chromium page's pop-up,
     /// `seedSignInChain`) any live Chromium page of this profile.
-    func chromiumSignInHandoff(to url: URL, engine desired: BrowserEngine) -> (origins: Set<String>, page: ChromiumPage?)? {
+    func chromiumSignInHandoff(to url: URL, engine desired: BrowserEngine, from opener: BrowserTab? = nil) -> (origins: Set<String>, page: ChromiumPage?)? {
         guard desired == .webKit, extensionBaseURL == nil,
               SitePermissions.webKitOnlyOrigins.contains(SitePermissions.origin(for: url)) else { return nil }
         // Only the held flow's sites that Chromium served: a site this flow visited in WebKit has its fresh cookies there already.
@@ -159,6 +159,10 @@ extension BrowserTab {
         guard !origins.isEmpty else { return nil }
         if let chromium = liveView?.chromium {
             return (origins, chromium)
+        }
+        // A reused Peek can already hold a WebKit page while its opener is still in Chromium.
+        if let opener, opener.context === context, let source = opener.liveView?.chromium {
+            return (origins, source)
         }
         return liveView == nil && SiteCookies.livePage(context) != nil ? (origins, nil) : nil
     }
@@ -171,7 +175,9 @@ extension BrowserTab {
         guard signInEngine == .webKit, loadedEngine == .webKit, extensionBaseURL == nil, !isShowingError,
               let mirrored = openSignInMirror else { return nil }
         let origin = signInOrigin
-        guard !origin.isEmpty, !mirrored.contains(origin), sitePermissions.storedEngine(for: origin) == .chromium else { return nil }
+        guard !origin.isEmpty, !mirrored.contains(origin), sitePermissions.storedEngine(for: origin) == .chromium,
+              signInReturnOrigins.contains(origin) || SitePermissions.webKitOnlySites.contains(SitePermissions.site(for: origin))
+        else { return nil }
         return origin
     }
 
@@ -192,12 +198,26 @@ extension BrowserTab {
         }
     }
 
+    /// A new window can continue a login without using its source as a sidebar insertion point.
+    func inheritSignIn(from opener: BrowserTab?, for url: URL) {
+        guard let opener, opener.context === context else { return }
+        applyOpenerSignIn(opener.openerSignInContext, for: url)
+        seedSignInChain(from: opener, for: url)
+        if let engine = opener.linkInheritedEngine {
+            signInChain.routeAuthorization(to: url, engine: engine, now: signInClock())
+        }
+    }
+
     /// A tab that a Chromium page opened for a WebKit-only provider continues that page's flow: its chain starts with the
     /// opener's, so the flow's cookies move to WebKit with it. Only within one profile.
     func seedSignInChain(from opener: BrowserTab, for url: URL) {
-        guard opener.context === context, opener.loadedEngine == .chromium,
-              SitePermissions.webKitOnlyOrigins.contains(SitePermissions.origin(for: url)) else { return }
-        signInChain = opener.signInChain
+        guard opener.context === context, opener.loadedEngine == .chromium else { return }
+        if SitePermissions.webKitOnlyOrigins.contains(SitePermissions.origin(for: url)) {
+            signInChain = opener.signInChain
+        } else if SignInChain.authorizationCallback(in: url) == nil {
+            return
+        }
+        // SSO may reach the WebKit provider later. Only the actual opener can contribute its cookies.
         signInChain.note(opener.signInOrigin, engine: .chromium, now: signInClock())
     }
 

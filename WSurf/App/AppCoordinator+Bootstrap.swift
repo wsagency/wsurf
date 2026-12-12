@@ -19,7 +19,7 @@ extension AppCoordinator {
         restoring: Bool,
         show: Bool = true,
         urls: [URL] = [],
-        openerSignIn: BrowserTab.OpenerSignIn? = nil,
+        signInSource: BrowserTab? = nil,
         inheritedEngine: BrowserEngine? = nil,
         linkPlacement: BrowserModel.LinkPlacement? = nil
     ) {
@@ -49,7 +49,7 @@ extension AppCoordinator {
             browser.attachProfilePins()
             browser.sharedSpaceService?.applyCatalog(to: browser)
         }
-        openInitialURLs(urls, openerSignIn: openerSignIn, inheritedEngine: inheritedEngine, placement: linkPlacement)
+        openInitialURLs(urls, signInSource: signInSource, inheritedEngine: inheritedEngine, placement: linkPlacement)
         // The profile's pins fill a window before it has a page of its own, so the first tab would be a pin.
         if browser.activeTabID == nil {
             browser.newTab(transition: isAgentMicro ? .agent : .typed)
@@ -114,16 +114,16 @@ extension AppCoordinator {
 
     private func openInitialURLs(
         _ urls: [URL],
-        openerSignIn: BrowserTab.OpenerSignIn?,
+        signInSource: BrowserTab?,
         inheritedEngine: BrowserEngine?,
         placement: BrowserModel.LinkPlacement?
     ) {
         let transition: HistoryStore.Transition = isAgentMicro ? .agent : .link
         for url in urls.reversed() {
-            if openerSignIn != nil || inheritedEngine != nil || placement != nil {
+            if signInSource != nil || inheritedEngine != nil || placement != nil {
                 browser.openTab(
                     url,
-                    openerSignIn: openerSignIn,
+                    signInSource: signInSource,
                     inheritedEngine: inheritedEngine,
                     placement: placement,
                     transition: transition,
@@ -155,7 +155,7 @@ extension AppCoordinator {
             if isAgentMicro {
                 browser.openTab(
                     url,
-                    openerSignIn: isPrivate ? nil : tab.openerSignInContext,
+                    signInSource: isPrivate ? nil : tab,
                     placement: isPrivate ? nil : browser.linkPlacement(from: tab),
                     transition: .agent,
                     byPerson: false
