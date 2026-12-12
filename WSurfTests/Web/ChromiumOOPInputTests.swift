@@ -387,9 +387,7 @@ struct ChromiumOOPInputTests {
             <input id="z" style="position:absolute;left:20px;top:70px;width:200px;height:30px">
             """),
         "/other": .html("<!doctype html><title>Other</title><p>other"),
-        "/step1": .html("<!doctype html><title>One</title><a id=\"next\" href=\"/step2\">next</a>"),
-        "/step2": .html("<!doctype html><title>Two</title><a id=\"next\" href=\"/step3\">next</a>"),
-        "/step3": .html("<!doctype html><title>Three</title><p>three"),
+        "/step1": .html("<!doctype html><title>One</title><p>one"),
     ]
 
     @Test(.enabled(if: ChromiumServiceBundle.isPresent), .boundedWebViews)
@@ -614,15 +612,16 @@ struct ChromiumOOPInputTests {
         do {
             let window = try #require(main.nativeWindow)
             let tab = main.browser.newTab(url: first)
-            func at(_ path: String) async -> Bool {
-                let url = try? server.url(path)
-                return await waitUntil(timeout: .seconds(15)) { tab.isMaterialised && tab.page.url == url && !tab.page.isLoading }
-            }
-            try #require(await at("/step1"))
-            for (link, path) in [("next", "/step2"), ("next", "/step3")] {
-                _ = try? await tab.page.callAsyncJavaScript(
-                    "document.getElementById(id).click(); return true;", arguments: ["id": link], in: nil, contentWorld: .page, userGesture: true)
-                try #require(await at(path))
+            try #require(await waitUntil(timeout: .seconds(15)) {
+                tab.isMaterialised && tab.committedURL == first && tab.page.url == first && !tab.page.isLoading
+            })
+            // Give Chromium two real Back entries in one document. Each needs its own user activation
+            // or Chromium can skip it. The history list confirms both entries before the button is pressed.
+            let second = try server.url("/step2")
+            let third = try server.url("/step3")
+            for path in [second.path, third.path] {
+                _ = try await tab.page.callAsyncJavaScript(
+                    "history.pushState({}, '', path); return true;", arguments: ["path": path], in: nil, contentWorld: .page, userGesture: true)
             }
             try #require(tab.page.chromium?.remote?.contentView != nil, "the tab's page runs in the service")
             let browser = try #require(tab.page.chromium?.remote?.id)
@@ -631,13 +630,15 @@ struct ChromiumOOPInputTests {
                 else { return nil }
                 return reply.int(CefRemote.Key.inputEvents)
             }
-            try #require(await waitUntil { tab.canGoBack })
+            try #require(await waitUntil {
+                tab.canGoBack && tab.page.url == third && tab.page.backForwardList.backList.map(\.url) == [first, second]
+            })
             // On (the default): the window takes the button, once.
             settings.sideButtonsNavigate = true
             try Self.press(button: 3, in: window)
-            #expect(await at("/step2"), "button 3 went Back: \(tab.urlString)")
+            #expect(await waitUntil { tab.page.url == second && tab.canGoForward }, "button 3 went Back: \(tab.urlString)")
             try await Task.sleep(for: .seconds(1))
-            #expect(tab.page.url == (try server.url("/step2")), "once, not twice: \(tab.urlString)")
+            #expect(tab.page.url == second, "once, not twice: \(tab.urlString)")
             // Off: nothing moves, and nothing reaches the page.
             settings.sideButtonsNavigate = false
             let events = await inputEvents()
@@ -650,7 +651,7 @@ struct ChromiumOOPInputTests {
                 view.otherMouseUp(with: try Self.thumbButton(number))
             }
             try await Task.sleep(for: .seconds(1))
-            #expect(tab.page.url == (try server.url("/step2")), "off, neither button navigated: \(tab.urlString)")
+            #expect(tab.page.url == second, "off, neither button navigated: \(tab.urlString)")
             #expect(await inputEvents() == events, "and the page was sent nothing")
         } catch {
             failure = error
