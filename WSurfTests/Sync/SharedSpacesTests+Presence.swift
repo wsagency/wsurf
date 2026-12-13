@@ -8,8 +8,9 @@ import WSurfCore
 @testable import WSurf
 
 extension SharedSpacesTests {
-    private func connect(_ mac: Mac, id: String = UUID().uuidString) -> SyncRouter {
-        let presence = SharedTabPresence(host: mac.host) { id }
+    private func connect(_ mac: Mac, clock: TestClock = TestClock()) -> SyncRouter {
+        let id = UUID().uuidString
+        let presence = SharedTabPresence(host: mac.host, clock: clock) { id }
         mac.host.presence = presence
         presence.attach(mac.engine)
         let router = SyncRouter(state: .init(), persist: { _ in }, tabs: nil, vaults: nil, additional: [mac.host.catalog, presence])
@@ -109,7 +110,8 @@ extension SharedSpacesTests {
         let cloud = FakeSyncCloud(now: { start })
         let studio = Mac(cloud, name: "Studio", sharesSpaceTabs: true)
         let air = Mac(cloud, name: "Air", sharesSpaceTabs: true)
-        let routers = [connect(studio), connect(air)]
+        let clock = TestClock()
+        let routers = [connect(studio), connect(air, clock: clock)]
         defer { studio.finish(); air.finish(); withExtendedLifetime(routers) {} }
         let secondWindow = studio.addWindow()
         let tab = studio.browser.addPage("https://example.test/window")
@@ -137,6 +139,13 @@ extension SharedSpacesTests {
         air.host.permitsSharing = nil
         await air.host.presence?.refresh(force: true)
         #expect(copy.loadedOnOtherMacs == ["Studio"])
+        air.engine.available = false
+        await air.host.presence?.refresh(force: true)
+        #expect(copy.loadedOnOtherMacs.isEmpty)
+        air.engine.available = true
+        try #require(await waitUntil { clock.pendingCount == 1 })
+        clock.advance(by: .seconds(120))
+        #expect(await waitUntil { copy.loadedOnOtherMacs == ["Studio"] })
         let record = try #require(cloud.records(in: SharedTabPresence.zone)?.first)
         cloud.switchUser("different")
         await air.engine.simulateAccount(.switchAccounts(user: cloud.user))

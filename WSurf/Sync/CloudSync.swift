@@ -106,7 +106,7 @@ final class CloudSync {
         }
         let vaults = allowsVaults ? makeVaults() : nil
         if let spaces {
-            spaces.presence = SharedTabPresence(host: spaces, name: { DeviceInfo.tabLabel }) { InstallID.resolve(installIDs) }
+            spaces.presence = SharedTabPresence(host: spaces, name: { DeviceInfo.tabLabel }, clock: clock) { InstallID.resolve(installIDs) }
         }
         let router = SyncRouter(
             state: restored, persist: { JSONFileStore.encodeAndWrite($0, to: stateFile) }, tabs: tabs?.sync, vaults: offersMacSync ? nil : vaults,

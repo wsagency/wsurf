@@ -25,6 +25,10 @@ extension SharedSpacesTests {
         .profileWhileOwnerHasAnotherProfile, .profileBeforeAccountVerification, .spaceWhileLaunching, .gatherAfterRestart,
     ])
     func openSpaceRestoresTheSharedTabWhenItsWindowClosedOrChangedProfile(path: OpenPath) async throws {
+        // Restoring an existing installation must not animate first-run setup in each hidden test window.
+        let restore = PerfProbe.snapshotDefaults(["onboarding.completed"])
+        defer { restore() }
+        StageMode.defaults.set(true, forKey: "onboarding.completed")
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let catalog = ProfileStore(file: directory.appending(path: "profiles.json"))

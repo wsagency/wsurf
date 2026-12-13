@@ -23,6 +23,7 @@ final class SharedTabPresence: SyncZoneHandler {
 
     private weak var host: CloudSharedSpaces?
     private weak var engine: (any SyncEngine)?
+    private let clock: any Clock<Duration>
     private let resolveID: () -> String?
     private let macName: () -> String?
     private var ownID: SyncRecordID?
@@ -37,7 +38,8 @@ final class SharedTabPresence: SyncZoneHandler {
     private var revision = 0
     var now: () -> Date = Date.init
 
-    init(host: CloudSharedSpaces, name: (() -> String?)? = nil, installID: @escaping () -> String?) {
+    init(host: CloudSharedSpaces, name: (() -> String?)? = nil, clock: any Clock<Duration> = ContinuousClock(), installID: @escaping () -> String?) {
+        self.clock = clock
         macName = name ?? host.computerName
         self.host = host
         resolveID = installID
@@ -63,7 +65,7 @@ final class SharedTabPresence: SyncZoneHandler {
         return true
     }
 
-    func reset() {
+    func reset(retry: Bool = false) {
         revision += 1
         owner = nil
         fields = nil
@@ -76,12 +78,15 @@ final class SharedTabPresence: SyncZoneHandler {
         expiry?.cancel()
         expiry = nil
         host?.clearPresence()
+        if retry, host?.presenceOwner != nil {
+            scheduleHeartbeat()
+        }
     }
 
     func noteChange() {
         guard !terminating, scheduled == nil, engine != nil, owner != nil || host?.needsEngine == true else { return }
-        scheduled = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        scheduled = Task { [weak self, clock] in
+            do { try await clock.sleep(for: .seconds(1)) } catch { return }
             self?.scheduled = nil
             await self?.refresh()
         }
@@ -120,7 +125,7 @@ final class SharedTabPresence: SyncZoneHandler {
             let read = try? await engine.fetchAll(zone: Self.zone)
             guard await verified(user), host.presenceOwner == user else {
                 if owner == user {
-                    reset()
+                    reset(retry: true)
                 }
                 return
             }
@@ -140,8 +145,8 @@ final class SharedTabPresence: SyncZoneHandler {
 
     private func scheduleHeartbeat() {
         guard heartbeat == nil, !terminating else { return }
-        heartbeat = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(120)) } catch { return }
+        heartbeat = Task { [weak self, clock] in
+            do { try await clock.sleep(for: .seconds(120)) } catch { return }
             self?.heartbeat = nil
             await self?.refresh(force: true)
         }
@@ -154,8 +159,8 @@ final class SharedTabPresence: SyncZoneHandler {
         expiry?.cancel()
         if let earliest = peers.values.map(\.date).min() {
             let remaining = Self.lifetime - time.timeIntervalSince(earliest)
-            expiry = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+            expiry = Task { [weak self, clock] in
+                do { try await clock.sleep(for: .seconds(remaining)) } catch { return }
                 self?.update()
             }
         }
@@ -233,7 +238,7 @@ final class SharedTabPresence: SyncZoneHandler {
         guard let owner else { return }
         guard await verified(owner) else {
             if self.owner == owner {
-                reset()
+                reset(retry: true)
             }
             return
         }
