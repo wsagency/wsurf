@@ -129,6 +129,32 @@ struct SidebarRowRenderTests {
 
     // MARK: - Tab rows
 
+    @Test func remoteMacLabelOnlyDrawsForAnUnloadedTab() throws {
+        let fixture = makeFixture()
+        defer { fixture.tearDown() }
+        let tab = fixture.browser.addPage("https://example.test/work")
+        tab.pageTitle = "Work"
+        func trailingInk() throws -> Int {
+            let row = SidebarTabRow(tab: tab, depth: 0, context: fixture.context)
+            let (image, scale) = try rendered(sidebar(row))
+            var count = 0
+            for x in Int((rowWidth - 80) * scale)..<Int((rowWidth - 8) * scale) {
+                for y in 0..<image.pixelsHigh {
+                    if let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), !isBase(pixel) {
+                        count += 1
+                    }
+                }
+            }
+            return count
+        }
+        let blank = try trailingInk()
+        tab.remoteMacNames = ["Studio"]
+        #expect(try trailingInk() > blank + 10)
+        #expect(tab.isDeferred && !tab.isMaterialised)
+        tab.discardDeferredSession()
+        #expect(try trailingInk() == blank)
+    }
+
     @Test func theCurrentTabRowIsFilledAndAnotherIsNot() throws {
         let fixture = makeFixture()
         defer { fixture.tearDown() }

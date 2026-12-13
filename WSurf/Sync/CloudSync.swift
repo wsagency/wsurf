@@ -105,9 +105,12 @@ final class CloudSync {
             return VaultSync(host: host(), state: state, persist: { keeper.router?.setVaults($0) }, excludedProfiles: [Profile.privateID], clock: clock)
         }
         let vaults = allowsVaults ? makeVaults() : nil
+        if let spaces {
+            spaces.presence = SharedTabPresence(host: spaces, name: { DeviceInfo.tabLabel }) { InstallID.resolve(installIDs) }
+        }
         let router = SyncRouter(
             state: restored, persist: { JSONFileStore.encodeAndWrite($0, to: stateFile) }, tabs: tabs?.sync, vaults: offersMacSync ? nil : vaults,
-            additional: [spaces?.catalog as (any SyncZoneHandler)?, settings as (any SyncZoneHandler)?].compactMap { $0 }
+            additional: [spaces?.catalog as (any SyncZoneHandler)?, settings as (any SyncZoneHandler)?, spaces?.presence].compactMap { $0 }
         )
         keeper.router = router
         let cloudSync = CloudSync(router: router, tabs: tabs, vaults: vaults, sharedSpaces: spaces, settingsSync: settings, clock: clock, makeEngine: makeEngine)
@@ -374,6 +377,7 @@ final class CloudSync {
         isTerminating = true
         heartbeatTask?.cancel()
         heartbeatTask = nil
+        sharedSpaces?.presence?.setTerminating(true)
         tabs?.prepareToTerminate()
     }
 
@@ -383,6 +387,7 @@ final class CloudSync {
         if engine != nil {
             startHeartbeat()
         }
+        sharedSpaces?.presence?.setTerminating(false)
         tabs?.cancelTermination()
     }
 

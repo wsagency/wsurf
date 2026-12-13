@@ -250,7 +250,14 @@ final class BrowserTab: Identifiable {
             dialogs.cancelAll()
         }
     }
-    private(set) var loadedEngine: BrowserEngine?
+    private(set) var loadedEngine: BrowserEngine? {
+        didSet { presence?.noteChange() }
+    }
+    @ObservationIgnored weak var presence: SharedTabPresence?
+    var remoteMacNames: [String] = []
+    var loadedOnOtherMacs: [String] {
+        isDeferred ? remoteMacNames : []
+    }
     @ObservationIgnored var retiredView: BrowserPage?
     var retirementGeneration = 0
     var pageGeneration = 0 {
@@ -825,7 +832,9 @@ final class BrowserTab: Identifiable {
 
     // MARK: - Deferred restore
 
-    private(set) var isDeferred = false
+    private(set) var isDeferred = false {
+        didSet { presence?.noteChange() }
+    }
     var reclaimState: TabReclaimState {
         processState.reclaimState
     }

@@ -5,8 +5,9 @@ This file preserves release notes inherited from the upstream
 describe upstream Linen releases, not releases published by WSurf. New WSurf
 release notes will be added above this provenance record.
 
-## 0.2.8 (build 40) — 2026-12-12
+## 0.2.8 (build 40) — 2026-12-13
 
+- Name this Mac in **Settings → Sync → This Mac**. An unloaded shared tab can show **STUDIO** when your Studio recently reported it loaded. Opening the tab here hides the label.
 - When a sign-in page has a different default browser engine, WSurf keeps recognized sign-in redirects and the return to the website in the original engine. Providers that require WebKit can still switch to it. Website Settings explains why the active engine differs from the saved default.
 - Sign-ins opened in Peek or a new window can continue from the original tab in the same profile. Private windows stay separate. WSurf limits which websites can receive a session after a WebKit sign-in.
 - Duplicating or reopening a tab that inherited Chromium from a link keeps its engine and Back and Forward history. A saved engine choice for the website still takes priority.

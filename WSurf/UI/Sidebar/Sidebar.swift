@@ -545,6 +545,9 @@ struct SidebarFavoriteButton: View {
 
     private var favoriteValue: Text {
         var parts = [tab.isDeferred ? Text("Unloaded") : Text("Loaded")]
+        if let status = tab.remoteLoadDescription {
+            parts.append(Text(verbatim: status))
+        }
         if let status = style.spokenStatus {
             parts.insert(Text(status), at: 0)
         }
@@ -578,7 +581,7 @@ struct SidebarFavoriteButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(Text(verbatim: tab.title))
+        .help(tab.sidebarTabHelp)
         .accessibilityLabel(Text(verbatim: tab.title))
         .accessibilityValue(favoriteValue)
         .accessibilityAddTraits(style.isSelected ? .isSelected : [])
