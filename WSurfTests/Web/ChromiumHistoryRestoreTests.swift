@@ -676,7 +676,8 @@ struct ChromiumHistoryRestoreTests {
         }
     }
 
-    @Test(arguments: [false, true]) func duplicateAndReopenClosedTabKeepTheLists(inherited: Bool) async throws {
+    @Test(arguments: [false, true], [false, true])
+    func duplicateAndReopenClosedTabKeepTheLists(inherited: Bool, pinned: Bool) async throws {
         try await withRig { rig, _ in
             let tab: BrowserTab
             if inherited {
@@ -699,7 +700,11 @@ struct ChromiumHistoryRestoreTests {
                 tab = try await history(in: rig, back: 1)
             }
             try #require(await settles(tab, at: "/b", back: ["/a"], forward: ["/c"]), "\(lists(tab))")
+            if pinned {
+                rig.browser.pin(tab)
+            }
             let copy = rig.browser.duplicate(tab)
+            try #require(copy.isPinnedForProfile == pinned)
             try #require(copy.page.engine == .chromium)
             #expect(await settles(copy, at: "/b", back: ["/a"], forward: ["/c"]), "\(lists(copy))")
 
@@ -707,6 +712,7 @@ struct ChromiumHistoryRestoreTests {
             rig.browser.reopenLastClosedTab()
             let reopened = try #require(rig.browser.activeTab)
             #expect(reopened.id == copy.id)
+            #expect(reopened.isPinnedForProfile == pinned)
             try #require(reopened.page.engine == .chromium)
             #expect(await settles(reopened, at: "/b", back: ["/a"], forward: ["/c"]), "\(lists(reopened))")
         }
