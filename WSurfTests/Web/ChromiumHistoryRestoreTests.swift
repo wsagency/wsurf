@@ -676,20 +676,45 @@ struct ChromiumHistoryRestoreTests {
         }
     }
 
+    private func inheritedTab(in rig: LiveWindowRig) async throws -> (BrowserTab, URL) {
+        // Reach an unconfigured host by a link, without a comparison override or saved engine for localhost.
+        let opener = rig.browser.newTab(url: try rig.server.url("/still"))
+        try #require(await waitUntil { opener.committedURL?.path == "/still" && !opener.page.isLoading })
+        let port = try #require(rig.server.port).rawValue
+        let first = try #require(URL(string: "http://localhost:\(port)/a"))
+        opener.onOpenInNewTab?(first, true)
+        let tab = try #require(rig.browser.activeTab)
+        try #require(tab !== opener && tab.inheritedEngine == .chromium)
+        try #require(await settles(tab, at: "/a", back: [], forward: []))
+        return (tab, first)
+    }
+
+    @Test(arguments: [false, true])
+    func aNewlyPinnedTabKeepsItsInheritedEngineWithoutHistory(savedWebKit: Bool) async throws {
+        try await withRig { rig, _ in
+            let (tab, first) = try await inheritedTab(in: rig)
+            rig.browser.pin(tab)
+            if savedWebKit {
+                rig.browser.sitePermissions.setEngine(.webKit, for: SitePermissions.origin(for: first))
+            }
+            let expected: BrowserEngine = savedWebKit ? .webKit : .chromium
+            let copy = rig.browser.duplicate(tab)
+            #expect(copy.page.engine == expected)
+            rig.browser.close(tab)
+            rig.browser.reopenLastClosedTab()
+            let reopened = try #require(rig.browser.activeTab)
+            #expect(reopened.id == tab.id && reopened.isPinnedForProfile)
+            #expect(reopened.page.engine == expected)
+        }
+    }
+
     @Test(arguments: [false, true], [false, true])
     func duplicateAndReopenClosedTabKeepTheLists(inherited: Bool, pinned: Bool) async throws {
         try await withRig { rig, _ in
             let tab: BrowserTab
             if inherited {
-                // Reach an unconfigured host by a link, without a comparison override or saved engine for localhost.
-                let opener = rig.browser.newTab(url: try rig.server.url("/still"))
-                try #require(await waitUntil { opener.committedURL?.path == "/still" && !opener.page.isLoading })
-                let port = try #require(rig.server.port).rawValue
-                let first = try #require(URL(string: "http://localhost:\(port)/a"))
-                opener.onOpenInNewTab?(first, true)
-                tab = try #require(rig.browser.activeTab)
-                try #require(tab !== opener && tab.inheritedEngine == .chromium)
-                try #require(await settles(tab, at: "/a", back: [], forward: []))
+                let first: URL
+                (tab, first) = try await inheritedTab(in: rig)
                 for path in ["b", "c"] {
                     let url = first.deletingLastPathComponent().appendingPathComponent(path)
                     tab.load(url, transition: .link, startedByUser: false)

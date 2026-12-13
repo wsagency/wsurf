@@ -935,9 +935,8 @@ final class BrowserTab: Identifiable {
         }
         if let url {
             if isPinnedForProfile || isFavorite {
-                // End any sign-in hold. A pinned copy with Chromium history still needs its inherited engine.
-                let restoresChromium = inheritedEngine == .chromium && state.flatMap(BrowserPage.chromiumHistory(in:)) != nil
-                noteNavigation(to: url, startedByUser: true, preservesInheritedEngine: restoresChromium)
+                // A pin ends the sign-in hold. Restore its link engine even when the history lists were empty.
+                noteNavigation(to: url, startedByUser: true, preservesInheritedEngine: inheritedEngine == .chromium)
                 if let loadedEngine, loadedEngine != preferredEngine(for: url) {
                     return load(url, transition: pendingTransition, byPerson: byPerson)
                 }
