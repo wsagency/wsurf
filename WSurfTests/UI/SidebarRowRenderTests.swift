@@ -129,6 +129,40 @@ struct SidebarRowRenderTests {
 
     // MARK: - Tab rows
 
+    @Test func remoteMacLabelOnlyDrawsForAnUnloadedTab() throws {
+        let fixture = makeFixture()
+        defer { fixture.tearDown() }
+        fixture.browser.addSidebarRowTab()
+        let tab = fixture.browser.addPage("https://example.test/work")
+        tab.pageTitle = "Work"
+        func trailingPixels(_ name: String) throws -> [Int] {
+            let row = SidebarTabRow(tab: tab, depth: 0, context: fixture.context)
+            let (image, scale) = try rendered(sidebar(row))
+            if let directory = ProcessInfo.processInfo.environment["WSURF_ALIGN_EVIDENCE"] {
+                let url = URL(fileURLWithPath: directory).appending(path: name + ".png")
+                try image.representation(using: .png, properties: [:])?.write(to: url)
+            }
+            var pixels: [Int] = []
+            for x in Int((rowWidth - 80) * scale)..<Int((rowWidth - 8) * scale) {
+                for y in 0..<image.pixelsHigh {
+                    if let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) {
+                        pixels.append(Int(pixel.redComponent * 255))
+                    }
+                }
+            }
+            return pixels
+        }
+        let blank = try trailingPixels("local")
+        tab.remoteMacNames = ["Studio"]
+        let labeled = try trailingPixels("studio")
+        let changed = zip(blank, labeled).filter { abs($0 - $1) > 8 }.count
+        #expect(changed > 10)
+        #expect(tab.isDeferred && !tab.isMaterialised)
+        tab.discardDeferredSession()
+        let awake = try trailingPixels("awake")
+        #expect(zip(blank, awake).allSatisfy { abs($0 - $1) <= 8 })
+    }
+
     @Test func theCurrentTabRowIsFilledAndAnotherIsNot() throws {
         let fixture = makeFixture()
         defer { fixture.tearDown() }

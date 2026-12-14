@@ -263,7 +263,7 @@ struct SiteHandlingSection: View {
             return "This sign-in page uses WebKit to keep the same session through redirects."
         }
         let tabChoice = browser.engine(for: tab)
-        if tab.signInEngine == loaded {
+        if tab.signInEngine == loaded || tab.signInChain.authorizationPageEngine(for: siteOrigin) == loaded {
             let saved = browser.sitePermissions.engine(for: siteOrigin)
             guard loaded != saved || loaded != tabChoice else { return nil }
             return "This page stays in \(String(localized: loaded.label)) for its sign-in session. The website default is \(String(localized: saved.label))."

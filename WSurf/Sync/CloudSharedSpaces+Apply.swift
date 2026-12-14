@@ -8,7 +8,10 @@ extension CloudSharedSpaces {
     func applyCatalog(to opening: BrowserModel? = nil) {
         guard !applying else { return }
         applying = true
-        defer { applying = false }
+        defer {
+            applying = false
+            presence?.noteChange()
+        }
         for (id, profile) in profiles where links[id] != nil && !profile.isPrivate {
             var windows = profileWindows(profile)
             if let opening, opening.context.profile.id == id,

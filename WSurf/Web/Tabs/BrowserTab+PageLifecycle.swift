@@ -51,6 +51,7 @@ extension BrowserTab {
         }
         noteNavigationStarted()
         provisionalNavigation = navigation
+        signInChain.authorizationStarted(navigation?.id)
         refreshChrome()
         if let url {
             if !SystemPages.isStart(url), !isLoadingErrorPage {
@@ -150,6 +151,7 @@ extension BrowserTab {
         if let navigation, provisionalNavigation === navigation || committedNavigation === navigation {
             noteNavigationEnded()
         }
+        signInChain.authorizationFailed(navigation?.id, isCurrent: navigation != nil && provisionalNavigation === navigation)
         if provisionalNavigation === navigation {
             provisionalNavigation = nil
         }
@@ -221,8 +223,11 @@ extension BrowserTab {
             }
             let now = signInClock()
             let flow = startedByUser ? [] : heldSignInChainOrigins.union(signInChain.origins(leadingTo: url, now: now))
+            let returning = ongoing != nil && SitePermissions.webKitOnlyOrigins.contains(signInOrigin)
+                ? signInReturnOrigins : signInChain.visitedOrigins(now: now)
             signInEngine = engine ?? ongoing ?? .webKit
             // Each provider page may make a new session, which is copied back again (`mirrorSignInToChromium`).
+            signInReturnOrigins = returning
             mirroredSignInOrigins = []
             signInMirrorDeadline = now.addingTimeInterval(SignInChain.lifetime)
             signInChainOrigins = flow
@@ -282,6 +287,8 @@ extension BrowserTab {
         noteNavigation(to: url, startedByUser: false, submittingWith: canReissue ? nil : engine)
         let followsDeparture = isRedirect && navigation != nil && leavingSignIn?.navigation === navigation
         let outside = leavesSignIn || followsDeparture
+        signInChain.routeAuthorization(to: url, engine: engine, now: signInClock())
+        signInChain.authorizationStarted(navigation?.id ?? (isRedirect ? provisionalNavigation?.id : nil))
         // A reissue below records the other engine instead (`load`).
         signInChain.note(destination, engine: engine, now: signInClock())
         guard canReissue else { return true }
@@ -686,6 +693,8 @@ extension BrowserTab {
         let staysInChromium = origin.isEmpty
             || newTabDefaultEngine(for: origin) == .chromium
             || inheritedSignInEngine(for: url) == .chromium
+            || (linkInheritedEngine == .chromium && !SitePermissions.webKitOnlyOrigins.contains(origin)
+                && SignInChain.authorizationCallback(in: url) != nil)
             || (linkInheritedEngine == .chromium && sitePermissions.storedEngine(for: origin) == nil)
         guard let onNewChromiumPopup, staysInChromium else {
             openTabForChromiumWindow(url, userGesture: userGesture, click: click)
@@ -693,7 +702,7 @@ extension BrowserTab {
         }
         // Reserved for CEF's browser before its tab can show it: a page shown first would make a browser of its own.
         let popup = ChromiumPage(context: context, popup: url)
-        onNewChromiumPopup(BrowserPage(chromium: popup), click != .backgroundTab && !agentInputIsRecent)
+        onNewChromiumPopup(BrowserPage(chromium: popup), url, click != .backgroundTab && !agentInputIsRecent)
         return popup
     }
 

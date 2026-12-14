@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Mac name" : {
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naziv Maca"
+          }
+        }
+      }
+    },
+    "Loaded on %@" : {
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Učitano na računalu %@"
+          }
+        }
+      }
+    },
+    "Your other Macs show this name on shared tabs loaded here. Leave it blank to use the macOS name." : {
+      "localizations" : {
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na drugim Macovima ovaj se naziv prikazuje uz dijeljene kartice učitane na ovom Macu. Ostavite polje prazno za naziv iz macOS-a."
+          }
+        }
+      }
+    },
     "Pairing lets WSurf recognize an app. Manage its access and engine in Connected apps." : {
       "localizations" : {
         "hr" : {

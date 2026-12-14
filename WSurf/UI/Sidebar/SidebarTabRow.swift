@@ -13,6 +13,44 @@ func pinnedPageName(of tab: BrowserTab) -> String {
     return tab.pinnedURL?.host() ?? String(localized: "the pinned page")
 }
 
+extension BrowserTab {
+    var remoteLoadDescription: String? {
+        let names = loadedOnOtherMacs
+        guard !names.isEmpty else { return nil }
+        return String(localized: "Loaded on \(names.formatted(.list(type: .and)))")
+    }
+
+    var sidebarTabHelp: Text {
+        guard let detail = remoteLoadDescription else { return Text(verbatim: title) }
+        return Text(verbatim: title + "\n" + detail)
+    }
+}
+
+struct LoadedOnMacLabel: View {
+    let tab: BrowserTab
+    let color: Color
+
+    var body: some View {
+        let names = tab.loadedOnOtherMacs
+        if let first = names.first, let description = tab.remoteLoadDescription {
+            let suffix = names.count > 1 ? " +\(names.count - 1)" : ""
+            let detail = Text(verbatim: description)
+            Text(verbatim: first.uppercased() + suffix)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(color.opacity(0.10), in: RoundedRectangle(cornerRadius: 4))
+                .frame(maxWidth: 76, alignment: .trailing)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
+                .help(detail)
+                .accessibilityLabel(detail)
+        }
+    }
+}
+
 struct SidebarTabRow: View {
     let tab: BrowserTab
     let depth: Int
@@ -216,6 +254,11 @@ struct SidebarTabRow: View {
                         .lineLimit(1)
                         .sidebarRowAccessibility(style, isPlayingAudio: tab.isPlayingAudio, isMuted: tab.isMuted)
                     Spacer(minLength: 0)
+                    if !showsTrailingControls, tab.isDeferred, !tab.loadedOnOtherMacs.isEmpty,
+                       peekedTab == nil, tab.microTabID == nil, tab.processState.externalControllers.isEmpty {
+                        LoadedOnMacLabel(tab: tab, color: color)
+                            .padding(.leading, 4)
+                    }
                 }
             }
 
@@ -348,7 +391,7 @@ struct SidebarTabRow: View {
                 browser.tabRenameID = nil
             }
         }
-        .help(sidebarStyle == .icons ? Text(verbatim: tab.title) : Text(verbatim: ""))
+        .help(sidebarStyle == .icons ? tab.sidebarTabHelp : Text(verbatim: tab.remoteLoadDescription ?? ""))
         .popover(isPresented: Binding(
             get: { isRenaming && sidebarStyle == .icons },
             set: { if !$0 { commitRename() } }

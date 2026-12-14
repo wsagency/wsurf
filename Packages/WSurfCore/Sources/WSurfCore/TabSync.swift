@@ -6,26 +6,6 @@ import Foundation
 import Observation
 import os
 
-nonisolated public struct MirroredDevice: Codable, Equatable, Sendable {
-    public var info: DeviceInfo
-    public var modifiedAt: Date
-
-    public init(info: DeviceInfo, modifiedAt: Date) {
-        self.info = info
-        self.modifiedAt = modifiedAt
-    }
-}
-
-nonisolated public struct MirroredSession: Codable, Equatable, Sendable {
-    public var payload: DeviceSessionPayload
-    public var modifiedAt: Date
-
-    public init(payload: DeviceSessionPayload, modifiedAt: Date) {
-        self.payload = payload
-        self.modifiedAt = modifiedAt
-    }
-}
-
 nonisolated public struct RemoteDeviceSession: Identifiable, Equatable, Sendable {
     /// The install ID of the device.
     public var id: String
@@ -57,7 +37,7 @@ nonisolated public struct RemoteDeviceSession: Identifiable, Equatable, Sendable
 @Observable
 public final class TabSync {
     public let installID: String
-    public let device: DeviceInfo
+    public private(set) var device: DeviceInfo
     public private(set) var state: TabSyncState
     /// Nil until the engine has answered.
     public private(set) var accountAvailable: Bool?
@@ -229,6 +209,14 @@ public final class TabSync {
             let available = await engine.accountIsAvailable()
             guard self.enrollment === enrollment, accountAvailable == nil else { return }
             accountAvailable = available
+        }
+    }
+
+    public func renameDevice(_ name: String) {
+        guard device.name != name else { return }
+        device.name = name
+        if !desired.isEmpty {
+            reconcile(sharing: desired)
         }
     }
 

@@ -4,6 +4,26 @@
 import CryptoKit
 import Foundation
 
+nonisolated public struct MirroredDevice: Codable, Equatable, Sendable {
+    public var info: DeviceInfo
+    public var modifiedAt: Date
+
+    public init(info: DeviceInfo, modifiedAt: Date) {
+        self.info = info
+        self.modifiedAt = modifiedAt
+    }
+}
+
+nonisolated public struct MirroredSession: Codable, Equatable, Sendable {
+    public var payload: DeviceSessionPayload
+    public var modifiedAt: Date
+
+    public init(payload: DeviceSessionPayload, modifiedAt: Date) {
+        self.payload = payload
+        self.modifiedAt = modifiedAt
+    }
+}
+
 /// Everything `TabSync` keeps between runs. It caches what the account's private database holds, so a launch lists the other
 /// devices at once. It holds no profile identity beyond zone names, and nothing from a private window. The engine's own state
 /// belongs to `SyncRouter`.

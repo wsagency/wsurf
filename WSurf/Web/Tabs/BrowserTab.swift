@@ -250,7 +250,14 @@ final class BrowserTab: Identifiable {
             dialogs.cancelAll()
         }
     }
-    private(set) var loadedEngine: BrowserEngine?
+    private(set) var loadedEngine: BrowserEngine? {
+        didSet { presence?.noteChange() }
+    }
+    @ObservationIgnored weak var presence: SharedTabPresence?
+    var remoteMacNames: [String] = []
+    var loadedOnOtherMacs: [String] {
+        isDeferred ? remoteMacNames : []
+    }
     @ObservationIgnored var retiredView: BrowserPage?
     var retirementGeneration = 0
     var pageGeneration = 0 {
@@ -306,12 +313,15 @@ final class BrowserTab: Identifiable {
                 signInChainDeadline = nil
             }
             if signInEngine != oldValue {
+                signInReturnOrigins = []
                 mirroredSignInOrigins = nil
                 signInMirrorDeadline = nil
                 invalidateSessionState()
             }
         }
     }
+    /// Actual visits before the provider, frozen before the callback. A redirect parameter cannot authorize cookie copying.
+    @ObservationIgnored var signInReturnOrigins: Set<String> = []
     /// The page origins whose WebKit sign-in this hold already copied to Chromium (`mirrorSignInToChromium`). Nil until the tab
     /// passes a provider's page in this hold: a hold that a restored favourite or an opener gave it is an older sign-in, whose
     /// cookies must not replace what Chromium holds now.
@@ -392,6 +402,9 @@ final class BrowserTab: Identifiable {
         if let defaultEngineOverride {
             return defaultEngineOverride
         }
+        if keepingSignIn, let authorization = signInChain.authorizationEngine(for: origin, now: signInClock()) {
+            return authorization
+        }
         if let stored = sitePermissions.storedEngine(for: origin) {
             return stored
         }
@@ -417,7 +430,7 @@ final class BrowserTab: Identifiable {
     var onNavigationOutsideExtension: ((URL) -> Void)?
     var onNewWindow: ((WKWebView, Bool) -> Void)?
     /// A Chromium page's pop-up: the page that will host it, and whether to show it.
-    var onNewChromiumPopup: ((BrowserPage, Bool) -> Void)?
+    var onNewChromiumPopup: ((BrowserPage, URL, Bool) -> Void)?
     var onOpenInNewTab: ((URL, Bool) -> Void)?
     /// A tab a page's script asked for with no click behind it (`window.open` the pop-up blocker lets through): opened in the
     /// background, and never a person's action.
@@ -819,7 +832,9 @@ final class BrowserTab: Identifiable {
 
     // MARK: - Deferred restore
 
-    private(set) var isDeferred = false
+    private(set) var isDeferred = false {
+        didSet { presence?.noteChange() }
+    }
     var reclaimState: TabReclaimState {
         processState.reclaimState
     }
@@ -920,8 +935,8 @@ final class BrowserTab: Identifiable {
         }
         if let url {
             if isPinnedForProfile || isFavorite {
-                // A GET starts a new visit once there is no signed-in page to restore.
-                noteNavigation(to: url, startedByUser: true)
+                // A pin ends the sign-in hold. Restore its link engine even when the history lists were empty.
+                noteNavigation(to: url, startedByUser: true, preservesInheritedEngine: inheritedEngine == .chromium)
                 if let loadedEngine, loadedEngine != preferredEngine(for: url) {
                     return load(url, transition: pendingTransition, byPerson: byPerson)
                 }

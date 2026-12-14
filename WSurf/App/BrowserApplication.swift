@@ -601,7 +601,7 @@ final class BrowserApplication {
     @discardableResult
     func newWindow(
         opening url: URL,
-        openerSignIn: BrowserTab.OpenerSignIn?,
+        signInSource: BrowserTab?,
         inheritedEngine: BrowserEngine? = nil,
         linkPlacement: BrowserModel.LinkPlacement? = nil,
         profile: Profile,
@@ -617,7 +617,7 @@ final class BrowserApplication {
             restoring: false,
             show: show,
             urls: [url],
-            openerSignIn: openerSignIn,
+            signInSource: signInSource,
             inheritedEngine: inheritedEngine,
             linkPlacement: linkPlacement
         )

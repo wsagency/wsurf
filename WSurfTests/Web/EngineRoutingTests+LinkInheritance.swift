@@ -231,7 +231,7 @@ extension EngineRoutingTests {
 
             let agentExplicitInherited = agentCoordinator.browser.openTab(
                 unconfigured,
-                openerSignIn: nil,
+                signInSource: nil,
                 inheritedEngine: .webKit,
                 transition: .agent,
                 byPerson: false

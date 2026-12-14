@@ -37,6 +37,7 @@ extension CloudSharedSpaces {
     }
 
     func pinsChanged(in profile: Profile, store: ProfilePinStore) {
+        presence?.noteChange()
         guard !applying, isEnabled(.pins, for: profile), store.isAvailable,
               let link = links[profile.id], let group = link.profile, let library = link.pinLibrary,
               catalog.ready.contains(.pins) || !library.rows.isEmpty else { return }
@@ -209,6 +210,7 @@ extension CloudSharedSpaces {
     }
 
     func capture(_ browser: BrowserModel, renamed: SidebarItem? = nil) {
+        presence?.noteChange()
         let profile = browser.context.profile
         // A window that is applying the profile's rows captures the result once it is done.
         guard !applying, !browser.opensPrivately, !browser.isReadingSharedSession, !browser.isApplyingProfilePins, browser.sessionClosedAt == nil,

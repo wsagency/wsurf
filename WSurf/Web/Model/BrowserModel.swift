@@ -353,7 +353,7 @@ final class BrowserModel {
             url,
             activate: activate,
             after: tab,
-            openerSignIn: tab?.openerSignInContext,
+            signInSource: tab,
             inheritedEngine: tab?.linkInheritedEngine,
             byPerson: byPerson
         )
@@ -367,7 +367,7 @@ final class BrowserModel {
         _ url: URL,
         activate: Bool = true,
         after opener: BrowserTab? = nil,
-        openerSignIn: BrowserTab.OpenerSignIn?,
+        signInSource: BrowserTab?,
         inheritedEngine: BrowserEngine? = nil,
         placement: LinkPlacement? = nil,
         transition: HistoryStore.Transition = .link,
@@ -381,10 +381,7 @@ final class BrowserModel {
             opened.defaultEngineOverride = agentCompanion?.defaultEngine ?? .chromium
         }
         opened.inheritedEngine = inheritedEngine
-        opened.applyOpenerSignIn(openerSignIn, for: url)
-        if let opener {
-            opened.seedSignInChain(from: opener, for: url)
-        }
+        opened.inheritSignIn(from: signInSource, for: url)
         return open(opened, url: url, activate: activate, after: opener, transition: transition, byPerson: byPerson, hasAddress: true)
     }
 
@@ -431,8 +428,9 @@ final class BrowserModel {
             activate(opener)
             close(tab)
         }
-        tab.onNewChromiumPopup = { [weak self, weak tab] page, activate in
+        tab.onNewChromiumPopup = { [weak self, weak tab] page, url, activate in
             guard let opened = self?.newTab(activate: activate, adoptingPage: page, after: tab), let tab else { return }
+            opened.seedSignInChain(from: tab, for: url)
             self?.notePopupOpened(opened, by: tab)
         }
     }
@@ -676,15 +674,16 @@ final class BrowserModel {
         tab.signInEngine = nil
         tab.pendingOpenerSignIn = nil
         tab.inheritedEngine = opener?.linkInheritedEngine
-        tab.applyOpenerSignIn(opener?.openerSignInContext, for: url)
+        tab.signInChain = SignInChain()
+        tab.inheritSignIn(from: opener, for: url)
         if !tab.isMaterialised {
             tab.engine = tab.preferredEngine(for: url)
             if tab.inheritedEngine != nil, tab.inheritedEngine != tab.engine {
                 tab.inheritedEngine = nil
             }
         }
-        let keepsSession = tab.signInEngine != nil || tab.pendingOpenerSignIn != nil
-        tab.load(url, transition: .link, startedByUser: !keepsSession, byPerson: true)
+        let keepsSession = tab.signInEngine != nil || tab.pendingOpenerSignIn != nil || !tab.signInChain.isEmpty
+        tab.load(url, transition: .link, startedByUser: !keepsSession, byPerson: true, signInSource: opener)
     }
 
     func keepPeekTab(_ tab: BrowserTab, after opener: BrowserTab?) {
@@ -748,6 +747,7 @@ final class BrowserModel {
     @discardableResult
     func duplicate(_ tab: BrowserTab) -> BrowserTab {
         let copy = makeTab(for: URL(string: tab.urlString))
+        copy.inheritedEngine = tab.inheritedEngine
         copy.pageTitle = tab.pageTitle
         copy.customTitle = tab.customTitle
         copy.urlString = tab.urlString

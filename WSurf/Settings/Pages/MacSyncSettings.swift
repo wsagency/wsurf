@@ -18,6 +18,9 @@ struct MacSyncSettings: View {
                 settings.registerProfile?(profile)
                 settings.refreshAccountVerification()
             }
+        if !profile.isPrivate {
+            MacNameSection(cloud: CloudSync.shared)
+        }
         if profile.isPrivate {
             SettingsCard {
                 SettingsEmptyState(symbol: "person.crop.circle", title: "Switch to a regular profile to manage iCloud sync.")
@@ -43,6 +46,41 @@ struct MacSyncSettings: View {
                 SettingsEmptyState(symbol: "icloud", title: "This copy of WSurf doesn’t have access to iCloud sync.")
             }
         }
+    }
+}
+
+private struct MacNameSection: View {
+    let cloud: CloudSync?
+    @State private var draft = DeviceInfo.localName(in: StageMode.defaults) ?? ""
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        SettingsSection(title: "This Mac", symbol: "desktopcomputer") {
+            DetailRow(title: "Mac name", caption: "Your other Macs show this name on shared tabs loaded here. Leave it blank to use the macOS name.") {
+                TextField("Mac name", text: $draft, prompt: Text(verbatim: DeviceInfo.systemName ?? "Mac"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .focused($editing)
+                    .onSubmit { editing = false }
+                    .onChange(of: editing) { _, focused in
+                        if !focused {
+                            save()
+                        }
+                    }
+                    .onDisappear {
+                        if editing {
+                            save()
+                        }
+                    }
+            }
+        }
+    }
+
+    private func save() {
+        DeviceInfo.setLocalName(draft, in: StageMode.defaults)
+        draft = DeviceInfo.localName(in: StageMode.defaults) ?? ""
+        cloud?.tabs?.sync.renameDevice(DeviceInfo.computerName ?? "")
+        cloud?.sharedSpaces?.presence?.noteChange()
     }
 }
 
