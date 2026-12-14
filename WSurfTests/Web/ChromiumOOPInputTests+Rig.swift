@@ -231,6 +231,14 @@ extension ChromiumOOPInputTests {
             view.mouseUp(with: try ChromiumOOPInputTests.mouse(.leftMouseUp, x, y, in: window))
         }
 
+        func clickField(_ id: String, y: Int) async throws {
+            try #require(window.makeFirstResponder(page))
+            // A finished navigation can precede layout. Send one click, then let Chromium confirm its target before typing.
+            try #require(await waitUntil { await js("document.elementFromPoint(60, \(y))?.id") as? String == id })
+            try click(60, CGFloat(y))
+            try #require(await waitUntil { await js("document.activeElement?.id") as? String == id })
+        }
+
         func finish() async {
             window.contentView = nil
             window.close()

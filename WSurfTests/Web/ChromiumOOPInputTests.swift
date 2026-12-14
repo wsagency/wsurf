@@ -393,8 +393,7 @@ struct ChromiumOOPInputTests {
     @Test(.enabled(if: ChromiumServiceBundle.isPresent), .boundedWebViews)
     func typingWsurfIntoAFieldGivesItsValueAndTheServiceHasTheInputStats() async throws {
         try await withLive("/input") { live in
-            try #require(live.window.makeFirstResponder(live.page))
-            try live.click(60, 35)
+            try await live.clickField("f", y: 35)
             for (character, code) in [("w", UInt16(13)), ("s", 1), ("u", 32), ("r", 15), ("f", 3)] {
                 live.view?.keyDown(with: try Self.key(character, code: code, in: live.window))
                 live.view?.keyUp(with: try Self.key(character, code: code, type: .keyUp, in: live.window))
@@ -485,9 +484,7 @@ struct ChromiumOOPInputTests {
             live.window.contentView?.addSubview(field)
             view.nextKeyView = field
             field.nextKeyView = view
-            try #require(live.window.makeFirstResponder(live.page))
-            try live.click(60, 85)
-            #expect(await live.js("document.activeElement.id") as? String == "z")
+            try await live.clickField("z", y: 85)
             view.keyDown(with: try Self.key("\t", code: 48, in: live.window))
             view.keyUp(with: try Self.key("\t", code: 48, type: .keyUp, in: live.window))
             #expect(await waitUntil { live.window.firstResponder !== view }, "the first responder is still the page's view")
@@ -500,8 +497,7 @@ struct ChromiumOOPInputTests {
     func aPeriodTypedIntoTheMiddleOfTextInsertsAndDoesNotDelete() async throws {
         try await withLive("/input") { live in
             let view = try #require(live.view)
-            try #require(live.window.makeFirstResponder(live.page))
-            try live.click(60, 35)
+            try await live.clickField("f", y: 35)
             for (character, code) in [("a", UInt16(0)), ("b", 11)] {
                 view.keyDown(with: try Self.key(character, code: code, in: live.window))
                 view.keyUp(with: try Self.key(character, code: code, type: .keyUp, in: live.window))
@@ -542,8 +538,7 @@ struct ChromiumOOPInputTests {
         try await withMenu { hits in
             try await withLive("/input") { live in
                 let view = try #require(live.view)
-                try #require(live.window.makeFirstResponder(live.page))
-                try live.click(60, 35)
+                try await live.clickField("f", y: 35)
                 for (character, code) in [("w", UInt16(13)), ("s", 1), ("u", 32)] {
                     view.keyDown(with: try Self.key(character, code: code, in: live.window))
                     view.keyUp(with: try Self.key(character, code: code, type: .keyUp, in: live.window))
