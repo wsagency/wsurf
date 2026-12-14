@@ -48,6 +48,7 @@ nonisolated struct SharedProfileLinks: Codable, Equatable {
 @Observable
 final class CloudSharedSpaces {
     let catalog: SharedCatalogSync
+    @ObservationIgnored var presence: SharedTabPresence?
     var onNeedsEngine: (() -> Void)?
     enum AccountVerification {
         case checking
@@ -71,7 +72,10 @@ final class CloudSharedSpaces {
     var applying = false
     var pinLibraryFailures: Set<UUID> = []
     var links: [UUID: SharedProfileLinks] {
-        didSet { storage.data.links = links }
+        didSet {
+            storage.data.links = links
+            presence?.noteChange()
+        }
     }
 
     @ObservationIgnored private let storage: SharedCatalogStorage
@@ -111,6 +115,7 @@ final class CloudSharedSpaces {
         }
         catalog.onAccountChange = { [weak self] oldUser in
             guard let self else { return }
+            presence?.reset()
             settingsAccount = nil
             pinLibraryFailures = []
             if !storage.applyingOptOuts {
@@ -149,7 +154,7 @@ final class CloudSharedSpaces {
         return result
     }
 
-    private func isLive(_ id: UUID) -> Bool {
+    func isLive(_ id: UUID) -> Bool {
         id == Profile.originalID || (id != Profile.privateID && liveProfiles()?.contains(where: { $0.id == id }) == true)
     }
 
@@ -160,6 +165,7 @@ final class CloudSharedSpaces {
     func attach(_ engine: any SyncEngine) {
         self.engine = engine
         catalog.attach(engine)
+        presence?.attach(engine)
     }
 
     func beat() {
@@ -172,7 +178,10 @@ final class CloudSharedSpaces {
     }
 
     func refresh() async {
-        guard retryOptOuts(), needsEngine, await catalog.verifyAccount() else { return }
+        guard retryOptOuts(), needsEngine, await catalog.verifyAccount() else {
+            presence?.update()
+            return
+        }
         if !catalog.ready.contains(.pins) {
             for profile in profiles.values where links[profile.id]?.sharesPinLibrary == true && isEnabled(.pins, for: profile) {
                 pinsChanged(in: profile, store: pins(profile))
@@ -182,6 +191,7 @@ final class CloudSharedSpaces {
             try? await catalog.prepare(category)
         }
         guard needsEngine else { return }
+        await presence?.refresh()
         catalog.enqueue()
         try? await engine?.sendNow()
         try? await engine?.fetchNow()
@@ -252,6 +262,7 @@ final class CloudSharedSpaces {
     }
 
     func pause(_ category: SharedCatalogCategory, for profile: Profile) {
+        defer { presence?.update() }
         if catalog.enabled(category, for: profile.id) {
             storage.pending.insert(.init(category: category, profile: profile.id))
             catalog.setEnabled(false, category, for: profile.id)

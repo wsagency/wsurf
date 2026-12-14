@@ -19,6 +19,7 @@ extension BrowserModel {
     func restoreClosedTab(_ record: ClosedTab, byPerson: Bool = false) {
         guard tabsByID[record.id] == nil else { return }
         let tab = makeTab(for: URL(string: record.url), id: record.id, restoring: true)
+        tab.inheritedEngine = record.inheritedEngine
         tab.pageTitle = record.pageTitle
         tab.customTitle = record.customTitle
         tab.urlString = record.url

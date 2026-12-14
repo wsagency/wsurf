@@ -79,6 +79,79 @@ struct SignInHandoffTests {
         #expect(chain.origins(leadingTo: provider, now: start).isEmpty)
     }
 
+    @Test func authorizationRouteIsLimitedToTheProviderAndItsWebCallback() throws {
+        let provider = "https://login.example.net"
+        let app = "https://app.example.org"
+        let startURL = try #require(URL(string: "\(provider)/authorize?client_id=test&redirect_uri=\(app)/callback"))
+        let challenge = try #require(URL(string: "\(provider)/challenge"))
+        let away = try #require(URL(string: "https://elsewhere.test/"))
+        var chain = SignInChain()
+        chain.routeAuthorization(to: startURL, engine: .chromium, now: start)
+        chain.routeAuthorization(to: challenge, engine: .chromium, now: start)
+        #expect(chain.authorizationEngine(for: provider, now: start) == .chromium)
+        #expect(chain.authorizationEngine(for: app, now: start) == .chromium)
+        #expect(chain.authorizationEngine(for: app, now: start.addingTimeInterval(SignInChain.lifetime)) == nil)
+        #expect(chain.visitedOrigins(now: start).isEmpty)
+        chain.routeAuthorization(to: away, engine: .chromium, now: start)
+        #expect(chain.authorizationEngine(for: provider, now: start) == nil)
+        #expect(chain.authorizationEngine(for: app, now: start) == nil)
+        for query in ["redirect_uri=\(app)", "client_id=&redirect_uri=\(app)", "client_id=app&redirect_uri=custom:app", "continue=\(app)"] {
+            let url = try #require(URL(string: "\(provider)/authorize?\(query)"))
+            #expect(SignInChain.authorizationCallback(in: url) == nil)
+        }
+        let google = try #require(URL(string: "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmail.google.com"))
+        #expect(SignInChain.authorizationCallback(in: google) == "https://mail.google.com")
+        chain.routeAuthorization(to: google, engine: .chromium, now: start)
+        #expect(chain.authorizationEngine(for: "https://accounts.google.com", now: start) == nil)
+    }
+
+    @Test(.boundedWebViews) func aLinkedOAuthPageRespectsExplicitChoicesAndFreshVisits() throws {
+        let app = try #require(URL(string: "https://app.example.com/home"))
+        let provider = try #require(URL(string: "https://id.example.net/auth?client_id=x&redirect_uri=https://app.example.com/return"))
+        let permissions = temporaryPermissions()
+        permissions.setEngine(.chromium, for: SitePermissions.origin(for: app))
+        permissions.setEngine(.webKit, for: SitePermissions.origin(for: provider))
+        let browser = BrowserModel(database: .temporary(), sitePermissions: permissions)
+        defer { browser.closeAllTabs(saving: false) }
+        let opener = browser.makeTab(for: app)
+        browser.tabs.append(opener)
+        opener.committedURL = app
+        opener.urlString = app.absoluteString
+        try #require(opener.page.engine == .chromium)
+        let tab = browser.makeTab(for: provider)
+        tab.inheritSignIn(from: opener, for: provider)
+        #expect(tab.preferredEngine(for: provider) == .chromium)
+        tab.pinnedEngine = (SitePermissions.origin(for: provider), .webKit)
+        #expect(tab.preferredEngine(for: provider) == .webKit)
+        tab.pinnedEngine = nil
+        tab.noteNavigation(to: provider, startedByUser: true)
+        #expect(tab.preferredEngine(for: provider) == .webKit)
+    }
+
+    @Test(.boundedWebViews) func abandoningAuthorizationRestoresTheProviderPreference() throws {
+        let browser = BrowserModel(database: .temporary(), sitePermissions: temporaryPermissions())
+        defer { browser.closeAllTabs(saving: false) }
+        let tab = browser.newTab()
+        let login = try #require(URL(string: "https://id.example.net/auth?client_id=x&redirect_uri=https://app.example.com/return"))
+        let ordinary = try #require(URL(string: "https://id.example.net/help"))
+        browser.sitePermissions.setEngine(.chromium, for: SitePermissions.origin(for: login))
+        let first = PageNavigation()
+        try #require(tab.permitsEngineNavigation(URLRequest(url: login), isMainFrame: true, navigation: first))
+        tab.navigationStarted(first, url: login)
+        #expect(tab.preferredEngine(for: ordinary) == .webKit)
+        tab.stopLoading()
+        #expect(tab.preferredEngine(for: ordinary) == .chromium)
+        let next = PageNavigation()
+        try #require(tab.permitsEngineNavigation(URLRequest(url: login), isMainFrame: true, navigation: next))
+        tab.navigationFailed(first, error: URLError(.cancelled))
+        #expect(tab.preferredEngine(for: ordinary) == .webKit)
+        tab.navigationStarted(next, url: login)
+        tab.navigationFailed(first, error: URLError(.cancelled))
+        #expect(tab.preferredEngine(for: ordinary) == .webKit)
+        tab.navigationFailed(next, error: URLError(.cancelled))
+        #expect(tab.preferredEngine(for: ordinary) == .chromium)
+    }
+
     // MARK: Continuity
 
     /// app.example.com -> sso.company.io -> provider -> sso.company.io -> app.example.com stays in WebKit, including the person's
@@ -420,6 +493,28 @@ struct SignInHandoffTests {
         #expect(plain["sameSite"] == nil)
         let loopback = SignInCookieHandoff.chromiumParameters(try cookie([.domain: "::1"]))
         #expect(loopback["url"] as? String == "http://[::1]/")
+    }
+
+    @Test(.boundedWebViews) func aProviderCannotNameAnUnvisitedWebsiteForCookieCopying() throws {
+        let permissions = temporaryPermissions()
+        let app = try #require(URL(string: "https://app.example.com/"))
+        let other = try #require(URL(string: "https://other.example.net/"))
+        let provider = try #require(URL(string: "https://accounts.google.com/o/oauth2/auth?redirect_uri=https://other.example.net/"))
+        let browser = BrowserModel(database: .temporary(), sitePermissions: permissions)
+        defer { browser.closeAllTabs(saving: false) }
+        let tab = browser.makeTab(for: provider)
+        browser.tabs.append(tab)
+        try #require(tab.page.engine == .webKit)
+        for url in [app, other] {
+            permissions.setEngine(.chromium, for: SitePermissions.origin(for: url))
+        }
+        tab.signInChain.note(SitePermissions.origin(for: app), engine: .chromium)
+        tab.noteNavigation(to: provider, startedByUser: false)
+        tab.committedURL = app
+        #expect(tab.signInMirrorOrigin == SitePermissions.origin(for: app))
+        tab.noteNavigation(to: other, startedByUser: false)
+        tab.committedURL = other
+        #expect(tab.signInMirrorOrigin == nil)
     }
 
     /// Only a tab that passed the provider's page copies its session back. A hold that a restored favourite or an opener gave

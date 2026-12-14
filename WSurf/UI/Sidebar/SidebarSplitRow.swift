@@ -344,6 +344,9 @@ private struct SplitRowCell: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .mask(alignment: .leading) { titleMask }
                     .sidebarTitleCentered()
+                if !hovering, tab.isDeferred, !tab.loadedOnOtherMacs.isEmpty {
+                    LoadedOnMacLabel(tab: tab, color: ink.text)
+                }
             }
         }
         .overlay(alignment: .trailing) {
@@ -361,6 +364,7 @@ private struct SplitRowCell: View {
         .sidebarInverse(ink, in: shape)
         .sidebarHoverFill(isHovering: answersAlone && hovering && style.emphasis != .current, in: shape)
         .contentShape(Rectangle())
+        .help(showsTitle ? Text(verbatim: tab.remoteLoadDescription ?? "") : tab.sidebarTabHelp)
         .onTapGesture { onTap(tab) }
         .onMiddleClick {
             coordinator.tabPreview.dismiss()

@@ -214,6 +214,7 @@ extension BrowserModel {
         }
         for tab in context.tabs(sharingSitePermissionsWith: self) where siteOrigin(for: tab) == canonical {
             tab.inheritedEngine = nil
+            tab.signInChain.endAuthorization()
         }
         if let engine {
             sitePermissions.setEngine(engine, for: canonical)
@@ -281,7 +282,7 @@ extension BrowserModel {
         // A comparison tab, an explicit tab choice, an agent default and a live sign-in chain keep their current engine.
         for tab in tabs where siteOrigin(for: tab) == origin && tab.isMaterialised && tab.engineOverride == nil
             && tab.defaultEngineOverride == nil && tab.pinnedEngine?.origin != origin && tab.signInEngine == nil {
-            guard tab.page.engine != engine else { continue }
+            guard tab.page.engine != engine, tab.signInChain.authorizationEngine(for: origin, now: tab.signInClock()) == nil else { continue }
             _ = await tab.switchEngine(to: engine)
         }
     }

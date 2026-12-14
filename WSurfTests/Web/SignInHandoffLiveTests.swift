@@ -69,6 +69,10 @@ struct SignInHandoffLiveTests {
                 ])
             case "/app/start":
                 return redirect("\(sso)/sso/authorize", setting: "oauth_csrf=csrf-1; Path=/; HttpOnly; SameSite=Lax")
+            case "/app/oauth":
+                let callback = encoded("\(app)/app/callback")
+                return redirect("\(provider)/provider/to-app?client_id=fixture&response_type=code&redirect_uri=\(callback)",
+                                setting: "oauth_csrf=csrf-1; Path=/; HttpOnly; SameSite=Lax")
             case "/app/direct":
                 return redirect("\(provider)/provider/to-app?redirect_uri=\(encoded("\(app)/app/callback"))",
                                 setting: "oauth_csrf=csrf-1; Path=/; HttpOnly; SameSite=Lax")
@@ -91,6 +95,38 @@ struct SignInHandoffLiveTests {
             default:
                 return nil
             }
+        }
+    }
+
+    @Test(.boundedWebViews, arguments: [BrowserEngine.chromium, .webKit])
+    func oauthKeepsTheOriginalPageDespiteADifferentProviderPreference(engine: BrowserEngine) async throws {
+        let log = Log()
+        try await LiveWindowRig.with(engine: engine, respond: Self.respond(log)) { rig in
+            let port = try #require(rig.server.port).rawValue
+            let app = "http://localhost:\(port)"
+            let provider = "http://[::1]:\(port)"
+            let other: BrowserEngine = engine == .chromium ? .webKit : .chromium
+            rig.browser.sitePermissions.setEngine(engine, for: app)
+            rig.browser.sitePermissions.setEngine(other, for: provider)
+            let home = try #require(URL(string: "\(app)/app/home"))
+            let tab = rig.browser.newTab(url: home)
+            let original = tab.page
+            original.ignoresWindowOcclusion = true
+            try #require(await waitUntil(timeout: .seconds(30)) { original.url == home && !original.isLoading })
+            try #require(tab.loadedEngine == engine && tab.engineOverride == nil)
+            tab.load(try #require(URL(string: "\(app)/app/oauth")))
+            let done = try #require(URL(string: "\(app)/app/callback?code=p"))
+            try #require(await waitUntil(timeout: .seconds(30)) {
+                tab.page !== original || (tab.page.url == done && !tab.page.isLoading)
+            }, "requests: \(log.paths)")
+            try #require(tab.page === original, "the provider bounced the sign-in out of \(engine)")
+            #expect(try await tab.page.evaluateJavaScript("document.title") as? String == "Signed in")
+            #expect(log.paths.filter { $0 == "/provider/to-app" }.count == 1)
+            #expect(tab.openSignInMirror == nil)
+            let direct = try #require(URL(string: "\(provider)/app/home"))
+            tab.load(direct, byPerson: true)
+            _ = await tab.waitForPendingNavigation()
+            #expect(tab.loadedEngine == other)
         }
     }
 
@@ -248,10 +284,9 @@ struct SignInHandoffLiveTests {
         }
     }
 
-    /// `window.open` from the app's Chromium page to the provider: the pop-up opens as a WebKit tab, which reads the app's cookie from
-    /// the opener's Chromium page before the provider loads, so the app accepts the callback in the pop-up.
-    @Test(.boundedWebViews)
-    func aChromiumPopupToTheProviderCarriesTheAppsCookie() async throws {
+    /// A same-profile child continues the Chromium app's sign-in, even through SSO or a previously used Peek.
+    @Test(.boundedWebViews, arguments: ["popup", "peek", "reusedPeek", "window", "ssoWindow", "private"])
+    func aChromiumPopupToTheProviderCarriesTheAppsCookie(openIn: String) async throws {
         let log = Log()
         try await LiveWindowRig.with(engine: .chromium, respond: Self.respond(log)) { rig in
             let port = try #require(rig.server.port).rawValue
@@ -267,14 +302,50 @@ struct SignInHandoffLiveTests {
                 let before = rig.browser.tabs.map(ObjectIdentifier.init)
 
                 let signIn = try #require(URL(string: "\(provider)/provider/to-app?redirect_uri=\(Self.encoded("\(app)/app/callback"))"))
-                #expect(opener.openChromiumPopup(signIn, userGesture: true, sourceURL: session, sourceFrame: nil, click: .other) == nil)
-                let popup = try #require(rig.browser.tabs.first { !before.contains(ObjectIdentifier($0)) })
-                let done = try #require(URL(string: "\(app)/app/callback?code=p"))
+                let popup: BrowserTab
+                var window: AppCoordinator?
+                switch openIn {
+                case "peek":
+                    popup = rig.browser.makePeekTab(signIn, from: opener)
+                case "reusedPeek":
+                    let home = try #require(URL(string: "http://127.0.0.1:\(port)/app/home"))
+                    rig.browser.sitePermissions.setEngine(.webKit, for: SitePermissions.origin(for: home))
+                    popup = rig.browser.makePeekTab(home, from: opener)
+                    try #require(await waitUntil { popup.loadedEngine == .webKit && popup.page.url == home && !popup.page.isLoading })
+                    rig.browser.loadPeekTab(popup, url: signIn, from: opener)
+                case "ssoWindow":
+                    let sso = "http://127.0.0.1:\(port)"
+                    rig.browser.sitePermissions.setEngine(.webKit, for: sso)
+                    let callback = Self.encoded("\(app)/app/callback")
+                    let login = try #require(URL(string: "\(sso)/sso/authorize?client_id=test&redirect_uri=\(callback)"))
+                    window = rig.coordinator.openLinkInNewWindow(login, from: opener)
+                    popup = try #require(window?.browser.activeTab)
+                case "window", "private":
+                    window = rig.coordinator.openLinkInNewWindow(signIn, isPrivate: openIn == "private", from: opener)
+                    popup = try #require(window?.browser.activeTab)
+                default:
+                    #expect(opener.openChromiumPopup(signIn, userGesture: true, sourceURL: session, sourceFrame: nil, click: .other) == nil)
+                    popup = try #require(rig.browser.tabs.first { !before.contains(ObjectIdentifier($0)) })
+                }
+                defer {
+                    if openIn == "peek" || openIn == "reusedPeek" {
+                        popup.detach()
+                    }
+                    window?.closeWindow()
+                }
+                let code = openIn == "ssoWindow" ? "s" : "p"
+                let done = try #require(URL(string: "\(app)/app/callback?code=\(code)"))
                 let finished = await waitUntil(timeout: .seconds(60)) {
                     popup.loadedEngine == .webKit && popup.page.url == done && !popup.page.isLoading
                 }
                 try #require(finished, "requests: \(log.paths)")
-                #expect(try await popup.page.evaluateJavaScript("document.title") as? String == "Signed in", "requests: \(log.paths)")
+                let title = try await popup.page.evaluateJavaScript("document.title") as? String
+                if openIn == "private" {
+                    #expect(title == "CSRF rejected")
+                    #expect(await popup.dataStore.httpCookieStore.allCookies().allSatisfy { $0.name != "oauth_csrf" })
+                    return
+                }
+                #expect(title == "Signed in", "requests: \(log.paths)")
                 let csrf = await popup.dataStore.httpCookieStore.allCookies().first { $0.name == "oauth_csrf" }
                 #expect(csrf?.domain == "localhost" && csrf?.isHTTPOnly == true)
                 #expect(opener.loadedEngine == .chromium, "the opener stays where it was")
