@@ -9,23 +9,31 @@ import WSurfCore
 extension DeviceInfo {
     static let localNameKey = "sync.localMacName"
 
+    private static var nameDefaults: UserDefaults {
+        #if DEBUG
+        StageMode.defaults
+        #else
+        .standard
+        #endif
+    }
+
     static var systemName: String? {
         SCDynamicStoreCopyComputerName(nil, nil) as String?
     }
 
     static var computerName: String? {
-        localName(in: StageMode.defaults) ?? systemName
+        localName() ?? systemName
     }
 
     static var tabLabel: String {
-        localName(in: StageMode.defaults) ?? DeviceLabels.shortName(systemName ?? "", fallback: "Mac")
+        localName() ?? DeviceLabels.shortName(systemName ?? "", fallback: "Mac")
     }
 
-    static func localName(in defaults: UserDefaults) -> String? {
+    static func localName(in defaults: UserDefaults = nameDefaults) -> String? {
         ProfilePublicationSource(macName: defaults.string(forKey: localNameKey)).macName
     }
 
-    static func setLocalName(_ name: String, in defaults: UserDefaults) {
+    static func setLocalName(_ name: String, in defaults: UserDefaults = nameDefaults) {
         defaults.set(ProfilePublicationSource(macName: name).macName, forKey: localNameKey)
     }
 }
