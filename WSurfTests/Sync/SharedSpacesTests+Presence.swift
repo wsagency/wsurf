@@ -155,6 +155,18 @@ extension SharedSpacesTests {
         #expect(cloud.recordCount == 0)
     }
 
+    @Test func theMacNameFieldAndSharedTabLabelUseTheSameDefaults() {
+        let restore = PerfProbe.snapshotDefaults([DeviceInfo.localNameKey])
+        defer { restore() }
+        DeviceInfo.setLocalName("  Studio West  ")
+        #expect(StageMode.defaults.string(forKey: DeviceInfo.localNameKey) == "Studio West")
+        #expect(DeviceInfo.computerName == "Studio West")
+        #expect(DeviceInfo.tabLabel == "Studio West")
+        DeviceInfo.setLocalName("")
+        #expect(DeviceInfo.localName() == nil)
+        #expect(DeviceInfo.computerName == DeviceInfo.systemName)
+    }
+
     @Test func macNamesAreLocalAndAnEmptyOverrideRestoresTheSystemDefault() throws {
         let name = AppDatabase.defaultsSuite(UUID().uuidString)
         let defaults = try #require(UserDefaults(suiteName: name))
