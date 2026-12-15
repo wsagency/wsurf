@@ -51,7 +51,7 @@ struct MacSyncSettings: View {
 
 private struct MacNameSection: View {
     let cloud: CloudSync?
-    @State private var draft = DeviceInfo.localName(in: StageMode.defaults) ?? ""
+    @State private var draft = DeviceInfo.localName() ?? ""
     @FocusState private var editing: Bool
 
     var body: some View {
@@ -77,8 +77,8 @@ private struct MacNameSection: View {
     }
 
     private func save() {
-        DeviceInfo.setLocalName(draft, in: StageMode.defaults)
-        draft = DeviceInfo.localName(in: StageMode.defaults) ?? ""
+        DeviceInfo.setLocalName(draft)
+        draft = DeviceInfo.localName() ?? ""
         cloud?.tabs?.sync.renameDevice(DeviceInfo.computerName ?? "")
         cloud?.sharedSpaces?.presence?.noteChange()
     }

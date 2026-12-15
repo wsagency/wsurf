@@ -231,6 +231,14 @@ extension ChromiumOOPInputTests {
             view.mouseUp(with: try ChromiumOOPInputTests.mouse(.leftMouseUp, x, y, in: window))
         }
 
+        func clickField(_ id: String, y: Int) async throws {
+            try #require(window.makeFirstResponder(page))
+            // Send one click, then let Chromium confirm its target before typing.
+            try #require(await waitUntil { await js("document.elementFromPoint(60, \(y))?.id") as? String == id })
+            try click(60, CGFloat(y))
+            try #require(await waitUntil { await js("document.activeElement?.id") as? String == id })
+        }
+
         func finish() async {
             window.contentView = nil
             window.close()
@@ -259,6 +267,8 @@ extension ChromiumOOPInputTests {
             page.load(URLRequest(url: url))
             try #require(await waitUntil { page.url == url && !page.isLoading })
             try #require(live.view != nil)
+            // Chromium can accept a mouse move but drop the click before the new document's first paint.
+            try #require(await waitUntil { (await live.number("performance.getEntriesByType('paint').length") ?? 0) > 0 })
             try await body(live)
         } catch {
             await live.finish()
