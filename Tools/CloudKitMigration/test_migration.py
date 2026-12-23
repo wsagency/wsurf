@@ -48,7 +48,7 @@ class TransferTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.db = self.root / 'Profiles' / PROFILE / 'Credentials.sync'
         self.db.parent.mkdir(parents=True)
-        self.item = dict(id=TAB, title='Fixture', removed=False)
+        self.item = dict(id=TAB, profileID=PROFILE, title='Fixture', removed=False)
         self.pin = dict(id=PIN, removed=True)
         self.setting = dict(key='model', value='YQ==')
         name = hashlib.sha256(b'model').hexdigest()
@@ -64,7 +64,7 @@ class TransferTests(unittest.TestCase):
         self.save(M['CATALOG'], dict(catalog=dict(user=OWNER, remote=[
             dict(zone='shared-spaces', name=TAB), dict(item=self.item, fields=encode(fields('old'))),
             dict(zone='shared-pins', name=PIN), dict(item=self.pin, fields=encode(fields('old')))],
-            pending=[], conflicts=[{'name': TAB}, {'local': 'variant'}]), links=[PROFILE, {'spaces': []}]))
+            pending=[], conflicts=[dict(zone='shared-spaces', name=TAB), dict(profile=PROFILE, item=dict(self.item, title='variant'))]), links=[PROFILE, {'spaces': []}]))
         channel = dict(category='providers', fetched=True, awaitingAccountConfirmation=False,
                        records={'model': dict(server=self.setting, fields='b2xk', modified=5)})
         self.save(M['SETTINGS'], dict(account=OWNER, channels={'mac-prefs-providers': channel}))
@@ -105,6 +105,7 @@ class TransferTests(unittest.TestCase):
         return transfer(Local(self.root), self.call, action, NONCE, approved)
 
     def test_round_trip_and_retry(self):
+        self.assertEqual(Local(self.root).protected, {'shared-' + PROFILE, 'vaults-' + PROFILE})
         initial = self.load(M['CATALOG'])
         approval = self.run_step('plan')['snapshot']
         self.assertFalse(self.prod)
@@ -128,6 +129,26 @@ class TransferTests(unittest.TestCase):
         db.close()
         with self.assertRaises(Pause):
             self.run_step('bind', approval)
+
+    def test_unapplied_remote_close_is_reviewable_only(self):
+        closed = dict(self.item, kind='tab', profileID=PROFILE, removed=True)
+        local = dict(closed, removed=False, url='https://alternate.example/')
+        saved = self.load(M['CATALOG'])
+        saved['links'][1].update(profile=PROFILE, slots=[TAB, dict(cloudID=TAB, last=local)])
+        saved['catalog']['remote'][1]['item'] = closed
+        saved['catalog']['conflicts'] = []
+        self.save(M['CATALOG'], saved)
+        self.dev['shared-spaces'] = package({'shared-spaces': {TAB: entry(TAB, closed)}})['shared-spaces']
+        plan = self.run_step('plan')
+        self.assertEqual(plan['recovered'], 1)
+        self.assertEqual(self.load(M['CATALOG']), saved)
+        self.run_step('copy', plan['snapshot'])
+        self.run_step('bind', plan['snapshot'])
+        catalog = self.load(M['CATALOG'])['catalog']
+        self.assertEqual(self.prod['shared-spaces']['values'], {})
+        self.assertEqual(catalog['pending'], [])
+        self.assertEqual(catalog['conflicts'][1], dict(profile=PROFILE, item=local, base=closed))
+        self.assertTrue(catalog['remote'][1]['item']['removed'])
 
     def test_mixed_account(self):
         self.save(M['SETTINGS'], dict(account='different'))
