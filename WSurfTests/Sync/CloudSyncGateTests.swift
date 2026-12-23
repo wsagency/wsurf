@@ -97,6 +97,64 @@ struct CloudSyncGateTests {
         }
     }
 
+    private func signedGate(_ environment: String, push: String? = nil) -> CloudSyncGate.Inputs {
+        var gate = inputs(tabs: false, vaults: false)
+        gate.offersMacSync = true
+        let base = gate.entitlement
+        gate.entitlement = { name in
+            switch name {
+            case "com.apple.developer.icloud-container-environment":
+                environment
+            case "com.apple.developer.aps-environment":
+                push ?? environment.lowercased()
+            default:
+                base(name)
+            }
+        }
+        return gate
+    }
+
+    @Test(arguments: ["Development", "Production"])
+    func environmentCanOnlyClaimAnEmptySyncDirectory(_ environment: String) throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let marker = root.appending(path: CloudSyncEnvironment.marker)
+        let gate = signedGate(environment)
+        var inactive = gate
+        inactive.ownsSession = false
+        #expect(!CloudSyncEnvironment.prepare(inactive, in: root))
+        #expect(!CloudSyncEnvironment.prepare(signedGate("Other"), in: root))
+        #expect(!CloudSyncEnvironment.prepare(signedGate(environment, push: "mismatch"), in: root))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        #expect(CloudSyncEnvironment.prepare(gate, in: root))
+        try Data([1]).write(to: root.appending(path: "iCloudSync.json"))
+        #expect(CloudSyncEnvironment.prepare(gate, in: root))
+        let other = signedGate(environment == "Development" ? "Production" : "Development")
+        #expect(!CloudSyncEnvironment.prepare(other, in: root))
+        #expect(try Data(contentsOf: marker) == Data(environment.utf8))
+        try Data().write(to: marker)
+        #expect(!CloudSyncEnvironment.prepare(gate, in: root))
+        try FileManager.default.removeItem(at: marker)
+        #expect(!CloudSyncEnvironment.prepare(gate, in: root))
+    }
+
+    @Test(arguments: [
+        "iCloudSync.json", "iCloudTabs.json", "iCloudSharedSpaces.json.opt-outs", "iCloudMacSettings.json",
+        "Credentials.sync", "Profiles/0E000000-0000-4000-A000-000000000003/Credentials.sync", "profiles.json",
+    ])
+    func unknownLegacyStateCannotStartInAnotherEnvironment(_ path: String) throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let state = root.appending(path: path)
+        try FileManager.default.createDirectory(at: state.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let saved = Data([7, 9])
+        try saved.write(to: state)
+        #expect(!CloudSyncEnvironment.prepare(signedGate("Production"), in: root))
+        #expect(try Data(contentsOf: state) == saved)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: CloudSyncEnvironment.marker).path))
+    }
+
     @Test func installIDIsCreatedOnceAndReused() throws {
         let storage = MemoryInstallIDStorage()
 

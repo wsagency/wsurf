@@ -5,6 +5,11 @@ This file preserves release notes inherited from the upstream
 describe upstream Linen releases, not releases published by WSurf. New WSurf
 release notes will be added above this provenance record.
 
+## 0.2.9 (build 41) — 2026-12-23
+
+- WSurf checks which iCloud environment owns the saved sync state before connecting. If it can’t verify a match, Settings → Sync explains why sharing is paused. Your local profiles remain available.
+- Maintainers can transfer a verified private iCloud catalog from Development to Production while preserving local tab conflicts and encrypted vault review queues.
+
 ## 0.2.8 (build 40) — 2026-12-13
 
 - Name this Mac in **Settings → Sync → This Mac**. An unloaded shared tab can show **STUDIO** when your Studio recently reported it loaded. Opening the tab here hides the label.
