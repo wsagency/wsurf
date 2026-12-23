@@ -9,7 +9,7 @@ import Security
 // Operator-only companion. One process per signature. Requests, responses and encrypted
 // vault records stay on anonymous pipes. Never log CloudKit's errors or record IDs.
 enum TransferError: Error {
-    case signature, account, changed, unsupported, partial, missingSource, destinationChanged, verification, pipes
+    case retired, signature, account, changed, unsupported, partial, missingSource, destinationChanged, verification, pipes
 }
 
 struct Entry: Codable, Equatable {
@@ -67,6 +67,18 @@ struct Request: Decodable {
     let action: String
     let owner: String
     let zones: [String: [String: Entry]]
+    let protectedInstances: Set<String>
+}
+
+struct Retirement: Codable {
+    let owner: String
+    let kind: String
+    let id: UUID
+
+    func check(name: String, account: String, protected: Set<String>) throws {
+        guard account == owner, ["vaults", "shared"].contains(kind), name == kind + "-" + id.uuidString,
+              !protected.contains(name) else { throw TransferError.retired }
+    }
 }
 
 final class Account: Sendable {
@@ -134,6 +146,33 @@ final class Account: Sendable {
         }
     }
 
+    // A surviving vault zone or catalog row does not overrule a confirmed
+    // deletion. Check the source notice zone separately, never transfer it.
+    func checkRetirements(_ request: Request, expected: Bool) async throws {
+        guard !request.protectedInstances.isEmpty else { throw TransferError.unsupported }
+        let zone = CloudKitMapping.zoneID("profile-retirements", ownerName: owner)
+        var token: CKServerChangeToken?
+        do {
+            while true {
+                try await verify()
+                let page = try await container.privateCloudDatabase.recordZoneChanges(inZoneWith: zone, since: token)
+                for (id, result) in page.modificationResultsByID {
+                    let record = try result.get().record
+                    guard id == record.recordID, let value = CloudKitMapping.syncRecord(record), value.type == .vault,
+                          value.schema == 1 else { throw TransferError.unsupported }
+                    let proof = try JSONDecoder().decode(Retirement.self, from: value.payload)
+                    try proof.check(name: id.recordName, account: owner, protected: request.protectedInstances)
+                }
+                guard page.deletions.isEmpty else { throw TransferError.retired }
+                guard page.moreComing else { break }
+                token = page.changeToken
+            }
+        } catch let error as CKError where error.code == .zoneNotFound && token == nil && !expected {
+            // No deletion ledger has ever been visible to this read.
+        }
+        try await verify()
+    }
+
     func execute(_ request: Request) async throws -> [String: Readback] {
         try await verify()
         let existing = Set(try await container.privateCloudDatabase.allRecordZones().map { $0.zoneID.zoneName })
@@ -158,6 +197,9 @@ final class Account: Sendable {
                 }
                 pending[name] = try baseline.additions(from: wanted)
             }
+        }
+        if source {
+            try await checkRetirements(request, expected: existing.contains("profile-retirements"))
         }
         // Every selected zone has passed the collision check before the first write.
         if request.action == "copy" {
@@ -225,6 +267,15 @@ struct Transfer {
             _ = try Readback(values: [row.name: row]).additions(from: [:])
             throw TransferError.verification
         } catch TransferError.destinationChanged {}
+        for kind in ["vaults", "shared"] {
+            let proof = Retirement(owner: "fixture", kind: kind, id: UUID())
+            let name = kind + "-" + proof.id.uuidString
+            try proof.check(name: name, account: "fixture", protected: ["unrelated"])
+            do {
+                try proof.check(name: name, account: "fixture", protected: [name])
+                throw TransferError.verification
+            } catch TransferError.retired {}
+        }
         guard !Entry.accepts(.deviceSession, in: name), !Entry.accepts(.vault, in: "profile-retirements") else { throw TransferError.verification }
     }
 }

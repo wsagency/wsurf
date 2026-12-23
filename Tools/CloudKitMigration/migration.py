@@ -74,12 +74,12 @@ def atomic(path, data):
         Path(handle.name).unlink(missing_ok=True)
 
 
-def helper(directory, action, owner, zones):
+def helper(directory, protected, action, owner, zones):
     role = 'Development' if action == 'read' else 'Production'
     app = directory / (role + '.app')
     requirement = 'anchor apple generic and identifier "io.wsagency.wsurf" and certificate leaf[subject.OU] = "5X68L55TNU"'
     subprocess.run(['/usr/bin/codesign', '--verify', '--strict', '-R=' + requirement, app], check=True)
-    data = json.dumps(dict(action=action, owner=owner, zones=zones)).encode()
+    data = json.dumps(dict(action=action, owner=owner, zones=zones, protectedInstances=sorted(protected))).encode()
     child = subprocess.run([app / 'Contents/MacOS/Transfer'], input=data, stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, timeout=1200)
     if child.returncode:
@@ -155,6 +155,47 @@ class Local:
         self.zone, self.tags = read_vault(self.path, self.owner)
         require(set(vaults['remote']) == {self.zone}, 'Vault catalog differs from consent')
         self.zones[self.zone] = {}
+        self.recovered = self.preserve_alternatives()
+        self.protected = {'vaults-' + str(uuid.UUID(self.path.parent.name)).upper()}
+        for _, link in pairs(self.shared['links']):
+            if link.get('profile'):
+                self.protected.add('shared-' + str(uuid.UUID(link['profile'])).upper())
+        for _, row in pairs(self.catalog['remote']):
+            item = row['item']
+            if not item['removed']:
+                self.protected.add('shared-' + str(uuid.UUID(item['profileID'])).upper())
+        for channel in self.channels.values():
+            if channel.get('cloudProfileID'):
+                self.protected.add('shared-' + str(uuid.UUID(channel['cloudProfileID'])).upper())
+
+    def preserve_alternatives(self):
+        # A local window may not have applied the cloud close yet. The first
+        # baseline will close that slot. Keep its last version in the existing
+        # review queue, never as a pending upload or as an automatically opened tab.
+        remote = {key['name']: row['item'] for key, row in pairs(self.catalog['remote'])
+                  if key['zone'] == 'shared-spaces'}
+        held = {key['name']: row for key, row in pairs(self.catalog['conflicts']) if key['zone'] == 'shared-spaces'}
+        added = 0
+        for profile, link in pairs(self.shared['links']):
+            for _, slot in pairs(link.get('slots', [])):
+                last = slot.get('last')
+                if not last or last['removed'] or last['kind'] != 'tab':
+                    continue
+                name = slot['cloudID']
+                other = remote.get(name)
+                require(other and last['id'] == name and last['profileID'] == link['profile'] == other['profileID'],
+                        'Missing or mismatched local tab mapping')
+                if last == other:
+                    continue
+                if name in held:
+                    require(held[name]['profile'] == profile and held[name]['item'] == last, 'A third tab version needs review')
+                    continue
+                require(other['removed'], 'Unresolved local tab change')
+                edit = dict(profile=profile, item=last, base=other)
+                held[name] = edit
+                self.catalog['conflicts'].extend([dict(zone='shared-spaces', name=name), edit])
+                added += 1
+        return added
 
     def select(self, source):
         require(source.keys() == self.zones.keys(), 'Incomplete Development read')
@@ -247,7 +288,7 @@ def transfer(local, invoke, action, nonce, approved):
         local.rebind(target, selected)
     return dict(action=action, snapshot=review, zones=len(selected), records=sum(map(len, selected.values())),
                 vaultRecords=len(selected[local.zone]), existing=sum(len(x['values']) for x in target.values()),
-                retainedConflicts=len(local.catalog['conflicts']) // 2)
+                reviewItems=len(local.catalog['conflicts']) // 2, recovered=local.recovered)
 
 
 def main():
@@ -276,7 +317,7 @@ def main():
             subprocess.run(['codesign', '--verify', '--deep', '--strict', app], check=True)
         local = Local(root)
         here = Path(__file__).resolve().parent
-        result = transfer(local, lambda *request: helper(here, *request), args.action, str(args.nonce), args.approved)
+        result = transfer(local, lambda *request: helper(here, local.protected, *request), args.action, str(args.nonce), args.approved)
         print(json.dumps(result, sort_keys=True))
     finally:
         os.close(fd)
