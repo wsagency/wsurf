@@ -8730,6 +8730,9 @@
     "Sync" : {
 
     },
+    "Sync is paused. WSurf couldn’t verify the iCloud environment for your saved data. Keep your local profiles and complete the transfer before syncing." : {
+
+    },
     "Sync is paused for the settings you turned off. Try again to save this choice." : {
       "comment" : "Shown in Sync settings when this Mac still needs to finish saving an opt-out."
     },

@@ -25,6 +25,13 @@ struct MacSyncSettings: View {
             SettingsCard {
                 SettingsEmptyState(symbol: "person.crop.circle", title: "Switch to a regular profile to manage iCloud sync.")
             }
+        } else if CloudSync.environmentPaused {
+            SettingsCard {
+                SettingsEmptyState(
+                    symbol: "icloud.slash",
+                    title: "Sync is paused. WSurf couldn’t verify the iCloud environment for your saved data. Keep your local profiles and complete the transfer before syncing."
+                )
+            }
         } else if let cloud = CloudSync.shared, let settings = cloud.settingsSync {
             if let host = cloud.sharedSpaces {
                 SharedProfileLinkSection(profile: profile, host: host)

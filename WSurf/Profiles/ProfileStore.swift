@@ -234,6 +234,16 @@ final class ProfileStore {
         return true
     }
 
+    static func hasCloudHistory(in directory: URL) throws -> Bool {
+        do {
+            let saved = try read(directory.appending(path: CefProfileErasure.catalogName))
+            return (saved.cloud ?? ProfileCloudLedger()) != ProfileCloudLedger()
+                || saved.vaultRemovals?.isEmpty == false || saved.pendingErasures?.isEmpty == false
+        } catch CocoaError.fileReadNoSuchFile {
+            return false
+        }
+    }
+
     private static func read(_ file: URL) throws -> Stored {
         try JSONDecoder().decode(Stored.self, from: Data(contentsOf: file))
     }

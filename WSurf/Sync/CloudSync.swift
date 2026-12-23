@@ -10,6 +10,7 @@ import WSurfCore
 final class CloudSync {
     /// Set once by `startIfAvailable`, before any window exists. Tests set it and reset it in a serial suite.
     static var shared: CloudSync?
+    private(set) static var environmentPaused = false
 
     static var stateFile: URL {
         AppDatabase.supportDirectory.appendingPathComponent("iCloudSync.json")
@@ -49,8 +50,14 @@ final class CloudSync {
 
     @discardableResult
     static func startIfAvailable(profileStore: ProfileStore) -> CloudSync? {
+        let gate = CloudSyncGate.Inputs.live
+        environmentPaused = CloudSyncGate.canOfferMacSync(gate) && !CloudSyncEnvironment.prepare(gate, in: AppDatabase.supportDirectory)
+        guard !environmentPaused else {
+            shared = nil
+            return nil
+        }
         shared = start(
-            gate: .live, installIDs: KeychainInstallIDStorage(), stateFile: stateFile, profiles: profileStore.profiles, profileStore: profileStore,
+            gate: gate, installIDs: KeychainInstallIDStorage(), stateFile: stateFile, profiles: profileStore.profiles, profileStore: profileStore,
             rememberOtherDevices: { UserDefaults.standard.set(true, forKey: CloudSyncGate.tabsFlagKey) },
             rememberVaultDiscovery: { UserDefaults.standard.set($0, forKey: CloudSyncGate.vaultFlagKey) }
         )
