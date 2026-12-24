@@ -106,9 +106,30 @@ nonisolated enum CredentialListFilter: CaseIterable, Hashable, Sendable {
     /// How many credentials each kind holds, in one pass. A kind nobody holds is 0.
     static func counts(_ summaries: [CredentialSummary]) -> [Self: Int] {
         var counts = Dictionary(uniqueKeysWithValues: allCases.map { ($0, 0) })
+        counts[.all] = summaries.count
         for summary in summaries {
-            for kind in allCases where kind.includes(summary) {
-                counts[kind, default: 0] += 1
+            func count(_ kind: Self) {
+                if kind.includes(summary) {
+                    counts[kind, default: 0] += 1
+                }
+            }
+            count(.logins)
+            count(.passkeys)
+            count(.codes)
+            count(.notes)
+            count(.files)
+            // Most logins have neither secure items nor a health finding. Skip those groups as a whole.
+            if !summary.itemKinds.isEmpty {
+                count(.identities)
+                count(.cards)
+                count(.addresses)
+                count(.contacts)
+                count(.documents)
+                count(.otherItems)
+            }
+            if summary.health != nil {
+                count(.weak)
+                count(.reused)
             }
         }
         return counts
