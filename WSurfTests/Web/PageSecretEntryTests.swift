@@ -29,8 +29,12 @@ struct PageSecretEntryTests {
         <div id=plain></div>
         """
 
-    private func withPage(engine: BrowserEngine, html: String, body: (BrowserPage) async throws -> Void) async throws {
-        let server = try await HTTPFixtureServer.start(routes: ["/": .html(html)])
+    private func withPage(
+        engine: BrowserEngine, html: String, frame: String? = nil, body: (BrowserPage) async throws -> Void
+    ) async throws {
+        var routes: [String: HTTPFixtureServer.Response] = ["/": .html(html)]
+        if let frame { routes["/frame"] = .html(frame) }
+        let server = try await HTTPFixtureServer.start(routes: routes)
         defer { withExtendedLifetime(server) {} }
         let url = try server.url()
         let context = BrowserProfileContext(profile: .privateBrowsing())
@@ -55,6 +59,10 @@ struct PageSecretEntryTests {
         do {
             view.load(URLRequest(url: url))
             try #require(await waitUntil { view.url == url && !view.isLoading })
+            if frame != nil {
+                let child = try server.url("/frame")
+                try #require(await waitUntil { await PageFrameRegistry.shared.targets(in: view).contains { $0.url == child } })
+            }
             try await body(view)
         } catch {
             await view.close()
@@ -249,15 +257,39 @@ struct PageSecretEntryTests {
     }
 
     @Test(arguments: BrowserEngine.allCases)
+    func anUnverifiedChildRefusesEvenAnElementCapture(engine: BrowserEngine) async throws {
+        let html = """
+            <!doctype html><button>Outside</button>
+            <iframe id=f sandbox srcdoc="<input type=password value='filled-by-the-user'>" onload="this.dataset.loaded='yes'"></iframe>
+            """
+        try await withPage(engine: engine, html: html) { view in
+            try #require(await waitUntil {
+                (try? await view.evaluateJavaScript("document.getElementById('f').dataset.loaded === 'yes'")) as? Bool == true
+            })
+            let refs = try await refs(in: view)
+            let button = try #require(refs.first)
+            let result = await PageDriver.screenshot(.element(ref: button), masking: ScreenshotMasking(), in: view)
+            guard case .failure(.uninspectableFrame) = result else {
+                Issue.record("A frame without a verified document must block the capture on \(engine)")
+                return
+            }
+        }
+    }
+
+    @Test(arguments: BrowserEngine.allCases)
     func aFilledFieldInsideAFrameIsCoveredByTheWholeFrame(engine: BrowserEngine) async throws {
         // The field's own position inside the frame is not mapped back to the page, so the frame is what is blacked out.
         let framed = """
             <!doctype html><title>Framed</title>
             <style>body { margin: 0 } iframe { display: block; border: 0; width: 300px; height: 60px; background: #f00 }</style>
-            <iframe id=f srcdoc="<style>body{margin:0;background:red}</style><input id=inner type=password aria-label='Inner password' value='filled-by-the-user'>"></iframe>
+            <iframe id=f src="/frame"></iframe>
             <div id=plain style="width:100px;height:40px;background:#00f"></div>
             """
-        try await withPage(engine: engine, html: framed) { view in
+        let child = """
+            <style>body{margin:0;background:red}</style>
+            <input id=inner type=password aria-label='Inner password' value='filled-by-the-user'>
+            """
+        try await withPage(engine: engine, html: framed, frame: child) { view in
             try #require(await waitUntil { (try? await view.evaluateJavaScript("!!document.getElementById('f').contentDocument?.getElementById('inner')")) as? Bool == true })
             guard case .success(let capture) = await PageDriver.screenshot(.viewport, masking: ScreenshotMasking(), in: view) else {
                 Issue.record("engine \(engine): a field inside a frame is covered by the frame")

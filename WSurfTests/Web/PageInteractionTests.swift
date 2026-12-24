@@ -471,38 +471,36 @@ struct PageInteractionTests {
 
     /// Native, not run by the headless component package. A ref inside a same-origin iframe is captured where it really is:
     /// through the frame's border and padding, and only the part the frame shows, never the neighbouring page.
-    @Test func anElementInsideAnIframeIsCroppedThroughTheFrameGeometry() async {
-        let view = await page(
-            """
-            <iframe id='f' style='position:absolute;left:30px;top:40px;width:200px;height:100px;border:5px solid black;padding:20px'
-              srcdoc="<body style='margin:0'><button style='position:absolute;left:10px;top:12px;width:60px;height:24px'>Go</button>\
-            <button style='position:absolute;left:180px;top:12px;width:60px;height:24px'>Edge</button></body>"></iframe>
-            """)
-        let window = NSWindow(contentRect: NSRect(x: 50, y: 50, width: 500, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        window.orderBack(nil)
-        defer { window.contentView = nil; window.close() }
-        var loaded = false
-        for _ in 0..<50 where !loaded {
-            loaded = await js(view, "!!document.getElementById('f').contentDocument?.querySelector('button')") as? Bool == true
-            if !loaded {
-                try? await Task.sleep(for: .milliseconds(100))
+    @Test func anElementInsideAnIframeIsCroppedThroughTheFrameGeometry() async throws {
+        let server = try await HTTPFixtureServer.start(routes: [
+            "/": .html("""
+                <iframe id='f' style='position:absolute;left:30px;top:40px;width:200px;height:100px;border:5px solid black;padding:20px'
+                  src="/buttons"></iframe>
+                """),
+            "/buttons": .html("""
+                <body style='margin:0'><button style='position:absolute;left:10px;top:12px;width:60px;height:24px'>Go</button>
+                <button style='position:absolute;left:180px;top:12px;width:60px;height:24px'>Edge</button></body>
+                """),
+        ])
+        defer { withExtendedLifetime(server) {} }
+        let child = try server.url("/buttons")
+        try await withPage(engine: .webKit, url: server.url()) { view in
+            try #require(await PageSettle.untilIdle(view, timeout: .seconds(20)))
+            try #require(await waitUntil { await PageFrameRegistry.shared.targets(in: view).contains { $0.url == child } })
+            _ = await PageDriver.snapshot(view)
+            // The frame's content box starts at its border box (30, 40) plus 5 px border plus 20 px padding.
+            @MainActor func check(_ ref: Int, _ expected: CGRect) async {
+                switch await PageDriver.screenshot(.element(ref: ref), in: view) {
+                case .success(let capture):
+                    #expect(abs(capture.bounds.minX - expected.minX) <= 0.5 && abs(capture.bounds.minY - expected.minY) <= 0.5, "\(capture.bounds)")
+                    #expect(abs(capture.bounds.width - expected.width) <= 0.5 && abs(capture.bounds.height - expected.height) <= 0.5, "\(capture.bounds)")
+                case .failure(let failure):
+                    Issue.record("ref \(ref): \(failure)")
+                }
             }
+            await check(1, CGRect(x: 65, y: 77, width: 60, height: 24))
+            await check(2, CGRect(x: 235, y: 77, width: 20, height: 24))
         }
-        _ = await PageDriver.snapshot(view)
-        // The frame's content box starts at its border box (30, 40) plus 5 px border plus 20 px padding.
-        func check(_ ref: Int, _ expected: CGRect) async {
-            switch await PageDriver.screenshot(.element(ref: ref), in: view) {
-            case .success(let capture):
-                #expect(abs(capture.bounds.minX - expected.minX) <= 0.5 && abs(capture.bounds.minY - expected.minY) <= 0.5, "\(capture.bounds)")
-                #expect(abs(capture.bounds.width - expected.width) <= 0.5 && abs(capture.bounds.height - expected.height) <= 0.5, "\(capture.bounds)")
-            case .failure(let failure):
-                Issue.record("ref \(ref): \(failure)")
-            }
-        }
-        await check(1, CGRect(x: 65, y: 77, width: 60, height: 24))
-        await check(2, CGRect(x: 235, y: 77, width: 20, height: 24))
     }
 
     /// Native, not run by the headless component package. A key is never reported as delivered to a page that does not hold
