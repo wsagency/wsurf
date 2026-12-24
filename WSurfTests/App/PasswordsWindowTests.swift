@@ -255,9 +255,21 @@ struct PasswordsWindowTests {
             try #require(await waitUntil {
                 model.isLoaded && list.rowsByID.count == 2 && list.siteGroups?.first?.ids.count == 2 && selection.order.count == 2
             })
+            // The list can publish its rows before SwiftUI attaches its keyboard host to the window.
+            func keyboardHost(in view: NSView) -> CredentialListKeyCatcher.CatcherView? {
+                if let host = view as? CredentialListKeyCatcher.CatcherView {
+                    return host
+                }
+                return view.subviews.lazy.compactMap { keyboardHost(in: $0) }.first
+            }
+            let content = try #require(window.contentView)
+            try #require(await waitUntil {
+                content.layoutSubtreeIfNeeded()
+                return keyboardHost(in: content)?.window === window
+            })
+            let catcher = try #require(keyboardHost(in: content))
             selection.takeKeyboard(cursor: other.id)
-            try #require(await waitUntil { window.firstResponder is CredentialListKeyCatcher.CatcherView })
-            let catcher = try #require(window.firstResponder as? CredentialListKeyCatcher.CatcherView)
+            try #require(await waitUntil { window.firstResponder === catcher })
             let epoch = try #require(model.authorizationEpoch)
             try await model.revealPassword(accountID: account.id)
             try #require(model.revealedPassword?.accountID == account.id)

@@ -138,18 +138,26 @@ struct ChromiumCloseTimeoutTests {
             let clock = TestClock()
             var retainedHostView: NSView?
             weak var releasedChromium: ChromiumPage?
+            var receivedCloseRequest = false
             do {
                 let chromium = try #require(tab.page.chromium)
                 let child = try #require(chromium.subviews.first)
                 chromium.closeClock = clock
+                let onClose = chromium.onCloseRequested
+                chromium.onCloseRequested = {
+                    receivedCloseRequest = true
+                    onClose?()
+                }
                 retainedHostView = child
                 releasedChromium = chromium
             }
             #expect(CEFBrowserHostViewHasBrowser(retainedHostView))
 
             rig.coordinator.unloadTab(tab)
+            // The test clock starts before CEF processes close_browser. Let do_close return before
+            // simulating a missing on_before_close so CEF has finished using the retained view.
             try #require(await waitUntil(timeout: .seconds(10)) {
-                retainedHostView?.superview == nil && clock.pendingCount == 1
+                receivedCloseRequest && retainedHostView?.superview == nil && clock.pendingCount == 1
             })
             #expect(releasedChromium?.isClosed == false,
                     "a retained CefBrowserHostView defers WindowDestroyed until dealloc or closeTimeout")
