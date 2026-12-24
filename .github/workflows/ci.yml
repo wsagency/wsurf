@@ -38,7 +38,8 @@ jobs:
   test:
     name: Build and test
     runs-on: xcode-27
-    timeout-minutes: ${{ inputs.tier == 'minor' && 360 || 120 }}
+    # Broad changes can select all four app runs and twelve Chromium service runs in quick validation.
+    timeout-minutes: ${{ inputs.tier == 'minor' && 360 || 180 }}
     env:
       # Shared by the build, the identity guard and the cleanup: one exact test identity per run attempt.
       WSURF_BUNDLE_ID_SUFFIX: .ci-${{ github.run_id }}-${{ github.run_attempt }}
