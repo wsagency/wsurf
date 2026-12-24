@@ -247,9 +247,21 @@ struct PasswordAutofillScriptTests {
         #expect(sink.selections.isEmpty)
     }
 
-    @Test(.boundedWebViews) func aLoginFieldOfTheWrongShapePostsFormShape() async throws {
+    @Test(.boundedWebViews) func aNewPasswordFieldOnlyOffersTheGenerator() async throws {
         let (view, sink) = try await load(#"""
         <form><input id="username" autocomplete="username"><input id="password" type="password" autocomplete="new-password"></form>
+        """#)
+        let token = try await select(in: view, sink: sink)
+        #expect(sink.body?["generatorOnly"] as? Bool == true)
+        #expect(sink.skips.isEmpty)
+        #expect(try await fill(token, in: view) == 0)
+        #expect(try await view.evaluateJavaScript("document.getElementById('password').value") as? String == "")
+    }
+
+    @Test(.boundedWebViews) func aLoginFieldOfTheWrongShapePostsFormShape() async throws {
+        let (view, sink) = try await load(#"""
+        <form><input id="username" autocomplete="username"><input id="password" type="password" autocomplete="current-password">
+        <input type="password" autocomplete="current-password"></form>
         """#)
         expectOnlyReason("formShape", in: try await skips(in: view, sink: sink))
         #expect(sink.selections.isEmpty)

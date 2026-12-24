@@ -272,6 +272,9 @@ struct ReaderSurfaceTests {
         let behind = browser.newTab(url: behindURL, activate: false)
         #expect(await settled(front, at: frontURL))
         #expect(await settled(behind, at: behindURL))
+        // The initial navigation schedules its own probe. Finish it before measuring activation.
+        try #require(await waitUntil { front.reader.availability != .unknown })
+        front.reader.pageChanged()
         let frontStub = StubReader()
         let behindStub = StubReader()
         front.reader.driver = frontStub.driver
