@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-20: the one table of the service's debug ops and debug creation flags. The file exists only in a service built with the
 // DEBUG ops (Package.swift's WSURF_SERVICE_DEBUG_OPS, which Tools/embed-chromium.sh allows for the OOP lane and staged DEBUG ad

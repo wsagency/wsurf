@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-40: CEF's accessibility tree out of process. WSurf turns it on per browser (`ax.enable`, `RemoteBrowser.setAccessibility`);
 // CEF then asks the render handler for an accessibility handler and sends the tree to it on the UI thread. The updates leave as JSON

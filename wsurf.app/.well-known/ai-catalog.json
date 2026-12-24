@@ -37,7 +37,7 @@
       ],
       "representativeQueries": [
         "search WSurf documentation for MCP scopes and Take Over",
-        "fetch WSurf pricing and Business Source License 1.1 details",
+        "fetch WSurf pricing and MIT License details",
         "get the latest signed WSurf macOS release version and download stats"
       ],
       "auth": {

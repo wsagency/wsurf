@@ -1,11 +1,11 @@
 ---
 name: wsurf
-description: Use WSurf, a source-available macOS 26+ Apple silicon browser with dual WebKit and Chromium engines, local AI privacy, and revocable MCP v2 agent-browser pairing with Blind Vault Fill and one-click Take Over. Covers both connecting coding agents to a local WSurf app via stdio MCP and querying WSurf public docs, NLWeb search, and release stats on wsurf.app.
+description: Use WSurf, an open-source macOS 26+ Apple silicon browser with dual WebKit and Chromium engines, local AI privacy, and revocable MCP v2 agent-browser pairing with Blind Vault Fill and one-click Take Over. Covers both connecting coding agents to a local WSurf app via stdio MCP and querying WSurf public docs, NLWeb search, and release stats on wsurf.app.
 ---
 
 # WSurf Agent Skill
 
-WSurf (`https://wsurf.app`) is a free, source-available macOS browser built in SwiftUI for **macOS 26+ on Apple silicon** by WS Agency (`WEB rješenja d.o.o.`). WSurf's own code is licensed under **Business Source License 1.1 (BUSL-1.1)**, converting to Apache 2.0 four years after each version's first public release, while upstream Linen portions remain Apache 2.0. iOS and iPadOS editions are coming soon.
+WSurf (`https://wsurf.app`) is a free, open-source macOS browser built in SwiftUI for **macOS 26+ on Apple silicon** by WS Agency (`WEB rješenja d.o.o.`). WSurf's own code uses the [MIT License](https://github.com/wsagency/wsurf/blob/main/LICENSE). Upstream Linen portions retain the Apache 2.0 license. iOS and iPadOS editions are coming soon.
 
 ## When to use WSurf
 

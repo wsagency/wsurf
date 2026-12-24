@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 WSurf Agency -->
-<!-- SPDX-License-Identifier: BUSL-1.1 -->
+<!-- SPDX-License-Identifier: MIT -->
 # Tandem motion demos — Illustrated walkthroughs
 
 These short silent walkthroughs for `wsurf.app/media/demos/` are **illustrated walkthroughs** rendered deterministically from native SwiftUI views (`ImageRenderer`) and encoded with `ffmpeg`. They are not screen recordings of live user sessions, private browsing data, or network sync sign-ins, and they do not represent or benchmark real iCloud sync latency.

@@ -12,15 +12,11 @@ Licensing
   the Apache License, Version 2.0; the full text is in LICENSES/Apache-2.0.txt.
   Linen did not ship a NOTICE file; its notices are the copyright and SPDX
   headers retained in each file and the license text above.
-- WSurf's own contributions, Copyright 2026 WSurf Agency, including the
-  modifications made to Linen-derived files, are licensed under the Business
-  Source License 1.1 in LICENSE, which converts to the Apache License,
-  Version 2.0 on its Change Date.
-- Files derived from Linen carry
-  `SPDX-License-Identifier: Apache-2.0 AND BUSL-1.1`; files created for WSurf
-  carry `SPDX-License-Identifier: BUSL-1.1`. Files whose format cannot carry
-  a header follow the same split: Linen-derived content is Apache-2.0, WSurf
-  additions are BUSL-1.1, as recorded in the Git history.
+- WSurf's contributions, Copyright 2026 WSurf Agency, including changes to
+  Linen-derived files, are licensed under the MIT License in LICENSE.
+- WSurf files carry `SPDX-License-Identifier: MIT`. Files containing both
+  Linen code and WSurf changes carry `SPDX-License-Identifier: Apache-2.0 AND MIT`.
+  The same license split applies to files that cannot carry a header.
 - Third-party components keep their own licenses and are not relicensed:
   Tools/vendored/thinking-orbs (see its LICENSE), the Public Suffix List
   below, and the Swift packages listed in WSurf/Support/Acknowledgements.json.

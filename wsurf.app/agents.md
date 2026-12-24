@@ -31,8 +31,8 @@ curl -sS --get https://wsurf.app/ask \
   "results": [
     {
       "url": "https://wsurf.app/pricing/",
-      "name": "Pricing and Business Source License 1.1",
-      "description": "WSurf is free on macOS (€0, zero billed tiers) under Business Source License 1.1 (BUSL-1.1), converting to Apache 2.0 four years after release.",
+      "name": "Pricing and MIT License",
+      "description": "WSurf is free on macOS (€0, zero billed tiers). The MIT License allows commercial use of WSurf’s code. Linen portions remain under Apache 2.0.",
       "score": 1
     }
   ]
@@ -87,7 +87,7 @@ Successful tool calls return both `content: [{ "type": "text", "text": "..." }]`
 curl -sS https://wsurf.app/api/product
 ```
 
-Returns JSON with product identity, owner (`WS Agency (WEB rješenja d.o.o.)`), pricing (`0` EUR, `BUSL-1.1`), platform status (`macos` 26.0+ `arm64`: `available` when a signed release is published, otherwise `source_available`; `ios` and `ipados` `coming_soon`), live `latestRelease`, verified CI performance budgets, `WCAG 2.2 AA` accessibility metadata, capabilities, and discovery URLs.
+Returns JSON with product identity, owner (`WS Agency (WEB rješenja d.o.o.)`), pricing (`0` EUR, `MIT`), platform status (`macos` 26.0+ `arm64`: `available` when a signed release is published, otherwise `source_available`; `ios` and `ipados` `coming_soon`), live `latestRelease`, verified CI performance budgets, `WCAG 2.2 AA` accessibility metadata, capabilities, and discovery URLs.
 
 ### Live download statistics (`GET /api/downloads`)
 

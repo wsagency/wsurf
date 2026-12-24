@@ -1,11 +1,11 @@
 # WSurf — Complete Public Documentation
 
-> WSurf is a free, source-available macOS browser built in SwiftUI for macOS 26+ on Apple silicon by WS Agency (WEB rješenja d.o.o.). Local by default, with WebKit and on-demand embedded Chromium engines, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and separately paired MCP v2 clients.
+> WSurf is a free, open-source macOS browser built in SwiftUI for macOS 26+ on Apple silicon by WS Agency (WEB rješenja d.o.o.). Local by default, with WebKit and on-demand embedded Chromium engines, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and separately paired MCP v2 clients.
 
 - Website: https://wsurf.app/
 - Source repository: https://github.com/wsagency/wsurf
 - Upstream provenance: Independent fork of Kavoye's Linen (Apache 2.0)
-- License: Business Source License 1.1 (BUSL-1.1); converts to Apache 2.0 four years after each version's first public release
+- License: [MIT License](https://github.com/wsagency/wsurf/blob/main/LICENSE) for WSurf’s own code
 - Pricing: €0 (EUR — Free on macOS, zero billed tiers)
 - Platforms: macOS 26.0+ on Apple silicon (`arm64`; build from source today, signed DMG via `/download` when published); iOS and iPadOS coming soon
 - Accessibility: WCAG 2.2 AA commitment (https://wsurf.app/accessibility/)
@@ -22,14 +22,13 @@ WSurf stores its data under `~/Library/Application Support/WSurf` with isolated 
 
 ---
 
-## 2. Pricing & Business Source License 1.1
+## 2. Pricing & MIT License
 
 WSurf is **free on macOS** with zero billed tiers, no subscriptions, and no mandatory sign-in.
 
-- WSurf's own source code carries `SPDX-License-Identifier: BUSL-1.1` (Business Source License 1.1).
-- You may use, modify, and redistribute WSurf for personal and internal business use at no cost.
-- You may not sell WSurf, license it for a fee, offer it as a hosted service, or ship it (or a derivative) as a commercial, bundled, or rebranded product without a commercial license from WS Agency (`WEB rješenja d.o.o.`).
-- Each version automatically converts to **Apache License 2.0** four years after its first public release.
+- WSurf's own code carries `SPDX-License-Identifier: MIT`.
+- You can use, modify, redistribute, sublicense and sell the code, including in commercial products.
+- Include the copyright and permission notices in all copies or substantial portions of the software.
 - Inherited Linen portions keep their Apache 2.0 license and attributions (`NOTICE`).
 
 ---

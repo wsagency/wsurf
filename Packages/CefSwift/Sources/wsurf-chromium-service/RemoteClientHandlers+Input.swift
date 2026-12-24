@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-12: the CEF handlers input needs, apart from the browser's own: keyboard (a key the page did not handle goes back to WSurf),
 // focus (Tab leaving the page), and the display callbacks of the pointer (cursor, tooltip, status text). Same lifetime rule as the

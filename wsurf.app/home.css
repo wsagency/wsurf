@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 WSurf Agency
-   SPDX-License-Identifier: BUSL-1.1 */
+   SPDX-License-Identifier: MIT */
 /* WSurf homepage layout and editorial presentation, plus the changelog timeline.
    The shared foundation (base, type roles, header, footer, contrast tuning) lives in /pages.css,
    imported here so /changelog/ and /downloads/ keep working with a single stylesheet link.

@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 WSurf Agency -->
-<!-- SPDX-License-Identifier: BUSL-1.1 -->
+<!-- SPDX-License-Identifier: MIT -->
 # branding/
 
 The [public design system](../wsurf.app/design-system/README.md) documents the Tandem identity, the shipping Dock finishes and the website components. The editable artwork and its provenance live in [tandem/README.md](tandem/README.md).

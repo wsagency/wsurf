@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 WSurf Agency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 """D4-20: find short names that a compiled service builds from immediates, for Tools/check-service-strings.sh.
 
   check-service-immediates.py DISASSEMBLY NAME...     DISASSEMBLY is `otool -tV` text; prints FOUND:<name> or MISSING:<name> for each

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 wsagency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 set -euo pipefail
 
 # CefSwift is vendored (Packages/CefSwift, patches in its WSURF-PATCHES.md). The CEF framework it downloads goes to its gitignored

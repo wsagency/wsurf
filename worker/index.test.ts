@@ -403,9 +403,14 @@ test("GET /api/product returns complete product metadata with dynamic macOS rele
   expect(data.name).toBe("WSurf");
   expect(data.owner.name).toBe("WS Agency (WEB rješenja d.o.o.)");
   expect(data.pricing).toMatchObject({ model: "free", price: 0, currency: "EUR", billedTiers: 0 });
-  expect(data.pricing.commercialLicenseNote).toContain("BUSL-1.1");
-  expect(data.pricing.commercialLicenseNote).not.toContain("BSL-1.1");
-  expect(data.license.spdx).toBe("BUSL-1.1");
+  expect(data.pricing.commercialLicenseNote).toContain("MIT License permits commercial use");
+  expect(data.license).toMatchObject({
+    spdx: "MIT",
+    name: "MIT License",
+    changeLicense: "MIT",
+    changeDateRule: "No scheduled change",
+    upstreamBase: "Linen by Kavoye (Apache-2.0)",
+  });
   expect(data.platforms).toMatchObject({
     macos: { minVersion: "26.0", arch: "arm64", status: "available" },
     ios: { status: "coming_soon" },
@@ -580,7 +585,8 @@ test("POST /api/mcp implements Streamable HTTP JSON-RPC 2.0 protocol cleanly", a
   const pageData = await pageCall.json();
   expect(pageData.result.isError).toBe(false);
   expect(pageData.result.structuredContent.slug).toBe("pricing");
-  expect(pageData.result.structuredContent.content).toContain("BUSL-1.1");
+  expect(pageData.result.structuredContent.content).toContain("MIT License");
+  expect(pageData.result.structuredContent.content).toContain("copyright and permission notices");
 
   const downloadsCall = await mcpRpc({
     jsonrpc: "2.0",
@@ -854,7 +860,7 @@ test("static agentic discovery manifests, schemas, webmcp.js, and SKILL.md SHA-2
   expect(llms).toStartWith("# WSurf\n");
   expect(llms.length).toBeLessThan(15_000);
   expect(llms).toContain("## When to use WSurf");
-  expect(llms).toContain("Business Source License 1.1");
+  expect(llms).toContain("MIT License");
   expect(llms).toContain("Tools/check-performance.sh");
   expect(llms).toContain("iOS & iPadOS");
   expect((llms.match(/^```/gm) ?? []).length % 2).toBe(0);

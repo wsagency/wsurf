@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-20: where the Chromium service may keep its profile tree. The hello names the root cache path, and CEF makes its whole tree
 // there, so the service refuses a root that is not under one of the folders WSurf itself uses (the service cannot know which run

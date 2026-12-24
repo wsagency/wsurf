@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-12: what a browser does with the input WSurf sends (pointer, wheel, key, focus). The messages come on the input connection
 // (`ServiceHost.handle` routes them here), in the order the person produced them. They are given to CEF in that order, once the

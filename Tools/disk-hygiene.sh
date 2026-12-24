@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # SPDX-FileCopyrightText: 2026 WSurf Agency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 #
 # Pro disk hygiene, sourced by the native build and test runners (AGENTS.md, "Pro Disk Hygiene Rules"):
 #

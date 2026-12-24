@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: 2026 WSurf Agency -->
-<!-- SPDX-License-Identifier: BUSL-1.1 -->
+<!-- SPDX-License-Identifier: MIT -->
 # Tandem: the WSurf mark
 
 Chosen on 2026-10-16. Tandem is the current WSurf mark. The [design system](../../wsurf.app/design-system/README.md) publishes the artwork and documents its use on the website and in the app. [`../DESIGN.md`](../DESIGN.md) preserves the earlier Flux proposal.

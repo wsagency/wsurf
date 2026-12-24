@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 WSurf Agency
-   SPDX-License-Identifier: BUSL-1.1 */
+   SPDX-License-Identifier: MIT */
 /* WSurf Design System — generated from tokens.json */
 :root {
   --neutral-0: #ffffff; /* Neutral grey (Apple system greys around the Flux surfaces #F5F5F7 and #1C1C1E). Build UI from the semantic tokens; use steps directly only for tints. */

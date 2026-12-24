@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 WSurf Agency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 #
 # D4-20 (the D4-S strings and symbol check, implemented early): a Chromium service built WITHOUT the debug ops (Package.swift's
 # WSURF_SERVICE_DEBUG_OPS, which Tools/embed-chromium.sh allows only for the OOP lane and staged DEBUG ad hoc builds) must carry

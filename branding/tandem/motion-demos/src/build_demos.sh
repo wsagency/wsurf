@@ -1,6 +1,6 @@
 #!/bin/zsh
 # SPDX-FileCopyrightText: 2026 WSurf Agency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 #
 # Re-runnable builder for WSurf's illustrated product walkthroughs (wsurf.app/media/demos/)
 # and OpenGraph card (wsurf.app/media/og-wsurf.png).

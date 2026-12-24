@@ -17,7 +17,7 @@ At the top of every wsurf.app page, with the lockup 32px tall (about 146px wide)
   </nav>
 </header>
 ```
-Paste `assets/Lockup/lockup.svg` verbatim, keeping its `BUSL-1.1` SPDX notice and Inter Display Bold OFL credit comment (see `assets/Lockup/Inter-OFL.txt` and `NOTICE`). It has no width, height or ids, so several copies can share a page; CSS sizes it by height.
+Paste `assets/Lockup/lockup.svg` verbatim, keeping its `MIT` SPDX notice and Inter Display Bold OFL credit comment (see `assets/Lockup/Inter-OFL.txt` and `NOTICE`). It has no width, height or ids, so several copies can share a page; CSS sizes it by height.
 
 `ws-lockup` sets the SVG's two variables from the tokens: `--wsurf-lead` from `mark-lead` and `--wsurf-follower` from `mark-follower`. The wordmark is filled with `currentColor`, which the wrapper sets to `ink` (`#1D1D1F` by day, `#F5F5F7` by night).
 

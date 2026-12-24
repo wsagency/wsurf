@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 wsagency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 """Check the CI watchdog's timeout and privacy contract with its own throwaway child.
 
 It also checks the compact console (WSURF_CI_RAW_LOG): the raw log equals the child's output byte for byte, every result,

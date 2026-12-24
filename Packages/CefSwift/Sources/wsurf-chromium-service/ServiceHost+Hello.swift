@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-20: what a hello may ask of the service, and how CEF is started from one. Split out of `ServiceHost.swift` (which keeps the
 // connections and the lifecycle). Nothing in this file is reached before the hello's protocol version was checked.

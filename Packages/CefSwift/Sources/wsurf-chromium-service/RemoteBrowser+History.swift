@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-11: the history and collapse sections of `RemoteBrowser`, moved out of `RemoteBrowser.swift` unchanged (only the access of the members it shares
 // with that file was loosened from `private`), to keep both files under the lint length limit.

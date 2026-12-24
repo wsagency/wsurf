@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 WSurf Agency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 """Check the Pro disk hygiene helpers (Tools/disk-hygiene.sh, Tools/clean-pro-disk.sh) and the agent instructions.
 
 Every case runs in its own temp directory with WSURF_CODE_SIGN_CLONE_ROOT, WSURF_TMP_ROOT(S), WSURF_REPO_ROOT and

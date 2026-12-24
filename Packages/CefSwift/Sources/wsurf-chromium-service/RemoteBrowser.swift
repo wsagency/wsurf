@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-4b: one windowless browser in the service. WSurf keeps every policy: this class forwards what its page does as events,
 // does what WSurf asks, and keeps what must be answered at once to a safe default. Its frames go through `FramePresenter`

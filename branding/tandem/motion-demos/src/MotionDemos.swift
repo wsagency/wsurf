@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 //
 // Illustrated product walkthrough renderer for wsurf.app/media/demos/ and OG card.
 // Renders deterministic 16:10 (960x600 @ 2x -> 1920x1200) PNG frames via SwiftUI ImageRenderer,

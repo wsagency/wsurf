@@ -91,19 +91,19 @@ const KNOWLEDGE_DOCS: KnowledgeDoc[] = [
     slug: "overview",
     name: "WSurf Overview",
     url: `${ORIGIN}/`,
-    description: "WSurf is a free, source-available macOS 26+ Apple silicon browser built in SwiftUI by WS Agency (WEB rješenja d.o.o.). Local by default with dual WebKit and Chromium engines, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and paired MCP v2 clients.",
+    description: "WSurf is a free, open-source macOS 26+ Apple silicon browser built in SwiftUI by WS Agency (WEB rješenja d.o.o.). Local by default with dual WebKit and Chromium engines, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and paired MCP v2 clients.",
     tags: ["wsurf", "browser", "macos", "overview", "swiftui", "apple-silicon", "linen", "fork", "features"],
     content: `# WSurf Overview\n\nWSurf is a native macOS SwiftUI browser for macOS 26+ on Apple silicon, developed by WS Agency (WEB rješenja d.o.o.) as an independent fork of Kavoye's Linen.\n\n- **Local by default**: Profiles, history, voice transcription, and page translation stay on your Mac unless you opt in to iCloud sync or connect an external AI provider.\n- **Dual engines**: Default WebKit (WK) with on-demand embedded Chromium (CR) per site or per tab.\n- **Focused windows**: Standard sidebar, Minimal floating bar (⇧⌘M), single-tab Micro windows (⌥⇧⌘N), and Float on Top (⌥⌘T).\n- **Agent-native**: Built-in assistant plus separately paired local MCP v2 clients with Blind Vault Fill and one-click Take Over.`,
     links: [`${ORIGIN}/`, `${ORIGIN}/docs/`, `${ORIGIN}/pricing/`, "https://github.com/wsagency/wsurf"],
   },
   {
     slug: "pricing",
-    name: "Pricing and Business Source License 1.1",
+    name: "Pricing and MIT License",
     url: `${ORIGIN}/pricing/`,
-    description: "WSurf is free on macOS (€0, zero billed tiers) and source-available under Business Source License 1.1 (BUSL-1.1) for personal and internal business use, converting to Apache 2.0 four years after each version's first public release.",
-    tags: ["pricing", "price", "cost", "free", "license", "bsl", "busl", "apache", "commercial", "tiers", "billing"],
-    content: `# Pricing and License\n\nWSurf is **free on macOS** (€0) with **zero billed tiers**, no subscription, and no mandatory account.\n\n- **License**: WSurf's own code is under Business Source License 1.1 (BUSL-1.1). Personal and internal business use, modification, and non-commercial redistribution are permitted.\n- **Change license**: Each version automatically converts to Apache License 2.0 four years after its first public release.\n- **Upstream provenance**: Inherited Linen portions keep their Apache 2.0 license and attributions.\n- **Commercial licensing**: Selling, hosting as a service, or shipping a commercial/rebranded derivative requires a commercial license from WS Agency (WEB rješenja d.o.o.).`,
-    links: [`${ORIGIN}/pricing/`, "https://github.com/wsagency/wsurf/blob/main/LICENSE", `${ORIGIN}/contact/`],
+    description: "WSurf is free on macOS (€0, zero billed tiers). The MIT License allows commercial use of WSurf’s code. Linen portions remain under Apache 2.0.",
+    tags: ["pricing", "price", "cost", "free", "license", "mit", "apache", "commercial", "tiers", "billing"],
+    content: `# Pricing and License\n\nWSurf is **free on macOS** (€0) with **zero billed tiers**, no subscription, and no mandatory account.\n\n- **MIT License**: You can use, copy, modify, distribute, sublicense and sell WSurf's own code, including in commercial products. Include the copyright and permission notices in all copies or substantial portions of the software.\n- **Upstream provenance**: Inherited Linen portions keep their Apache 2.0 license and attributions.`,
+    links: [`${ORIGIN}/pricing/`, "https://github.com/wsagency/wsurf/blob/main/LICENSE", "https://github.com/wsagency/wsurf/blob/main/NOTICE"],
   },
   {
     slug: "engines",
@@ -762,14 +762,14 @@ function homepageMarkdown(data: DownloadStatsData | null): Response {
 
   const body = `---
 title: WSurf — Fully private. Fully yours.
-description: Source-available macOS 26+ Apple silicon browser with dual WebKit and Chromium engines, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and paired MCP v2 clients.
+description: Open-source macOS 26+ Apple silicon browser with dual WebKit and Chromium engines, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and paired MCP v2 clients.
 canonical: https://wsurf.app/
-last-updated: 2026-12-04
+last-updated: 2026-12-24
 ---
 
 # WSurf — Fully private. Fully yours.
 
-An opinionated, free, source-available browser for **macOS 26+ on Apple silicon** by WS Agency (WEB rješenja d.o.o.). Local by default under Business Source License 1.1 (\`BUSL-1.1\`), converting to Apache 2.0 four years after release. iOS and iPadOS editions are coming soon.
+An opinionated, free, open-source browser for **macOS 26+ on Apple silicon** by WS Agency (WEB rješenja d.o.o.). WSurf is local by default. WSurf’s own code uses the [MIT License](https://github.com/wsagency/wsurf/blob/main/LICENSE). Linen portions remain under Apache 2.0. iOS and iPadOS editions are coming soon.
 
 ## Live status
 
@@ -870,7 +870,7 @@ function buildProductPayload(data: DownloadStatsData | null) {
   return {
     name: "WSurf",
     tagline: "Fully private. Fully yours.",
-    description: "An opinionated, source-available macOS browser with default WebKit, on-demand embedded Chromium, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and separately paired MCP v2 clients.",
+    description: "An opinionated, open-source macOS browser with default WebKit, on-demand embedded Chromium, Minimal and Micro windows, sleeping tabs, opt-in iCloud Spaces, an encrypted Credential Manager, a built-in assistant, and separately paired MCP v2 clients.",
     url: `${ORIGIN}/`,
     repository: "https://github.com/wsagency/wsurf",
     owner: {
@@ -884,14 +884,15 @@ function buildProductPayload(data: DownloadStatsData | null) {
       price: 0,
       currency: "EUR",
       billedTiers: 0,
-      commercialLicenseNote: "Free for personal and internal business use under BUSL-1.1. Contact WS Agency for commercial redistribution licensing.",
+      commercialLicenseNote: "The MIT License permits commercial use and redistribution of WSurf’s code. Include the copyright and permission notices.",
       pricingUrl: `${ORIGIN}/pricing/`,
     },
     license: {
-      spdx: "BUSL-1.1",
-      name: "Business Source License 1.1",
-      changeLicense: "Apache-2.0",
-      changeDateRule: "Four years after each version's first public release",
+      spdx: "MIT",
+      name: "MIT License",
+      // Older API clients require a string here. The license stays MIT.
+      changeLicense: "MIT",
+      changeDateRule: "No scheduled change",
       upstreamBase: "Linen by Kavoye (Apache-2.0)",
       licenseUrl: "https://github.com/wsagency/wsurf/blob/main/LICENSE",
     },
@@ -1139,7 +1140,7 @@ async function handleMcpMessage(payload: unknown, env: Env): Promise<Record<stri
       protocolVersion,
       capabilities: { tools: {} },
       serverInfo: { name: "wsurf-docs", version: "1.0.0" },
-      instructions: "Read-only documentation and release statistics MCP server for WSurf, a source-available macOS browser. Start with search_wsurf_docs to find relevant topics, call get_wsurf_page with a page slug for full Markdown details, or call get_wsurf_downloads for live macOS release status and download totals.",
+      instructions: "Read-only documentation and release statistics MCP server for WSurf, an open-source macOS browser. Start with search_wsurf_docs to find relevant topics, call get_wsurf_page with a page slug for full Markdown details, or call get_wsurf_downloads for live macOS release status and download totals.",
     });
   }
 

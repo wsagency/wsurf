@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-7: one browser's frames on their way to WSurf. CEF hands over a pooled IOSurface and takes it back when the paint callback
 // returns, so each frame is copied on the GPU into one of a few IOSurfaces this service owns (the ring), and that copy goes to

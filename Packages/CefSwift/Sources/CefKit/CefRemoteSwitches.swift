@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-20: what a `hello` may ask of the Chromium service, in one place that WSurf's client and the service both read. The client
 // filters what it sends (it is trusted, so this only keeps a bug from loosening Chromium); the service refuses anything else

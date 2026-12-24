@@ -36,4 +36,4 @@ The homepage uses “Fully private. Fully yours.” Describe the choice that giv
 
 Use stage data for product screenshots. Label illustrated walkthroughs, show which Mac or window changes, and describe sync as delivery through iCloud. Memory features can be demonstrated by unloading and reopening a tab. Publish speed comparisons only with reproducible measurements. Public download links require a verified, publicly accessible distribution. [Current product behavior](https://github.com/wsagency/wsurf/blob/main/CHANGELOG.md) · [MCP access model](https://github.com/wsagency/wsurf/blob/main/MCP.md)
 
-WSurf is source-available. The [repository license](https://github.com/wsagency/wsurf/blob/main/LICENSE), [attributions](https://github.com/wsagency/wsurf/blob/main/NOTICE) and [Inter license](assets/Lockup/Inter-OFL.txt) apply to their respective sources.
+WSurf’s own code and original artwork use the MIT License. The [repository license](https://github.com/wsagency/wsurf/blob/main/LICENSE), [attributions](https://github.com/wsagency/wsurf/blob/main/NOTICE) and [Inter license](assets/Lockup/Inter-OFL.txt) apply to their respective sources.

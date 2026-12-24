@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 WSurf Agency
-   SPDX-License-Identifier: BUSL-1.1 */
+   SPDX-License-Identifier: MIT */
 * { box-sizing: border-box; }
 html { color-scheme: light dark; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: var(--text-body); }

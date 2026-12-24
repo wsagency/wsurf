@@ -1,8 +1,8 @@
 #!/usr/bin/env swift
 
 // SPDX-FileCopyrightText: 2026 Kavoye
-// SPDX-License-Identifier: Apache-2.0 AND BUSL-1.1
-// Linen portions: Apache-2.0; WSurf modifications: BUSL-1.1. See NOTICE.
+// SPDX-License-Identifier: Apache-2.0 AND MIT
+// Linen portions: Apache-2.0; WSurf modifications: MIT. See NOTICE.
 // SPDX-FileCopyrightText: 2026 WSurf Agency
 // Modified for WSurf by wsagency in 2026; based on Linen by Kavoye.
 
@@ -45,7 +45,7 @@ struct Resolved: Decodable {
     let pins: [Pin]
 }
 
-struct Package: Encodable {
+struct Package: Codable {
     let name: String
     let version: String
     let url: String
@@ -53,7 +53,7 @@ struct Package: Encodable {
     let text: String
 }
 
-struct Payload: Encodable {
+struct Payload: Codable {
     let packages: [Package]
 }
 
@@ -143,10 +143,6 @@ func text(of url: URL) -> String {
 }
 
 func licenseName(of text: String) -> String {
-    // Before Apache: the BSL text names the Apache License 2.0 as its Change License.
-    if text.contains("Business Source License 1.1") {
-        return "Business Source License 1.1"
-    }
     if text.contains("Apache License") && text.contains("Version 2.0") {
         return "Apache License 2.0"
     }
@@ -236,7 +232,15 @@ let packages: [Package] = resolved.pins.compactMap { pin in
     )
 }
 
-// WSurf's own terms first: LICENSE (BSL 1.1) with NOTICE, then Linen's Apache 2.0, which covers the Linen portions.
+// The app's first entry is maintained separately from the repository license.
+// Keep its published text when refreshing the generated dependency notices.
+guard let existing = try? Data(contentsOf: output),
+      let app = try? JSONDecoder().decode(Payload.self, from: existing).packages.first,
+      app.name == "WSurf", !app.license.isEmpty, app.text.hasPrefix(app.license + "\n")
+else {
+    fail("Missing app terms. Restore WSurf/Support/Acknowledgements.json from Git before regenerating.")
+}
+
 func ownPackage(name: String, version: String, url: String, files: [String]) -> Package {
     let body = files.map { text(of: root.appending(path: $0)) }.joined(separator: "\n\n")
     guard !body.isEmpty else { fail("\(files.joined(separator: ", ")) missing.") }
@@ -244,7 +248,7 @@ func ownPackage(name: String, version: String, url: String, files: [String]) -> 
 }
 
 let ownPackages = [
-    ownPackage(name: "WSurf", version: "WSurf Agency", url: "https://github.com/wsagency/wsurf", files: ["LICENSE", "NOTICE"]),
+    app,
     ownPackage(name: "Linen", version: "3c532ff", url: "https://github.com/kavoye/linen-browser", files: ["LICENSES/Apache-2.0.txt"]),
 ]
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 WSurf Agency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 #
 # The out-of-process Chromium lane (D4, Packages/CefSwift/WSURF-PATCHES.md patch 3):
 #

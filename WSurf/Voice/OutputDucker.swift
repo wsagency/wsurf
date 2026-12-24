@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kavoye
-// SPDX-License-Identifier: Apache-2.0 AND BUSL-1.1
+// SPDX-License-Identifier: Apache-2.0 AND MIT
 // Modified for WSurf by wsagency in 2026; based on Linen by Kavoye.
-// Linen portions: Apache-2.0; WSurf modifications: BUSL-1.1. See NOTICE.
+// Linen portions: Apache-2.0; WSurf modifications: MIT. See NOTICE.
 
 import CoreAudio
 import os

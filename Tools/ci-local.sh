@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 wsagency
-# SPDX-License-Identifier: BUSL-1.1
+# SPDX-License-Identifier: MIT
 #
 # Shared native validation for local worktrees and the GitHub CI and release jobs.
 #   Tools/ci-local.sh [--tier quick|minor] [--base REF] [--suite SUITE[/CASE] ...]

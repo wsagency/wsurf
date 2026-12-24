@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-40: CEF's accessibility updates (a `cef_value_t` tree built from Chromium's `AXTreeUpdate`) as JSON bytes for WSurf. A number
 // that is not finite (a NaN scroll offset on a page) cannot be written as JSON: it becomes `null` in its place, so that the rest of

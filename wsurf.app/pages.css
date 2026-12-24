@@ -1,5 +1,5 @@
 /* SPDX-FileCopyrightText: 2026 WSurf Agency
-   SPDX-License-Identifier: BUSL-1.1 */
+   SPDX-License-Identifier: MIT */
 /* WSurf website foundation shared by the homepage (imported by /home.css) and every subpage.
    Layered over /design-system/tokens.css and /design-system/components/bundle.css.
    No JavaScript, no third-party fonts, strict CSP compatible, WCAG 2.2 AA in Day and Night. */

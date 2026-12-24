@@ -447,17 +447,12 @@ contributor's Git author identity.
 
 ## License of your contribution
 
-WSurf's own code is under the Business Source License 1.1 in
-[LICENSE](LICENSE); portions derived from Linen stay under the Apache License
-2.0 in [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt), as described in
-[NOTICE](NOTICE). By opening a pull request you agree that your contribution
-is licensed under the Business Source License 1.1, on the same terms and with
-the same Change Date and Change License as the version it lands in, and that
-WSurf Agency, as Licensor, may distribute it under those terms. Where your
-change touches a Linen-derived file, the Linen portions keep their Apache 2.0
-license. There is currently no separate agreement to sign.
+By opening a pull request, you agree to license your contributions under
+the [MIT License](LICENSE). Only submit work you can license on those terms.
+Code from Linen retains its [Apache 2.0 license](LICENSES/Apache-2.0.txt)
+and attribution as described in [NOTICE](NOTICE).
 
-Keep the existing SPDX header of a file you change. A new file starts with
-`SPDX-FileCopyrightText: 2026 WSurf Agency` and
-`SPDX-License-Identifier: BUSL-1.1`. Do not submit code that you cannot
-license this way.
+Preserve existing copyright notices and SPDX headers. For new WSurf files
+that support comments, use `SPDX-FileCopyrightText: 2026 WSurf Agency` and
+`SPDX-License-Identifier: MIT`. For files containing both Linen code and
+WSurf changes, use `SPDX-License-Identifier: Apache-2.0 AND MIT`.

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-4a: the service's state. Everything here runs on the main thread, which is CEF's UI thread: every connection delivers on
 // the main queue, and CEF calls back there through the external message pump. The two exceptions are `askHost`, which waits

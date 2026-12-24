@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // D4-4b: the CEF client of one windowless browser, and the rule that keeps its memory right (plan item 4a).
 //

@@ -10,7 +10,7 @@
 
 ## Usage notes
 
-Tandem mark plus the "WSurf" wordmark. Wordmark outlines: Inter Display Bold, Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1 (full licence text in `Inter-OFL.txt`); tracking −0.04em, the font's kerning, the f moved 104 units right. WSurf artwork is licensed under BUSL-1.1 (see `NOTICE`).
+Tandem mark plus the "WSurf" wordmark. Wordmark outlines: Inter Display Bold, Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter), SIL Open Font License 1.1 (full licence text in `Inter-OFL.txt`); tracking −0.04em, the font's kerning, the f moved 104 units right. WSurf artwork is licensed under MIT (see `NOTICE`).
 
 - `lockup-light.svg`: mark in Day inks, wordmark `#1D1D1F`. For light grounds.
 - `lockup-dark.svg`: mark in Night inks, wordmark `#F5F5F7`. For dark grounds.

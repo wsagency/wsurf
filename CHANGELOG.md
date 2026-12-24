@@ -328,10 +328,6 @@ Everything since 0.1.21 (build 21). None of the screens and prompts below has be
 - In Chromium tabs, a page restored by Back after `resetDevelopment` ended a diagnostics capture answers again; before, it needed a reload.
 - The connection instructions now say to make one call at a time (a parallel call is refused with “Another operation is running”) and to call `switchTab` when `setViewport` answers `unsupported` for a tab in the background.
 
-### License
-
-- WSurf’s own code is now under the Business Source License 1.1; the code that comes from Linen keeps its Apache 2.0 license. The About panel and Get Info say so, and Settings › About › Acknowledgements now starts with WSurf’s license and Linen’s.
-
 ### Known issues
 
 - One- and two-letter address-bar queries search only the newest 3,000 pages; three letters and the History page search everything.

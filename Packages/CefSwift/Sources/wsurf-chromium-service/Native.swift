@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 WSurf Agency
-// SPDX-License-Identifier: BUSL-1.1
+// SPDX-License-Identifier: MIT
 
 // Helpers for the CEF C API in the service (the same rules as WSurf's ChromiumInterop), and the service's log. D4-4a keeps only
 // what ServiceHost uses; the callback allocation helpers come with the browser handlers (D4-4b).

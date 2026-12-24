@@ -10,8 +10,8 @@
       "url": "https://wsurf.app/contact/"
     },
     "license": {
-      "name": "Business Source License 1.1",
-      "identifier": "BUSL-1.1",
+      "name": "MIT License",
+      "identifier": "MIT",
       "url": "https://github.com/wsagency/wsurf/blob/main/LICENSE"
     }
   },
@@ -27,7 +27,7 @@
       "get": {
         "operationId": "getProduct",
         "summary": "Get WSurf product specifications and metadata",
-        "description": "Returns structured JSON describing WSurf: owner, free pricing, Business Source License 1.1 terms, macOS availability, upcoming iOS and iPadOS status, live latest signed release, CI performance budgets, WCAG 2.2 AA accessibility metadata, capabilities, and discovery URLs.",
+        "description": "Returns structured JSON describing WSurf: owner, free pricing, MIT License terms, macOS availability, upcoming iOS and iPadOS status, live latest signed release, CI performance budgets, WCAG 2.2 AA accessibility metadata, capabilities, and discovery URLs.",
         "responses": {
           "200": {
             "description": "Product metadata JSON",
@@ -371,8 +371,8 @@
             "properties": {
               "spdx": { "type": "string" },
               "name": { "type": "string" },
-              "changeLicense": { "type": "string" },
-              "changeDateRule": { "type": "string" },
+              "changeLicense": { "type": "string", "deprecated": true, "description": "Same as spdx. The license stays MIT." },
+              "changeDateRule": { "type": "string", "deprecated": true, "description": "No scheduled change." },
               "upstreamBase": { "type": "string" },
               "licenseUrl": { "type": "string", "format": "uri" }
             }
