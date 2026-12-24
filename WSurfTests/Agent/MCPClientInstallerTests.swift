@@ -240,7 +240,10 @@ struct MCPClientInstallerTests {
     }
 
     private nonisolated static var installedCodex: URL? {
-        MCPClientDiscovery.codexExecutable(
+        if let path = ProcessInfo.processInfo.environment["WSURF_TEST_CODEX"] {
+            return URL(fileURLWithPath: path)
+        }
+        return MCPClientDiscovery.codexExecutable(
             home: FileManager.default.homeDirectoryForCurrentUser,
             environment: ProcessInfo.processInfo.environment,
             applications: [URL(fileURLWithPath: "/Applications/ChatGPT.app"), URL(fileURLWithPath: "/Applications/Codex.app")]
