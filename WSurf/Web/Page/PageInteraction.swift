@@ -224,8 +224,9 @@ extension PageDriver {
             const root = document.documentElement;
             const frameProof = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
             const scan = R.scanScreenshot(frameProof);
+            // Element geometry adds its own frames array of layout boxes below.
             const out = { document: R.documentID, vw: window.innerWidth, vh: window.innerHeight, dw: root.scrollWidth, dh: root.scrollHeight,
-              safe: scan.filled.length === 0, frames: scan.frames, uninspectableFrame: scan.uninspectable,
+              safe: scan.filled.length === 0, frameDocuments: scan.frames, uninspectableFrame: scan.uninspectable,
               frameRevision: scan.revision, frameProof };
             \(masking?.probeScript ?? "")
             const ref = \(ref);

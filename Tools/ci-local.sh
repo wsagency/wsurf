@@ -171,6 +171,20 @@ run_test_plan() {
     "$@"
 }
 
+# The three Codex integration cases use the real CLI with a temporary CODEX_HOME.
+# Keep the pinned binary local to this run, including on shared runners.
+prepare_test_codex() {
+  local version=0.179.0 asset=codex-aarch64-apple-darwin
+  local digest=284f2bc9c57035c21502ccbec64ffee0f3b10f869f84c639b2cfaf636c9bfb60
+  local dir="$WSURF_RUN_TMP/codex-cli"
+  mkdir "$dir" || return
+  curl -fsSL --retry 2 --max-time 180 -o "$dir/cli.tar.gz" \
+    "https://github.com/openai/codex/releases/download/rust-v$version/$asset.tar.gz" || return
+  (cd "$dir" && echo "$digest  cli.tar.gz" | shasum -a 256 -c - && tar -xzf cli.tar.gz "$asset") || return
+  test -x "$dir/$asset" || return 1
+  export TEST_RUNNER_WSURF_TEST_CODEX="$dir/$asset"
+}
+
 test_runs() {
   local total="${WSURF_CI_TEST_LIMIT_SECONDS:-5400}" start=$SECONDS failed="" plans plan remaining
   local default_run="$xctestrun" oop_mode="" debug_ops oop_dd="$PWD/build/DD-oop"
@@ -252,6 +266,9 @@ step "Check CloudKit migration" python3 -I -B Tools/CloudKitMigration/build.py s
 step "Check test partition" python3 Tools/check-test-partition.py
 step "Check website design kit" python3 -B Tools/update-design-system.py --check
 step "Check disk hygiene" python3 -B Tools/check-disk-hygiene.py
+if [ "${GITHUB_ACTIONS:-}" = true ] && grep -q 'WSurfTests/MCPClientInstallerTests' "$manifest"; then
+  step "Prepare test Codex CLI" prepare_test_codex
+fi
 skip "Cache Swift packages/CEF" "runner cache; build/DD and Packages/CefSwift/.cef persist here"
 gate
 step "Resolve packages" xcodebuild -resolvePackageDependencies \

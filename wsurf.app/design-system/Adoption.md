@@ -12,6 +12,7 @@ The browsable kit is versioned with the website in `wsurf.app/design-system/` an
 | Motion | The editable source in `branding/tandem/` or the illustrated product walkthrough source | Exported film, poster, description and usage notes |
 | Homepage hero film | `branding/tandem/motion-demos/` (exports `/media/demos/hero.mp4` and `hero.jpg`) | The four-act transcript in `index.html` (`#hero-film-desc`) and the still’s alt text |
 | Website foundation, header or footer | `/pages.css` and the shared header and footer markup on every page | `/home.css` if the homepage differs, all eight pages (`/`, `/pricing/`, `/mcp/`, `/docs/`, `/about/`, `/contact/`, `/privacy/`, `/accessibility/`) and the WCAG audit |
+| License and credits | Repository `LICENSE` and `NOTICE` | Pricing, About, footer, Worker product and search responses, OpenAPI, agent guides and asset notices |
 | WS Agency attribution | `https://design.ws.agency/` (Original identity, `docs/integration.md`) | The copies in `/brand/ws-agency/` and the footer credit |
 | Contrast token tuning | `tokens.json` / `tokens.css`, or the website-only overrides at the top of `/pages.css` | The contrast table on `/accessibility/` and the guidance in `AI.md` |
 | Performance figures | `Tools/check-performance.sh` | The `#benchmarks` section of `index.html`, its footnote and bar widths in `/home.css` |

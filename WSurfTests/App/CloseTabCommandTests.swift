@@ -307,7 +307,7 @@ struct CloseTabCommandTests {
         #expect(browser.isVisibleInSplit(restored))
     }
 
-    @Test func aPrivateTabClosesWithoutARecordLikeTheSidebarX() throws {
+    @Test func aPrivateTabClosedWithCommandWCanOnlyBeRestoredDuringItsSession() throws {
         let browser = BrowserModel(context: BrowserProfileContext.shared(for: .privateBrowsing()), windowID: UUID())
         let window = try CloseTabWindow(browser: browser)
         defer { window.tearDown() }
@@ -319,9 +319,20 @@ struct CloseTabCommandTests {
         window.closeTab()
 
         #expect(tab.isClosed)
-        #expect(!browser.canReopenClosedTab)
+        #expect(browser.canReopenClosedTab)
         browser.sidebarUndoManager.undo()
-        #expect(browser.tab(id: tab.id) == nil, "a private tab leaves nothing to restore")
+        let restored = try #require(browser.tab(id: tab.id))
+        #expect(restored.isPrivate)
+        #expect(browser.activeTab === restored)
+
+        window.closeTab()
+        #expect(restored.isClosed)
+        #expect(browser.canReopenClosedTab)
+        browser.closeAllTabs(saving: false)
+        #expect(!browser.canReopenClosedTab)
+        #expect(!browser.sidebarUndoManager.canUndo)
+        browser.reopenLastClosedTab()
+        #expect(browser.tab(id: tab.id) == nil)
     }
 
     // MARK: - The menu item

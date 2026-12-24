@@ -165,6 +165,29 @@ struct CredentialListFilterTests {
         }
     }
 
+    @Test func countsMatchEveryFilterWhenItemAndHealthGroupsOverlap() throws {
+        var all = try oneOfEach()
+        all.append(summary(SecureItemFixtures.account([SecureItemFixtures.name(), SecureItemFixtures.address()])))
+        var login = account()
+        login.secureItems = [SecureItemFixtures.card(), SecureItemFixtures.wifi(), SecureItem(kind: .passport, fields: [])]
+        login.attachments = [
+            CredentialAttachment(
+                id: UUID(), name: "test.pdf", contentType: "com.adobe.pdf", size: 12,
+                sha256: Data(repeating: 1, count: 32), wrappedKey: Data(repeating: 2, count: 60), addedAt: nil
+            ),
+        ]
+        var flagged = summary(login)
+        flagged.health = PasswordHealthFinding(reuse: PasswordReuse(group: UUID(), otherSites: 1), weaknesses: [.pattern])
+        all.append(flagged)
+
+        let counts = CredentialListFilter.counts(all)
+        for kind in CredentialListFilter.allCases {
+            let rows = CredentialListFilter.visible(all, query: "", filter: kind)
+            #expect(!rows.isEmpty, "The fixture must exercise \(kind)")
+            #expect(counts[kind] == rows.count, "\(kind)")
+        }
+    }
+
     @Test func statisticsCountACredentialInEveryKindItHas() throws {
         let statistics = CredentialStatistics(try oneOfEach())
         #expect(statistics.credentials == 5)

@@ -420,8 +420,10 @@ Release requirements:
 ### Acknowledgements
 
 The app shows the license of each open source package in Settings › About. The
-list comes from `WSurf/Support/Acknowledgements.json`. A script makes this file
-from `Package.resolved` and the resolved checkouts:
+list comes from `WSurf/Support/Acknowledgements.json`. Its first entry holds
+the app’s own published terms. Keep that entry intact until the app license
+is updated. The script refreshes the other entries from Linen’s license,
+vendored sources, `Package.resolved` and the resolved checkouts.
 
 ```bash
 swift Tools/make-acknowledgements.swift

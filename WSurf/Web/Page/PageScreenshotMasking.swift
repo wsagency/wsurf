@@ -38,7 +38,7 @@ struct ScreenshotMasking: Sendable {
     /// Only return pixels when the engine accounts for every child document inspected by the masking runtime.
     @MainActor
     static func frameEvidence(_ probe: [String: Any], in view: BrowserPage) async -> CaptureEvidence? {
-        guard probe["uninspectableFrame"] as? Bool == false, let documents = probe["frames"] as? [[String]],
+        guard probe["uninspectableFrame"] as? Bool == false, let documents = probe["frameDocuments"] as? [[String]],
               let revision = (probe["frameRevision"] as? NSNumber)?.uint64Value,
               let proof = probe["frameProof"] as? String,
               documents.allSatisfy({ $0.count == 3 })
