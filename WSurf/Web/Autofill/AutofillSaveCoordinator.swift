@@ -73,10 +73,18 @@ final class AutofillSaveSession: NSObject {
         clear(); self.page = page; self.context = context; submissions.attach(to: self); dismissed = [:]
     }
     func clear() {
-        revision += 1; offers = []; websiteOffer = nil; isPopoverPresented = false; username = nil; submissions.clear(); error = nil
+        revision += 1; clearOffers(); username = nil; submissions.clear(); error = nil
         manualPick = nil
         expiry?.cancel(); expiry = nil
         vaultAccessEnded()
+    }
+    // MicroReveal observes these properties before a prompt appears. Writing an empty collection
+    // back to an idle session would reveal the bar even though there is no prompt.
+    private func clearOffers() {
+        guard !offers.isEmpty || websiteOffer != nil || isPopoverPresented else { return }
+        offers = []
+        websiteOffer = nil
+        isPopoverPresented = false
     }
     /// Vault access ended (lock, sleep, profile switch, retire) or the offers were dropped: a vault choice still open is dismissed,
     /// and an answer already given is stale and unlocks nothing.
@@ -87,17 +95,17 @@ final class AutofillSaveSession: NSObject {
     func refreshPolicy() {
         revision += 1; submissions.clear()
         guard let context else {
-            offers = []
-            websiteOffer = nil
+            clearOffers()
             username = nil
-            isPopoverPresented = false
             return
         }
-        offers.removeAll { !AutofillSaveCoordinator.shared.isEnabled($0.candidate.kind, context: context) }
-        if !AutofillSaveCoordinator.shared.isEnabled(.password, context: context) {
+        if !offers.isEmpty {
+            offers.removeAll { !AutofillSaveCoordinator.shared.isEnabled($0.candidate.kind, context: context) }
+        }
+        if websiteOffer != nil && !AutofillSaveCoordinator.shared.isEnabled(.password, context: context) {
             websiteOffer = nil
         }
-        if offers.isEmpty && websiteOffer == nil {
+        if isPopoverPresented && offers.isEmpty && websiteOffer == nil {
             isPopoverPresented = false
         }
         username?.accountID = nil

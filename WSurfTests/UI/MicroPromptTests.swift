@@ -253,6 +253,17 @@ struct MicroPromptTests {
         }
     }
 
+    @Test func refreshingAnEmptySaveSessionDoesNotRevealTheBar() async throws {
+        try await withHiddenBar { rig in
+            try #require(!rig.micro.hasPendingPagePrompt)
+            rig.tab.autofillSave.refreshPolicy()
+            #expect(!rig.reveal.isRevealed)
+            try #require(await waitUntil { !rig.reveal.isRevealed })
+            rig.tab.autofillSave.clear()
+            #expect(!rig.reveal.isRevealed)
+        }
+    }
+
     @Test func aSheetOnAnotherWindowIsNotThisWindowsBusiness() async throws {
         try await withHiddenBar { rig in
             let other = rig.app.newWindow(profile: rig.micro.profiles.current, show: false)
@@ -282,9 +293,7 @@ struct MicroPromptTests {
             let dialog = Task { await PageDialogs.present(alert, in: otherWindow) }
             try #require(await waitUntil { otherWindow.attachedSheet != nil })
 
-            // Not shortened with the other "stays down" waits: with 100 ms the check landed inside a late reveal of this window's bar
-            // that the second window's start-up caused, which is still unidentified (`seen` and `keptBy` name the input when it happens
-            // again).
+            // Cover the delayed policy refresh that opening the second window can trigger.
             try? await Task.sleep(for: .milliseconds(200))
             #expect(rig.reveal.openPrompts == 0, "the other window's sheet is not this window's prompt")
             #expect(!rig.reveal.isRevealed, "and it does not bring this window's bar down; seen: \(seen.notes), kept by now: \(Self.keptBy(rig))")
