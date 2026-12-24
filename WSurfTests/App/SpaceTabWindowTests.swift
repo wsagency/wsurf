@@ -191,9 +191,11 @@ struct SpaceTabWindowTests {
             let downloads = DownloadManager(destinationFolder: destination, asksWhereToSave: false, persists: false)
             browser.downloads = downloads
 
-            let opener = browser.newTab(url: try server.url("/opener"))
-            let folder = browser.createFolder(named: "Work", containing: [opener])
+            let openerURL = try server.url("/opener")
+            let opener = browser.newTab(url: openerURL)
+            try #require(await settled(opener, at: openerURL))
             try #require(await waitUntil { opener.title == "Opener" })
+            let folder = browser.createFolder(named: "Work", containing: [opener])
             let siblingOpener = try #require(copy(of: opener, in: second))
             sibling.activate(siblingOpener)
             let siblingTabs = sibling.tabs.map(\.id)
