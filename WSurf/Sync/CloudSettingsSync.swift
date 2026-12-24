@@ -363,40 +363,45 @@ final class CloudSettingsSync: SyncZoneHandler {
         if engine == nil {
             onNeedsEngine?()
         }
-        work = Task { [weak self] in
-            guard let self else { return }
-            defer { work = nil }
-            let started = generation
-            do {
-                try await verifyAccount(started)
-                var preparationFailed = false
-                for zone in confirmedChannels.map(\.zone).sorted() where !ready.contains(zone) {
-                    do {
-                        try await prepare(zone: zone)
-                    } catch {
-                        guard generation == started else { throw error }
-                        preparationFailed = true
-                    }
+        // A sign-in event can start this refresh. A regular Task inherits CKSyncEngine's
+        // delegate context, where a new fetch or send triggers a CloudKit precondition.
+        work = Task.detached(priority: Task.currentPriority) { [weak self] in
+            await self?.refreshChannels()
+        }
+    }
+
+    private func refreshChannels() async {
+        defer { work = nil }
+        let started = generation
+        do {
+            try await verifyAccount(started)
+            var preparationFailed = false
+            for zone in confirmedChannels.map(\.zone).sorted() where !ready.contains(zone) {
+                do {
+                    try await prepare(zone: zone)
+                } catch {
+                    guard generation == started else { throw error }
+                    preparationFailed = true
                 }
-                let readFailure = try collectAvailableChanges()
-                try await engine?.fetchNow()
-                guard generation == started else { throw Issue.changedAccount }
-                try await engine?.sendNow()
-                guard generation == started else { throw Issue.changedAccount }
-                for zone in ready {
-                    state.channels[zone]?.lastSync = .now
-                }
-                try save()
-                if preparationFailed || readFailure != nil {
-                    reportError()
-                } else if confirmedChannels.allSatisfy({ channel in
-                    ready.contains(channel.zone) && channel.records.values.allSatisfy { $0.pending == nil }
-                }) {
-                    notice = nil
-                }
-            } catch {
-                reportError()
             }
+            let readFailure = try collectAvailableChanges()
+            try await engine?.fetchNow()
+            guard generation == started else { throw Issue.changedAccount }
+            try await engine?.sendNow()
+            guard generation == started else { throw Issue.changedAccount }
+            for zone in ready {
+                state.channels[zone]?.lastSync = .now
+            }
+            try save()
+            if preparationFailed || readFailure != nil {
+                reportError()
+            } else if confirmedChannels.allSatisfy({ channel in
+                ready.contains(channel.zone) && channel.records.values.allSatisfy { $0.pending == nil }
+            }) {
+                notice = nil
+            }
+        } catch {
+            reportError()
         }
     }
 

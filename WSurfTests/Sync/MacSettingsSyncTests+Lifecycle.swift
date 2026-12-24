@@ -8,6 +8,30 @@ import WSurfCore
 @testable import WSurf
 
 extension MacSettingsSyncTests {
+    @TaskLocal private static var inAccountCallback = false
+
+    @Test func signInRefreshDoesNotInheritTheCloudKitCallback() async throws {
+        let root = try lifecycleDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let cloud = FakeSyncCloud()
+        let sync = CloudSettingsSync(
+            stateFile: root.appending(path: "settings"), read: { _, _ in ["local": Data([1])] }, apply: { _, _, _, _ in })
+        let engine = FakeSyncEngine(cloud: cloud, delegate: sync)
+        sync.attach(engine)
+        try await sync.enable(.providers, localProfileID: nil, cloudProfileID: nil)
+
+        var fetchContext: Bool?
+        var saveContext: Bool?
+        engine.beforeFetchDelivery = { fetchContext = Self.inAccountCallback }
+        engine.beforeRecordSave = { _ in saveContext = Self.inAccountCallback }
+        await Self.$inAccountCallback.withValue(true) {
+            await sync.handle(.account(.signIn(user: cloud.user)))
+        }
+        try #require(await waitUntil(timeout: .seconds(3)) { saveContext != nil })
+        #expect(fetchContext == false)
+        #expect(saveContext == false)
+    }
+
     func lifecycleDirectory() throws -> URL {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
