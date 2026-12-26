@@ -236,10 +236,13 @@ extension MCPv2CoreTests {
         }
     }
 
-    @Test func aPersonReplacingAnUncommittedLoadDoesNotShareTheirPage() async throws {
+    @Test(arguments: [true, false])
+    func onlyAnAgentReplacementKeepsTheGrantBeforeFirstCommit(byPerson: Bool) async throws {
         try await withRig { rig in
             let gate = ResponseGate()
-            let source = try await HTTPFixtureServer.start(routes: ["/slow": .html("<p>slow</p>", gate: gate)])
+            let source = try await HTTPFixtureServer.start(routes: [
+                "/slow": .html("<p>slow</p>", gate: gate), "/next": .html("<p>Agent replacement</p>"),
+            ])
             defer { gate.open() }
             var prompts = 0
             let session = MCPBrowserSession(browser: rig.browser, trust: rig.trust, available: { true }, openConsent: { _, _ in
@@ -252,6 +255,14 @@ extension MCPv2CoreTests {
             let id = try #require(opened.structuredContent?.objectValue?["tabID"]?.stringValue.flatMap(UUID.init(uuidString:)))
             let tab = try #require(rig.browser.tabsByID[id])
             try #require(await waitUntil { gate.requestCount > 0 })
+            if !byPerson {
+                let next = try source.url("/next")
+                let moved = try await call(session, "navigate", tab: tab, ["url": .string(next.absoluteString)])
+                #expect(moved.structuredContent?.objectValue?["status"] == "ready", "\(everything(moved))")
+                #expect(everything(moved).contains("Agent replacement"))
+                #expect(session.permits(tab, capability: .control) && prompts == 1)
+                return
+            }
             let personal = try rig.server.url("/mine")
             tab.load(personal, byPerson: true)
             try #require(await waitUntil { tab.page.url == personal && tab.page.mainDocumentID != nil && !tab.page.isLoading })

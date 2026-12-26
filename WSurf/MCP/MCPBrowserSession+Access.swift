@@ -204,6 +204,10 @@ extension MCPBrowserSession {
 
         rotateDiagnosticsKey(on: tab)
         observations[tab.id] = nil
+        // A deliberate MCP navigation replaces the first load. Its grant was checked above.
+        if approvals.initial.removeValue(forKey: tab.id) != nil {
+            tab.removeDocumentCommitObserver(id: approvals.observerID)
+        }
         grants[tab.id] = nextGrant
         let immediate = tab.load(url, transition: .agent)
         let navigation = await tab.waitForPendingNavigation() ?? immediate
