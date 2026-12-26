@@ -69,6 +69,8 @@ extension MCPBrowserSession {
     /// and a standing grant does not share the tab again for as long as the connection lasts. Its other tabs are untouched,
     /// and the tab is no longer one it opened, so it never closes it without asking.
     func handBack(_ tab: BrowserTab) {
+        tab.removeDocumentCommitObserver(id: approvals.observerID)
+        approvals.end(tab.id, as: .denied)
         digestCache[tab.id] = nil
         tab.dialogs.handBack(connection: id)
         tab.removeDocumentCommitObserver(id: id)
@@ -94,6 +96,9 @@ extension MCPBrowserSession {
         let changed = Set(previous.keys).symmetricDifference(grants.keys)
         guard !changed.isEmpty else { return }
         for tab in browser.tabs where changed.contains(tab.id) {
+            if grants[tab.id] != nil {
+                approvals.forgetEnd(tab.id)
+            }
             tab.processState.setExternalController(id, holds: grants[tab.id] != nil)
             tab.liveView?.ignoresWindowOcclusion = !tab.processState.externalControllers.isEmpty
             // Once no connection drives the tab (taken over, revoked, disconnected), its page stops pretending to be focused.
@@ -126,6 +131,7 @@ extension MCPBrowserSession {
         }
         tab.removeDocumentCommitObserver(id: id)
         browser.close(tab)
+        approvals.end(tab.id, as: .closed)
         grants[tab.id] = nil
         observations[tab.id] = nil
         secretFields[tab.id] = nil

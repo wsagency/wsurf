@@ -78,7 +78,7 @@ final class MCPBrowserSession: Identifiable {
     /// The keychain-backed source of standing grants, developer sites and the Developer profile.
     @ObservationIgnored let trust: MCPTrustStore
     @ObservationIgnored let available: () -> Bool
-    @ObservationIgnored let consent: (String, [MCPAccessConsent.Page], Bool) async -> MCPAccessConsent.Access?
+    @ObservationIgnored let consent: (String, [MCPAccessConsent.Page], Bool) async throws -> MCPAccessConsent.Access?
     @ObservationIgnored let openConsent: (String, URL) async -> Bool
     /// Asks before a page that shows a password or payment field is used under a default grant.
     @ObservationIgnored let sensitiveConsent: (String, URL) async -> Bool
@@ -102,9 +102,11 @@ final class MCPBrowserSession: Identifiable {
     /// The WebKit and Chromium tabs `openComparison` opened, so that the next comparison reuses or replaces them.
     @ObservationIgnored var comparison: ComparisonPair?
     @ObservationIgnored var hasReadContent = false
-    @ObservationIgnored var accessWasRequested = false
+    /// Only a usable share or an explicit refusal consumes this connection's access prompt.
+    @ObservationIgnored var accessPromptConsumed = false
     /// The tabs this connection opened itself with `newTab`. It closes those without asking.
     @ObservationIgnored var openedTabs: Set<UUID> = []
+    @ObservationIgnored let approvals = MCPNewTabApprovals()
     /// Tabs the person took over from this connection. A standing grant does not share them again.
     @ObservationIgnored var takenBack: Set<UUID> = []
     /// The tab the Playwright MCP aliases act on, once `browser_tabs` chose or opened one (see `callPlaywright`).
@@ -150,8 +152,8 @@ final class MCPBrowserSession: Identifiable {
         id: UUID = UUID(),
         trust: MCPTrustStore = .shared,
         available: @escaping () -> Bool,
-        consent: @escaping (String, [MCPAccessConsent.Page], Bool) async -> MCPAccessConsent.Access? = { client, pages, development in
-            await MCPAccessConsent.share(client: client, pages: pages, development: development, in: nil)
+        consent: @escaping (String, [MCPAccessConsent.Page], Bool) async throws -> MCPAccessConsent.Access? = { client, pages, development in
+            try await MCPAccessConsent.share(client: client, pages: pages, development: development, in: nil)
         },
         openConsent: @escaping (String, URL) async -> Bool = { client, url in
             await MCPAccessConsent.open(client: client, url: url, in: nil)
@@ -182,10 +184,12 @@ final class MCPBrowserSession: Identifiable {
 
     func revoke() {
         isConnected = false
+        approvals.reset()
         pairedClient = nil
         for tab in browser.tabs {
             tab.dialogs.handBack(connection: id)
             tab.removeDocumentCommitObserver(id: id)
+            tab.removeDocumentCommitObserver(id: approvals.observerID)
         }
         for (tab, owner) in Array(developmentTabs.values) {
             tab.releaseDevelopment(owner, reason: .disconnect)
@@ -223,11 +227,21 @@ final class MCPBrowserSession: Identifiable {
             }
             syncAgentWindowGrants()
         }
+        if let joined = try joinPendingOpen(name, arguments: arguments) {
+            return joined
+        }
         let lanes = Set(MCPCallLanes.lanes(tool: name, arguments: arguments, playwrightTab: nil))
         guard busy.isDisjoint(with: lanes) else {
             return failure(lanes.contains(.global) && busy.contains(.global)
                 ? "Another operation that can show a sheet is running. Wait for its result."
                 : "Another operation is running on this tab. Wait for its result.", code: .busy)
+        }
+        let needsSheet = name != "newTab" && MCPCallLanes.globalTools.contains(name)
+        let sheets = MCPNewTabApprovals.sheets
+        if needsSheet {
+            guard !sheets.isBusy(.global), await sheets.acquire([.global], session: id) == .admitted else {
+                return failure("Another operation that can show a sheet is running. Wait for its result.", code: .busy)
+            }
         }
         busy.formUnion(lanes)
         lastTool = name
@@ -236,8 +250,10 @@ final class MCPBrowserSession: Identifiable {
             if let workToken {
                 agentWindowScope?.onEndWorking(workToken)
             }
+            if needsSheet {
+                sheets.release([.global])
+            }
             busy.subtract(lanes)
-            completedCalls += 1
         }
         let started = ContinuousClock.now
         let subject = logSubject(for: name, arguments: arguments)
@@ -250,6 +266,11 @@ final class MCPBrowserSession: Identifiable {
                 }
             }
         }
+        return completeCall(name, subject: subject, result: result, since: started)
+    }
+
+    func completeCall(_ name: String, subject: LogSubject, result: CallTool.Result, since started: ContinuousClock.Instant) -> CallTool.Result {
+        completedCalls += 1
         let scrubbed = finished(result)
         logCall(name, subject: subject, result: scrubbed, since: started)
         return scrubbed
@@ -303,8 +324,13 @@ final class MCPBrowserSession: Identifiable {
         guard let id = arguments["tabID"]?.stringValue.flatMap(UUID.init(uuidString:)) else {
             return failure("This tab is not shared with this connection.", code: .invalidInput)
         }
+        var arguments = arguments
+        if name == "waitForPage", let outcome = await waitForApproval(id, arguments: &arguments) {
+            return outcome
+        }
         guard let tab = sharedTab(id), let grant = grants[id] else {
-            return failure("This tab is not shared with this connection.", code: .tabNotFound)
+            refreshPendingTabs()
+            return unavailableTab(id)
         }
         guard let capability = entry.scope else { return failure("This tool does not act on a tab.", code: .invalidInput) }
         guard mayProceed(tab, capability: capability) else {

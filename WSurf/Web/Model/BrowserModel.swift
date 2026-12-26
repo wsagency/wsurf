@@ -551,9 +551,10 @@ final class BrowserModel {
         engine: BrowserEngine? = nil,
         defaultEngine: BrowserEngine? = nil,
         byPerson: Bool = false,
-        chromiumStandby: MCPChromiumStandby? = nil
+        chromiumStandby: MCPChromiumStandby? = nil,
+        id: UUID = UUID()
     ) -> BrowserTab {
-        let tab = makeTab(for: url, adopting: adopting, adoptingPage: adoptingPage)
+        let tab = makeTab(for: url, id: id, adopting: adopting, adoptingPage: adoptingPage)
         tab.isProvisionalDownloadPopup = (adopting as? TabWebView)?.opensAsProvisionalDownloadPopup == true
         if let engine {
             tab.engineOverride = engine

@@ -132,6 +132,35 @@ struct MCPDeveloperSessionTests {
         #expect(rig.session.permits(tab, capability: .control))
     }
 
+    @Test func aLowerStandingLevelPreservesApprovedDeveloperAccessAcrossDeveloperSites() async throws {
+        let rig = try makeRig(standing: .development)
+        rig.sheets.answer = .developer
+        let tab = await parkTab(rig.browser, at: try url("http://localhost:5173/"))
+        _ = try await call(rig, "requestAccess", nil, ["developer": true])
+        try #require(rig.session.grants[tab.id]?.source == .sheet && rig.session.grants[tab.id]?.access == .developer)
+
+        let other = try url("http://localhost:5174/")
+        tab.loadHTML("<p>Another developer site</p>", baseURL: other)
+        try #require(await waitUntil { tab.page.url == other })
+        let renewed = try await call(rig, "requestAccess")
+        #expect(renewed.isError == false && rig.sheets.shown == 1)
+        #expect(rig.session.permits(tab, capability: .developer))
+    }
+
+    @Test func aStaleGrantCannotBlockStandingAccessOrRestoreATakenBackTab() async throws {
+        let rig = try makeRig(standing: .development)
+        let tab = await parkTab(rig.browser, at: try url("http://localhost:5173/"))
+        rig.session.grants[tab.id] = .init(origin: "https://previous.invalid", access: .development)
+        let standing = try await call(rig, "requestAccess")
+        #expect(text(standing).contains(tab.id.uuidString) && rig.sheets.shown == 0)
+        #expect(rig.session.grants[tab.id]?.source == .standing)
+        rig.session.handBack(tab)
+        rig.sheets.answer = nil
+        let declined = try await call(rig, "requestAccess")
+        #expect(declined.isError == true && rig.sheets.shown == 1)
+        #expect(rig.session.grants.isEmpty && !text(declined).contains(tab.id.uuidString))
+    }
+
     @Test func nonDeveloperSitesStillNeedOneSheetPerConnection() async throws {
         let rig = try makeRig(standing: .developer)
         rig.sheets.answer = .control

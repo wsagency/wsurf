@@ -122,6 +122,46 @@ struct MCPDeveloperConnectionTests {
         #expect(session.grants[tab.id]?.source == .standing)
     }
 
+    @Test(.timeLimit(.minutes(2)))
+    func twoConnectionsWithTheSamePairingKeepTheirOwnTabs() async throws {
+        let fixture = try await HTTPFixtureServer.start(routes: ["/": .html("<h1>Only the opener can read this</h1>")])
+        defer { withExtendedLifetime(fixture) {} }
+        let (running, _) = try await start()
+        defer { Task { await stop(running) } }
+        // A bare test window has no SwiftUI host. Give the background Chromium page a real parking shelf.
+        let browser = running.developer
+        let window = try #require(browser.context.extensions.adapter(for: browser)?.nativeWindow)
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 500))
+        root.addSubview(WebViewParkingShelf(frame: .zero))
+        window.contentView = root
+        window.orderBack(nil)
+        let owner = browser.newTab()
+        defer {
+            browser.closeAllTabs(saving: false)
+            window.close()
+        }
+        let earlier = try await connect(running, hello: hello)
+        defer { Task { await earlier.transport.disconnect() } }
+        let opener = try await connect(running, hello: hello)
+        defer { Task { await opener.transport.disconnect() } }
+
+        let (opened, failed) = try await opener.client.callTool(
+            name: "newTab", arguments: ["url": .string(try fixture.url().absoluteString), "engine": "chromium"])
+        try #require(failed == false, "\(text(opened))")
+        let tab = try #require(browser.tabs.first { $0 !== owner })
+        #expect(browser.activeTab === owner && tab.page.isParked)
+        let id = tab.id.uuidString
+        let args: [String: Value] = ["tabID": .string(id)]
+        let (otherTabs, _) = try await earlier.client.callTool(name: "listTabs")
+        let (hidden, refused) = try await earlier.client.callTool(name: "readPage", arguments: args)
+        #expect(!text(otherTabs).contains(id))
+        #expect(refused == true && !text(hidden).contains("Only the opener"))
+        let (ownTabs, _) = try await opener.client.callTool(name: "listTabs")
+        let (page, blocked) = try await opener.client.callTool(name: "readPage", arguments: args)
+        #expect(text(ownTabs).contains(id))
+        #expect(blocked == false && text(page).contains("Only the opener"), "\(text(page))")
+    }
+
     @Test(.timeLimit(.minutes(2)), arguments: ["unpaired", "off", "noProfile", "paused", "noWindow"])
     func everyoneElseKeepsTheWindowTheyConnectedTo(scenario: String) async throws {
         let (running, paired) = try await start(

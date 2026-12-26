@@ -10,9 +10,13 @@ import os
 /// Sharing tabs with the connection: the access request, the tab list, and navigation.
 @MainActor
 extension MCPBrowserSession {
-    /// What the user said about the access sheet the first time this connection asked for tabs.
-    private static let alreadyRequested =
-        "Access has already been requested. The user can disconnect and reconnect to share different tabs."
+    /// Reopening a closed tab can restore both its ID and URL. The sheet belongs to the original document.
+    private struct AccessCandidate {
+        let tab: BrowserTab
+        let page: MCPAccessConsent.Page
+        let epoch: UInt64
+        let wasTakenBack: Bool
+    }
 
     /// Ensures every non-private HTTP(S) tab in a window-scoped Agent Micro Window carries its pre-approved grant,
     /// skipping sites whose explicit Assistant Access policy is `.deny` or `.ask`.
@@ -54,60 +58,128 @@ extension MCPBrowserSession {
             syncAgentWindowGrants()
             return tabList()
         }
+        refreshPendingTabs()
         let tabs = browser.splitPanes ?? browser.activeTab.map { [$0] } ?? []
-        let candidates = tabs.compactMap { tab -> (page: MCPAccessConsent.Page, standing: MCPAccessConsent.Access?)? in
-            guard !tab.isPrivate, let url = webURL(of: tab), tab.assistantAccess.explicitPolicy != .deny else { return nil }
+        let wanted = developer ? MCPAccessConsent.Access.developer : development ? .development : .control
+        var candidates: [AccessCandidate] = []
+        var covered = false
+        for tab in tabs {
+            guard let url = shareableURL(of: tab) else { continue }
+            let wasTakenBack = takenBack.contains(tab.id)
+            if !wasTakenBack, let standing = standingAccess(at: url) {
+                applyAccess(standing, to: tab, at: url, source: .standing)
+                if sharedTab(tab.id) === tab {
+                    covered = true
+                    if standing.rank >= wanted.rank {
+                        continue
+                    }
+                }
+            }
             var page = MCPAccessConsent.Page(id: tab.id, title: tab.title, url: url)
             page.developerEligible = developer && developerTierHolds(at: url)
-            return (page, standingAccess(at: url))
+            candidates.append(AccessCandidate(tab: tab, page: page, epoch: tab.documentCommitEpoch, wasTakenBack: wasTakenBack))
         }
-        // A paired client's standing grant covers its developer sites without a sheet.
-        for (page, standing) in candidates where !takenBack.contains(page.id) {
-            if let standing, (grants[page.id]?.access.rank ?? -1) < standing.rank {
-                grants[page.id] = Grant(origin: SitePermissions.origin(for: page.url), access: standing, source: .standing)
-            }
+        if covered && (candidates.isEmpty || accessPromptConsumed) {
+            return tabList()
         }
-        let wanted = developer ? MCPAccessConsent.Access.developer : development ? .development : .control
-        let pages = candidates.filter { ($0.standing?.rank ?? -1) < wanted.rank }.map { $0.page }
-        let covered = candidates.contains { $0.standing != nil }
-        guard !pages.isEmpty else {
-            if covered {
-                return tabList()
-            }
-            guard !accessWasRequested else { return failure(Self.alreadyRequested, code: .accessDenied) }
-            _ = await consent(clientName, [], development || developer)
-            return failure("No shareable webpage is on screen. WSurf showed the user how to open a webpage. Request access again after they have opened it.", code: .pageUnavailable)
+        guard !accessPromptConsumed else {
+            return accessFailure("already_requested", code: .accessDenied, canRetry: false,
+                "This connection already received an access decision. Use listTabs. Only the user can reconnect to share different tabs.")
         }
-        // At most one sheet per connection; later calls only add what a standing grant covers.
-        guard !accessWasRequested else { return covered ? tabList() : failure(Self.alreadyRequested, code: .accessDenied) }
-        accessWasRequested = true
-        let granted = await consent(clientName, pages, development || developer)
-        guard isConnected, available(), !Task.isCancelled else { return failure("Access was not granted.", code: .accessDenied) }
-        guard let answer = granted else { return covered ? tabList() : failure("Access was not granted.", code: .accessDenied) }
-        for page in pages {
-            guard let tab = browser.tabs.first(where: { $0.id == page.id }),
-                !tab.isPrivate, webURL(of: tab) == page.url,
-                tab.assistantAccess.explicitPolicy != .deny
-            else { continue }
+
+        // The global sheet lane serializes requests. A cancelled or obsolete prompt must not spend the one decision.
+        let answer: MCPAccessConsent.Access?
+        do {
+            answer = try await consent(clientName, candidates.map(\.page), development || developer)
+        } catch {
+            return interruptedAccess()
+        }
+        if !candidates.isEmpty, answer == nil {
+            accessPromptConsumed = true
+            return accessFailure("denied", code: .accessDenied, canRetry: false,
+                "The user declined to share these pages. Do not ask again.")
+        }
+        guard isConnected, available(), !Task.isCancelled else { return interruptedAccess() }
+        guard !candidates.isEmpty, let answer else {
+            return accessFailure("no_tabs_shared", code: .pageUnavailable, canRetry: true,
+                "No shareable webpage is on screen. Ask the user to show the page in this connection's WSurf window, then call requestAccess again.")
+        }
+
+        refreshPendingTabs()
+        var shared = false
+        for candidate in candidates {
+            let tab = candidate.tab
+            let page = candidate.page
+            guard tab.documentCommitEpoch == candidate.epoch, shareableURL(of: tab) == page.url,
+                  takenBack.contains(tab.id) == candidate.wasTakenBack else { continue }
             // Only a request that asked for more can be given more, and Developer only where the sheet offered it.
             var access = answer
-            if access == .developer, !(developer && page.developerEligible) {
+            if access == .developer, !page.developerEligible {
                 access = .development
             }
             if access == .development, !(development || developer) {
                 access = .control
             }
-            if let existing = grants[page.id], existing.access.rank >= access.rank {
-                continue
+            applyAccess(access, to: tab, at: page.url, source: .sheet)
+            if sharedTab(tab.id) === tab {
+                shared = true
             }
-            grants[page.id] = Grant(origin: SitePermissions.origin(for: page.url), access: access)
         }
+        guard shared else {
+            return accessFailure("no_tabs_shared", code: .pageUnavailable, canRetry: true,
+                "The approved pages changed or became unavailable. Ask the user to show the intended page in this window, then call requestAccess again on this connection.")
+        }
+        accessPromptConsumed = true
         return tabList()
     }
 
+    private func shareableURL(of tab: BrowserTab) -> URL? {
+        guard browser.tabsByID[tab.id] === tab, !tab.isClosed, !tab.isPrivate, tab.microTabID == nil,
+              approvals.pending[tab.id] == nil, let url = webURL(of: tab) else { return nil }
+        tab.assistantAccess.pageChanged(url: url)
+        return tab.assistantAccess.explicitPolicy == .deny ? nil : url
+    }
+
+    /// Compare only live grants. sharedTab handles moves between eligible developer sites before the rank check.
+    private func applyAccess(_ access: MCPAccessConsent.Access, to tab: BrowserTab, at url: URL, source: Grant.Source) {
+        let origin = SitePermissions.origin(for: url)
+        let previous = grants[tab.id]
+        if sharedTab(tab.id) === tab, let existing = grants[tab.id],
+           let current = effectiveAccess(of: existing, at: url), current.rank >= access.rank {
+            return
+        }
+        if let previous, previous.origin != origin {
+            observations[tab.id] = nil
+            digestCache[tab.id] = nil
+            inspectionApprovedDocuments[tab.id] = nil
+            rotateDiagnosticsKey(on: tab)
+        }
+        grants[tab.id] = Grant(origin: origin, access: access, source: source)
+    }
+
+    private func interruptedAccess() -> CallTool.Result {
+        guard isConnected, available() else {
+            return accessFailure("connection_unavailable", code: .connectionUnavailable, canRetry: false,
+                "The original WSurf window or connection is unavailable. Check the connection before requesting access.")
+        }
+        return accessFailure("cancelled", code: .cancelled, canRetry: true,
+            "The access prompt was interrupted. Call requestAccess again when the user is ready.")
+    }
+
+    private func accessFailure(_ status: String, code: MCPFailureCode, canRetry: Bool, _ message: String) -> CallTool.Result {
+        reply(["status": .string(status), "code": code.value, "canRetry": .bool(canRetry), "message": .string(message)], isError: true)
+    }
+
     func tabList() -> CallTool.Result {
-        let tabs: [Value] = browser.tabs.compactMap { tab in
-            guard sharedTab(tab.id) != nil else { return nil }
+        refreshPendingTabs()
+        var unavailable = approvals.recent
+        var tabs: [Value] = browser.tabs.compactMap { tab in
+            guard sharedTab(tab.id) != nil else {
+                if openedTabs.contains(tab.id), approvals.pending[tab.id] == nil, approvals.initial[tab.id] == nil {
+                    unavailable.append((tab.id, blockedTabState(tab.id)))
+                }
+                return nil
+            }
             return .object([
                 "tabID": .string(tab.id.uuidString), "title": .string(tab.title),
                 "url": .string(webURL(of: tab)?.absoluteString ?? ""),
@@ -115,7 +187,14 @@ extension MCPBrowserSession {
                 "canControl": .bool(permits(tab, capability: .control)),
             ])
         }
-        let content: Value = .object(["tabs": .array(tabs)])
+        tabs += approvals.pending.values.map { .object($0.fields) }
+        var fields: [String: Value] = ["tabs": .array(tabs)]
+        if !unavailable.isEmpty {
+            fields["unavailableTabs"] = .array(unavailable.suffix(64).map {
+                .object(["tabID": .string($0.id.uuidString), "status": .string($0.state.rawValue)])
+            })
+        }
+        let content: Value = .object(fields)
         return CallTool.Result(
             content: [.text(text: encoded(content), annotations: nil, _meta: nil)], structuredContent: Optional.some(content), isError: false)
     }
@@ -190,6 +269,10 @@ extension MCPBrowserSession {
 
         rotateDiagnosticsKey(on: tab)
         observations[tab.id] = nil
+        // A deliberate MCP navigation replaces the first load. Its grant was checked above.
+        if approvals.initial.removeValue(forKey: tab.id) != nil {
+            tab.removeDocumentCommitObserver(id: approvals.observerID)
+        }
         grants[tab.id] = nextGrant
         let immediate = tab.load(url, transition: .agent)
         let navigation = await tab.waitForPendingNavigation() ?? immediate
@@ -240,6 +323,7 @@ extension MCPBrowserSession {
             let resolvedEngine = engine ?? defaultTabEngine(for: origin)
             let tab = openInBackground(destination, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby)
             grants[tab.id] = Grant(origin: origin, access: access, source: .standing)
+            trackFirstDocument(tab, requested: destination)
             keepInWindow(tab)
             return openedTabResult(tab, url: destination, engine: resolvedEngine)
         }
@@ -251,21 +335,23 @@ extension MCPBrowserSession {
             return failure("Assistant access is off for this website.", code: .accessDenied)
         }
         let viaDefault = followsWebsiteDefault(at: url)
-        let approved = viaDefault ? true : await openConsent(clientName, url)
-        guard approved, isConnected, available(), !Task.isCancelled else {
-            return failure("Opening the page was not approved.", code: .accessDenied)
+        guard viaDefault || approvals.approved.contains(origin) else {
+            return await askToOpen(url, origin: origin, engine: engine)
         }
-        guard browser.sitePermissions.assistantRecord(for: origin) != .deny else {
-            return failure("Assistant access is off for this website.", code: .accessDenied)
-        }
+        return openControlledTab(url, engine: engine, viaDefault: viaDefault)
+    }
+
+    func openControlledTab(_ url: URL, engine: BrowserEngine?, viaDefault: Bool, id: UUID = UUID()) -> CallTool.Result {
+        let origin = SitePermissions.origin(for: url)
         let resolvedEngine = engine ?? defaultTabEngine(for: origin)
-        let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby)
+        let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby, id: id)
+        trackFirstDocument(tab, requested: url)
         grants[tab.id] = Grant(origin: origin, access: .control, source: viaDefault ? .appDefault : .sheet)
         keepInWindow(tab)
         return openedTabResult(tab, url: url, engine: resolvedEngine)
     }
 
-    private func openedTabResult(_ tab: BrowserTab, url: URL, engine: BrowserEngine) -> CallTool.Result {
+    func openedTabResult(_ tab: BrowserTab, url: URL, engine: BrowserEngine) -> CallTool.Result {
         let message =
             "Opened tab \(tab.id.uuidString) in the background. It runs in \(String(localized: engine.label)). Use readPage after it loads."
         let value: Value = .object([
@@ -284,11 +370,11 @@ extension MCPBrowserSession {
     /// A tab this connection opens: it never takes the place of the person's tab. In a window with no tab there is nothing to
     /// replace, so it becomes the tab the window shows.
     private func openInBackground(
-        _ url: URL, engine: BrowserEngine? = nil, defaultEngine: BrowserEngine? = nil, standby: MCPChromiumStandby? = nil
+        _ url: URL, engine: BrowserEngine? = nil, defaultEngine: BrowserEngine? = nil, standby: MCPChromiumStandby? = nil, id: UUID = UUID()
     ) -> BrowserTab {
         let tab = browser.newTab(
             url: url, activate: browser.activeTab == nil, transition: .agent, engine: engine, defaultEngine: defaultEngine,
-            chromiumStandby: standby)
+            chromiumStandby: standby, id: id)
         openedTabs.insert(tab.id)
         attributeAgentTab(tab)
         return tab
@@ -392,7 +478,7 @@ extension MCPBrowserSession {
         }
     }
 
-    private func permittedDestination(_ raw: String, grant: Grant? = nil) -> URL? {
+    func permittedDestination(_ raw: String, grant: Grant? = nil) -> URL? {
         guard let url = webDestination(raw) else { return nil }
         if let grant, followsDeveloperSites(grant, to: url) {
             return url
@@ -401,9 +487,9 @@ extension MCPBrowserSession {
         return url
     }
 
-    private func webDestination(_ raw: String) -> URL? {
+    func webDestination(_ raw: String) -> URL? {
         guard let url = URL(string: raw), ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
-            url.host() != nil, url.user == nil, url.password == nil
+            !(url.host() ?? "").isEmpty, url.user == nil, url.password == nil
         else { return nil }
         return url
     }
@@ -418,10 +504,14 @@ extension MCPBrowserSession {
     /// another connection evaluates this through the owner's `isAuthorized` (lease release) from its own, possibly cancelled, task.
     func sharedTab(_ id: UUID) -> BrowserTab? {
         // A row that stands for a page in a micro window is not a page a connection can act on.
-        guard isConnected, available(),
+        guard isConnected, available(), approvals.pending[id] == nil,
             let grant = grants[id], let tab = browser.tabs.first(where: { $0.id == id }), tab.microTabID == nil,
             !tab.isPrivate, !tab.isClosed, let url = webURL(of: tab)
         else { return nil }
+        if openedTabs.contains(id), tab.mcpAgentTabOrigin?.sessionID != self.id {
+            endOpening(id, as: .closed)
+            return nil
+        }
         let origin = SitePermissions.origin(for: url)
         if origin != grant.origin {
             if grant.source == .agentWindow, let scope = agentWindowScope, scope.isActive(), scope.isAgentOwned() {
