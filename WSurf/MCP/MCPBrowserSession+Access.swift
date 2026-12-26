@@ -56,7 +56,7 @@ extension MCPBrowserSession {
         }
         let tabs = browser.splitPanes ?? browser.activeTab.map { [$0] } ?? []
         let candidates = tabs.compactMap { tab -> (page: MCPAccessConsent.Page, standing: MCPAccessConsent.Access?)? in
-            guard !tab.isPrivate, let url = webURL(of: tab), tab.assistantAccess.explicitPolicy != .deny else { return nil }
+            guard !tab.isPrivate, approvals.pending[tab.id] == nil, let url = webURL(of: tab), tab.assistantAccess.explicitPolicy != .deny else { return nil }
             var page = MCPAccessConsent.Page(id: tab.id, title: tab.title, url: url)
             page.developerEligible = developer && developerTierHolds(at: url)
             return (page, standingAccess(at: url))
@@ -106,8 +106,15 @@ extension MCPBrowserSession {
     }
 
     func tabList() -> CallTool.Result {
-        let tabs: [Value] = browser.tabs.compactMap { tab in
-            guard sharedTab(tab.id) != nil else { return nil }
+        refreshPendingTabs()
+        var unavailable = approvals.recent
+        var tabs: [Value] = browser.tabs.compactMap { tab in
+            guard sharedTab(tab.id) != nil else {
+                if openedTabs.contains(tab.id), approvals.pending[tab.id] == nil, approvals.initial[tab.id] == nil {
+                    unavailable.append((tab.id, .denied))
+                }
+                return nil
+            }
             return .object([
                 "tabID": .string(tab.id.uuidString), "title": .string(tab.title),
                 "url": .string(webURL(of: tab)?.absoluteString ?? ""),
@@ -115,7 +122,14 @@ extension MCPBrowserSession {
                 "canControl": .bool(permits(tab, capability: .control)),
             ])
         }
-        let content: Value = .object(["tabs": .array(tabs)])
+        tabs += approvals.pending.values.map { .object($0.fields) }
+        var fields: [String: Value] = ["tabs": .array(tabs)]
+        if !unavailable.isEmpty {
+            fields["unavailableTabs"] = .array(unavailable.suffix(64).map {
+                .object(["tabID": .string($0.id.uuidString), "status": .string($0.state.rawValue)])
+            })
+        }
+        let content: Value = .object(fields)
         return CallTool.Result(
             content: [.text(text: encoded(content), annotations: nil, _meta: nil)], structuredContent: Optional.some(content), isError: false)
     }
@@ -240,6 +254,7 @@ extension MCPBrowserSession {
             let resolvedEngine = engine ?? defaultTabEngine(for: origin)
             let tab = openInBackground(destination, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby)
             grants[tab.id] = Grant(origin: origin, access: access, source: .standing)
+            trackFirstDocument(tab, requested: destination)
             keepInWindow(tab)
             return openedTabResult(tab, url: destination, engine: resolvedEngine)
         }
@@ -251,21 +266,23 @@ extension MCPBrowserSession {
             return failure("Assistant access is off for this website.", code: .accessDenied)
         }
         let viaDefault = followsWebsiteDefault(at: url)
-        let approved = viaDefault ? true : await openConsent(clientName, url)
-        guard approved, isConnected, available(), !Task.isCancelled else {
-            return failure("Opening the page was not approved.", code: .accessDenied)
+        guard viaDefault || approvals.approved.contains(origin) else {
+            return await askToOpen(url, origin: origin, engine: engine)
         }
-        guard browser.sitePermissions.assistantRecord(for: origin) != .deny else {
-            return failure("Assistant access is off for this website.", code: .accessDenied)
-        }
+        return openControlledTab(url, engine: engine, viaDefault: viaDefault)
+    }
+
+    func openControlledTab(_ url: URL, engine: BrowserEngine?, viaDefault: Bool, id: UUID = UUID()) -> CallTool.Result {
+        let origin = SitePermissions.origin(for: url)
         let resolvedEngine = engine ?? defaultTabEngine(for: origin)
-        let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby)
+        let tab = openInBackground(url, engine: engine, defaultEngine: resolvedEngine, standby: chromiumStandby, id: id)
+        trackFirstDocument(tab, requested: url)
         grants[tab.id] = Grant(origin: origin, access: .control, source: viaDefault ? .appDefault : .sheet)
         keepInWindow(tab)
         return openedTabResult(tab, url: url, engine: resolvedEngine)
     }
 
-    private func openedTabResult(_ tab: BrowserTab, url: URL, engine: BrowserEngine) -> CallTool.Result {
+    func openedTabResult(_ tab: BrowserTab, url: URL, engine: BrowserEngine) -> CallTool.Result {
         let message =
             "Opened tab \(tab.id.uuidString) in the background. It runs in \(String(localized: engine.label)). Use readPage after it loads."
         let value: Value = .object([
@@ -284,11 +301,11 @@ extension MCPBrowserSession {
     /// A tab this connection opens: it never takes the place of the person's tab. In a window with no tab there is nothing to
     /// replace, so it becomes the tab the window shows.
     private func openInBackground(
-        _ url: URL, engine: BrowserEngine? = nil, defaultEngine: BrowserEngine? = nil, standby: MCPChromiumStandby? = nil
+        _ url: URL, engine: BrowserEngine? = nil, defaultEngine: BrowserEngine? = nil, standby: MCPChromiumStandby? = nil, id: UUID = UUID()
     ) -> BrowserTab {
         let tab = browser.newTab(
             url: url, activate: browser.activeTab == nil, transition: .agent, engine: engine, defaultEngine: defaultEngine,
-            chromiumStandby: standby)
+            chromiumStandby: standby, id: id)
         openedTabs.insert(tab.id)
         attributeAgentTab(tab)
         return tab
@@ -392,7 +409,7 @@ extension MCPBrowserSession {
         }
     }
 
-    private func permittedDestination(_ raw: String, grant: Grant? = nil) -> URL? {
+    func permittedDestination(_ raw: String, grant: Grant? = nil) -> URL? {
         guard let url = webDestination(raw) else { return nil }
         if let grant, followsDeveloperSites(grant, to: url) {
             return url
@@ -401,9 +418,9 @@ extension MCPBrowserSession {
         return url
     }
 
-    private func webDestination(_ raw: String) -> URL? {
+    func webDestination(_ raw: String) -> URL? {
         guard let url = URL(string: raw), ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
-            url.host() != nil, url.user == nil, url.password == nil
+            !(url.host() ?? "").isEmpty, url.user == nil, url.password == nil
         else { return nil }
         return url
     }
@@ -418,10 +435,14 @@ extension MCPBrowserSession {
     /// another connection evaluates this through the owner's `isAuthorized` (lease release) from its own, possibly cancelled, task.
     func sharedTab(_ id: UUID) -> BrowserTab? {
         // A row that stands for a page in a micro window is not a page a connection can act on.
-        guard isConnected, available(),
+        guard isConnected, available(), approvals.pending[id] == nil,
             let grant = grants[id], let tab = browser.tabs.first(where: { $0.id == id }), tab.microTabID == nil,
             !tab.isPrivate, !tab.isClosed, let url = webURL(of: tab)
         else { return nil }
+        if openedTabs.contains(id), tab.mcpAgentTabOrigin?.sessionID != self.id {
+            endOpening(id, as: .closed)
+            return nil
+        }
         let origin = SitePermissions.origin(for: url)
         if origin != grant.origin {
             if grant.source == .agentWindow, let scope = agentWindowScope, scope.isActive(), scope.isAgentOwned() {

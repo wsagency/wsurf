@@ -2035,6 +2035,16 @@
     "This page has a password or payment field. %@ will be able to click, type, and navigate on %@. Password and payment fields stay blocked." : {
       "comment" : "Body of the sheet that asks whether a paired app may use a page with a password or payment field. The first %@ is the app’s name and the second is the website’s host, both supplied at runtime. The consequence comes first."
     },
+    "%@ requests access to %@.\n\nUntil this connection ends, it can read, click, type and navigate in tabs it opens on this website. Your other tabs stay private." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ requests access to %2$@.\n\nUntil this connection ends, it can read, click, type and navigate in tabs it opens on this website. Your other tabs stay private."
+          }
+        }
+      }
+    },
     "%@ wants to open %@." : {
       "localizations" : {
         "en" : {

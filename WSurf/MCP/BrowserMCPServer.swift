@@ -526,6 +526,9 @@ final class BrowserMCPServer {
             trustStore.touch(client.id)
         }
         let arguments = params.arguments ?? [:]
+        if let joined = try session.joinPendingOpen(params.name, arguments: arguments) {
+            return joined
+        }
         let pinned = params.name.hasPrefix("browser_") ? session.currentPlaywrightTab() : nil
         let held = MCPCallLanes.lanes(tool: params.name, arguments: arguments, playwrightTab: pinned)
         switch await lanes.acquire(held, session: session.id) {

@@ -233,7 +233,7 @@ back for manual sign-in. JSON-RPC protocol errors and host-bridge v1
 | Tool | Behavior |
 | --- | --- |
 | `requestAccess` | Ask to share the webpages currently on screen. One sheet per connection; later calls only add tabs that a paired app's standing grant covers. `development: true` also asks for development access and `developer: true` for Developer access; the user may grant less. |
-| `listTabs` | List only tabs shared with this connection. |
+| `listTabs` | List shared tabs and pending requests for this connection. Recent denied and closed IDs appear separately in `unavailableTabs`. |
 | `readPage` | Search rendered text, scope or paginate controls, and return an observation ID. Sensitive fields show type and state (`(password, sensitive) = (empty)` / `(filled, hidden)`), never values. On login forms, includes anonymized `vaultHint: { hasSavedLogin, requiresUserApproval: true }`. |
 | `clickOnPage` | Click a numbered control, or with `x` and `y` (viewport CSS pixels) whatever is at that point. A ref is clicked with a DOM click by default; `pointer: true`, a point, `button` (`left`, `right`, `middle`), `clickCount: 2` or `modifiers` (`shift`, `option`, `command`) send trusted pointer input instead (see Background pointer and keyboard input). Returns what the click changed (see Action results). |
 | `typeOnPage` | Fill a field, optionally submitting it. With Control and the password-entry permissions in Settings › Connected apps, writes into password and OTP fields work directly without `secret: true` and are automatically scrubbed and screenshot-masked; `secret: true` remains optional for non-password secret fields. |
@@ -265,7 +265,7 @@ back for manual sign-in. JSON-RPC protocol errors and host-bridge v1
 | `runSteps` | Control. Run up to 10 actions on one tab in a single call; see Fewer turns. |
 | `goBack` | Go back within the shared website. |
 | `navigate` | Navigate a shared tab. Tabs opened by this connection navigate in place. User-owned tabs shared via `requestAccess` open the destination in a new background tab by default (returning the new `tabID`) so the user's tab is untouched, unless `inPlace: true` is passed. Another website requires approval, except for a paired app that follows the Website access default (see Website access default). With `waitAndRead` (default true) the reply waits for the page and includes its first observation; see Fewer turns. |
-| `newTab` | Open and share a new webpage in the background, behind the user's tab (in a window with no tab it becomes the tab shown). Works even with no prior tab grants: a standing grant or Website access default opens immediately without a sheet; otherwise one consent sheet asks to open and share the URL at Control without touching or sharing the user's active tab. Defaults to Chromium (except WebKit-only origins); `engine` (`webkit` or `chromium`) is selectable under Control to test Safari/WebKit. With `waitAndRead` (default true) the reply waits for the page and includes its first observation; see Fewer turns. |
+| `newTab` | Open and share a new webpage in the background, behind the user's tab (in a window with no tab it becomes the tab shown). Works even with no prior tab grants: a standing grant or Website access default opens immediately without a sheet; otherwise the user approves Control for new tabs at that origin during this connection. Existing user tabs stay private. Defaults to Chromium (except WebKit-only origins); `engine` (`webkit` or `chromium`) is selectable under Control to test Safari/WebKit. With `waitAndRead` (default true) the reply waits for the page and includes its first observation; see Fewer turns. |
 | `setTabEngine` | Control. Switch a shared tab between Chromium and WebKit (Safari engine), keeping background tabs parked and reachable. Respects WebKit-only origins. Because switching reloads the tab and clears Back/Forward history, user-owned shared tabs require `inPlace: true` (agent-opened tabs and Agent Micro Window tabs switch directly). |
 | `requestUserLogin` | Control. Ask the user in WSurf to sign in on a shared tab: blind-fill a user-selected saved WSurf Vault login (**Fill** or **Fill & Sign In** — credentials never reach the client and mark the document `credentialTainted`), **Sign In Myself** (`waitingForUser`, omitted in `vaultFill` mode), or **Cancel** (`declined`). Supports `mode`: `vaultOrManual` (default), `vaultFill`, or `manualLogin`. |
 | `openComparison` | Development. Open a page in WebKit and in Chromium, split side by side in the background, and share both tabs; see Comparing engines. |
@@ -370,6 +370,23 @@ did not change; a development call (viewport, device, media, reload, reset) drop
 page. The highlight ring still shows on a page the user sees, but an MCP action does not wait for it, and a background
 tab is not announced with a pause at all.
 
+### Waiting for a tab approval
+
+WSurf reserves a `tabID` before sending the first request to a site that requires approval. An initial redirect
+to another origin may require a second decision. For example, two background tabs can both redirect to the
+same sign-in site. The connection gets one prompt for that site and the two tabs keep their own IDs.
+An approval covers Control for new tabs opened by this connection at the same scheme, host and port.
+A higher access level needs a separate grant. Website restrictions and the observed-link rule still apply.
+
+When `newTab`, `readPage` or `waitForPage` returns `awaiting_user_approval`, keep the ID. Do not open another tab.
+Call `waitForPage` with that ID, `condition` set to `ready` and an empty `value`, or check `listTabs`.
+If the wait expires first, the same request remains pending. Repeating the original URL during approval returns
+the existing ID. A pending row includes the origin and guidance without a title, path or page content.
+
+A refusal returns `denied` and a closed tab returns `closed`. Respect a refusal. The last 64 such outcomes appear
+as ID and status only in `unavailableTabs`. Unknown IDs return `never_shared`, including tabs belonging to someone
+else. Disconnecting clears the decisions and pending requests.
+
 ### Fewer turns
 
 `newTab` and `navigate` take `waitAndRead` (default true). The reply waits, up to 10 seconds, for the new document to commit
@@ -377,7 +394,8 @@ and finish loading, then adds the `readPage` result to the tab's fields: `status
 and `vaultHint` on a login page. That read is a `readPage` with all its rules: the same scrubbing of typed secrets, and it
 counts as reading page content (afterwards a new website needs a link the connection has seen). A page that does not load in
 time returns the tab with `status: "loading"`; a dialog returns `status: "dialogPending"`; a read that fails returns
-`status: "opened"` and `readError`. The tab is never lost. `waitAndRead: false` answers as soon as navigation starts.
+`status: "read_failed"` and `readError`. An outstanding approval takes precedence over reading the page.
+`waitAndRead: false` skips the first observation. Check for pending approval even when using that option.
 
 `runSteps {tabID, steps}` runs up to 10 steps, each `{tool, arguments}` with `tool` one of `fillFields`, `click`, `type`,
 `pressKey`, `waitForPage`, `scroll` and `hover` (or the full tool names). Each step is that tool's call on the same tab, with
@@ -393,7 +411,7 @@ Calls on different tabs run side by side, from one connection or several. Calls 
 they arrived; at most 4 may wait for a tab (or for the global turn), and a fifth is refused at once. `listTabs` takes no turn
 and always answers. A Playwright name acts on the tab that was current when the call was queued. Calls that
 can show a sheet or change what the user sees (`requestAccess`, `requestUserLogin`, `newTab`, `navigate`, `switchTab`,
-`closeTab`, `openComparison`, `compareTabs` and the matching Playwright names) also take one global turn. Taking over a tab,
+`closeTab`, `openComparison`, `compareTabs` and the matching Playwright names) also take one global turn. Joining an existing tab approval needs no additional turn. Taking over a tab,
 stopping a connection or its window, or disconnecting cancels the running calls and ends the waiting ones without running them.
 Through `WSurf --mcp`, a client's cancellation of one request (`notifications/cancelled`) is passed on for that request only;
 the connection, its access and the calls beside it continue.

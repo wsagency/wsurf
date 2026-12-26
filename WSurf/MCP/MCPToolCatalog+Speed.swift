@@ -58,7 +58,7 @@ nonisolated extension MCPToolCatalog {
         name: "waitAndRead", type: "boolean",
         description:
             "Wait for the page to load and return its first observation (text, controls, observationID, vaultHint) in this reply. "
-            + "Default true; false returns as soon as navigation starts.",
+            + "Default true. False skips the read. A pending approval returns awaiting_user_approval in either mode.",
         required: false)
 
     private static let pointerX = Parameter(

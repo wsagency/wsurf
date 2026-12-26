@@ -113,16 +113,27 @@ enum MCPAccessConsent {
         return sheet.access(forButton: response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue)
     }
 
+    /// Navigation of an existing tab uses the same presenter but has no session-wide new-tab grant.
+    @TaskLocal static var newTabOrigin: String?
+
     static func open(client: String, url: URL, in window: NSWindow?) async -> Bool {
         guard !AppDatabase.isRunningTests, window != nil else { return false }
         let alert = NSAlert()
         let name = displayName(for: client)
         alert.messageText = String(localized: "Open and Share This Website?")
-        alert.informativeText = String(localized: """
-            \(name) wants to open \(url.absoluteString).
+        if let origin = newTabOrigin {
+            alert.informativeText = String(localized: """
+                \(name) requests access to \(origin).
 
-            It will be able to read the page, click, type, and navigate.
-            """)
+                Until this connection ends, it can read, click, type and navigate in tabs it opens on this website. Your other tabs stay private.
+                """)
+        } else {
+            alert.informativeText = String(localized: """
+                \(name) wants to open \(url.absoluteString).
+
+                It will be able to read the page, click, type, and navigate.
+                """)
+        }
         alert.addButton(withTitle: String(localized: "Open and Share"))
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.buttons.last?.keyEquivalent = "\u{1b}"

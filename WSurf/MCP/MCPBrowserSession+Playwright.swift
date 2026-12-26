@@ -30,6 +30,11 @@ extension MCPBrowserSession {
     /// The current tab of the Playwright names: the one browser_tabs chose or opened, else the shared tab on screen, else the
     /// first shared tab.
     func currentPlaywrightTab() -> UUID? {
+        // A delayed or refused approval must never redirect an action to another shared tab.
+        if let playwrightTab, approvals.pending[playwrightTab] != nil || openedTabs.contains(playwrightTab)
+            || approvals.recent.contains(where: { $0.id == playwrightTab && $0.state == .denied }) {
+            return playwrightTab
+        }
         let tabs = browser.tabs.filter { sharedTab($0.id) != nil }
         return (tabs.first { $0.id == playwrightTab } ?? tabs.first { onScreen($0) } ?? tabs.first)?.id
     }
@@ -39,10 +44,10 @@ extension MCPBrowserSession {
         let tabs = browser.tabs.filter { sharedTab($0.id) != nil }
         let currentID = Self.playwrightPin.map(\.tab) ?? currentPlaywrightTab()
         let current = tabs.first { $0.id == currentID }
-        let hasOpenedTab = current.map { openedTabs.contains($0.id) } ?? false
+        let hasOpenedTab = currentID.map { openedTabs.contains($0) || approvals.pending[$0] != nil } ?? false
         let dialogID = entry.name == "browser_handle_dialog" ? current?.dialogs.pending(for: id).first?.id : nil
         switch Self.playwrightStep(
-            entry.name, arguments, tabs: tabs.map(\.id), current: current?.id, dialogID: dialogID, hasOpenedTab: hasOpenedTab) {
+            entry.name, arguments, tabs: tabs.map(\.id), current: currentID, dialogID: dialogID, hasOpenedTab: hasOpenedTab) {
         case .refuse(let message):
             let code: MCPFailureCode
             if message == Self.noPlaywrightTab {
@@ -58,10 +63,10 @@ extension MCPBrowserSession {
             if delay > 0 {
                 try await Task.sleep(for: .seconds(delay))
             }
-            let held = Set(grants.keys)
             let result = try await call(name: name, arguments: translated)
-            // As in Playwright, a tab opened by browser_tabs new or browser_navigate becomes the current one.
-            if name == "newTab" || name == "navigate", let opened = Set(grants.keys).subtracting(held).first {
+            // An approval can resolve after this call or add multiple grants at once. Pin its exact ID.
+            if name == "newTab" || name == "navigate", result.isError != true,
+               let opened = result.structuredContent?.objectValue?["tabID"]?.stringValue.flatMap(UUID.init(uuidString:)) {
                 playwrightTab = opened
             }
             return result

@@ -18,6 +18,9 @@ extension MCPBrowserSession {
     func waitingAndReading(_ started: CallTool.Result, arguments: [String: Value], previousDocument: String? = nil) async -> CallTool.Result {
         guard arguments["waitAndRead"]?.boolValue ?? true, started.isError != true else { return started }
         let opened = started.structuredContent?.objectValue
+        if opened?["status"] == "awaiting_user_approval" {
+            return started
+        }
         // An agent-opened tab or a navigation in place reports no tabID of its own: the tab is the one navigated.
         let tabText = opened?["tabID"]?.stringValue ?? Self.openedTabID(in: started) ?? arguments["tabID"]?.stringValue
         guard let id = tabText.flatMap(UUID.init(uuidString:)), grants[id] != nil,
@@ -29,7 +32,15 @@ extension MCPBrowserSession {
             fields["message"] = .string(Self.text(of: started))
         }
         let previous = opened?["openedNewTab"]?.boolValue == true ? nil : previousDocument
-        guard await loaded(tab, after: previous) else {
+        let ready = await loaded(tab, after: previous)
+        if ready, tab.liveView?.mainDocumentID != nil {
+            firstDocumentCommitted(tab)
+        }
+        guard sharedTab(id) === tab else {
+            refreshPendingTabs()
+            return unavailableTab(id)
+        }
+        guard ready else {
             fields["status"] = "loading"
             fields["message"] = .string((fields["message"]?.stringValue ?? "") + " The page is still loading; call readPage when it is ready.")
             return reply(fields)
@@ -40,13 +51,16 @@ extension MCPBrowserSession {
             fields["page"] = open.structuredContent ?? .string(Self.text(of: open))
             return reply(fields)
         }
-        guard sharedTab(id) === tab, let entry = MCPToolCatalog.entries.first(where: { $0.name == "readPage" }) else {
-            fields["status"] = "opened"
-            return reply(fields)
+        guard let entry = MCPToolCatalog.entries.first(where: { $0.name == "readPage" }) else {
+            return failure("Page reading is unavailable.", code: .pageUnavailable)
         }
         let read = await usePage(entry, arguments: ["tabID": .string(id.uuidString)], tab: tab, capability: .read)
+        guard sharedTab(id) === tab else {
+            refreshPendingTabs()
+            return unavailableTab(id)
+        }
         guard read.isError != true, let page = read.structuredContent?.objectValue else {
-            fields["status"] = "opened"
+            fields["status"] = "read_failed"
             fields["readError"] = .string(Self.text(of: read))
             fields["code"] = read.structuredContent?.objectValue?["code"]
             return reply(fields)
@@ -66,7 +80,7 @@ extension MCPBrowserSession {
         _ = tab.page
         while ContinuousClock.now < deadline, !Task.isCancelled, isConnected {
             // A dialog (a beforeunload question) blocks the page: the caller reports it instead of waiting it out.
-            if tab.dialogs.hasOpenDialog {
+            if tab.isClosed || approvals.pending[tab.id] != nil || tab.dialogs.hasOpenDialog {
                 return true
             }
             let view = tab.page
@@ -94,7 +108,7 @@ extension MCPBrowserSession {
         }.joined(separator: "\n")
     }
 
-    private func reply(_ fields: [String: Value], isError: Bool = false) -> CallTool.Result {
+    func reply(_ fields: [String: Value], isError: Bool = false) -> CallTool.Result {
         let value: Value = .object(fields)
         return CallTool.Result(content: [.text(text: encoded(value), annotations: nil, _meta: nil)], structuredContent: Optional.some(value), isError: isError)
     }
