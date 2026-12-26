@@ -9,16 +9,19 @@ an API key, a model, or an open conversation.
 2. Click **Add** beside your MCP client. This also pairs the client (see
    Pair a client below). Restart the client or reload its MCP connections.
    Other clients can use **Copy Configuration**.
-3. Open the webpages you want to share in WSurf. A split view can share several
-   pages together.
-4. Have the client call `requestAccess`. WSurf comes to the foreground and opens
+3. To work in a new background tab, have the client call `newTab`. **Open and Share**
+   grants Control for that website to the connection that opened the tab. Continue
+   with the returned tab ID, without a second approval for Control.
+   To share an existing page instead, show it in the window where the client
+   connected. A split view can share several pages together.
+4. For existing pages, have the client call `requestAccess`. WSurf comes to the foreground and opens
    an approval prompt for the displayed pages. Choose **Read Only** or
    **Allow Control**. A client that asked for development access also sees
    **Allow Development** (see Development access below), and a paired client that
    asked for Developer access on a developer site also sees **Allow Developer**
    (see Developer work below).
-   If no shareable webpage is open, the prompt explains how to proceed; open a
-   webpage and have the client request access again.
+   If the page changed while you were deciding, show the intended page and
+   have the client try again when the response says `canRetry: true`.
 5. The client calls `listTabs`, then `readPage` with a returned `tabID`. Page
    actions use that tab ID, the returned `observationID`, and a numbered `ref`.
 
@@ -232,8 +235,8 @@ back for manual sign-in. JSON-RPC protocol errors and host-bridge v1
 
 | Tool | Behavior |
 | --- | --- |
-| `requestAccess` | Ask to share the webpages currently on screen. One sheet per connection; later calls only add tabs that a paired app's standing grant covers. `development: true` also asks for development access and `developer: true` for Developer access; the user may grant less. |
-| `listTabs` | List shared tabs and pending requests for this connection. Recent denied and closed IDs appear separately in `unavailableTabs`. |
+| `requestAccess` | Ask to share the active tab or split panes in this connection's window. A successful share through this prompt or an explicit refusal uses the connection's one decision. See [Retrying an access request](#retrying-an-access-request). Use `development: true` for Development or `developer: true` for Developer. The user may grant less. |
+| `listTabs` | List shared tabs and pending requests for this connection. Check `unavailableTabs` for `denied`, `closed` or `origin_changed` IDs. |
 | `readPage` | Search rendered text, scope or paginate controls, and return an observation ID. Sensitive fields show type and state (`(password, sensitive) = (empty)` / `(filled, hidden)`), never values. On login forms, includes anonymized `vaultHint: { hasSavedLogin, requiresUserApproval: true }`. |
 | `clickOnPage` | Click a numbered control, or with `x` and `y` (viewport CSS pixels) whatever is at that point. A ref is clicked with a DOM click by default; `pointer: true`, a point, `button` (`left`, `right`, `middle`), `clickCount: 2` or `modifiers` (`shift`, `option`, `command`) send trusted pointer input instead (see Background pointer and keyboard input). Returns what the click changed (see Action results). |
 | `typeOnPage` | Fill a field, optionally submitting it. With Control and the password-entry permissions in Settings › Connected apps, writes into password and OTP fields work directly without `secret: true` and are automatically scrubbed and screenshot-masked; `secret: true` remains optional for non-password secret fields. |
@@ -386,6 +389,27 @@ the existing ID. A pending row includes the origin and guidance without a title,
 A refusal returns `denied` and a closed tab returns `closed`. Respect a refusal. The last 64 such outcomes appear
 as ID and status only in `unavailableTabs`. Unknown IDs return `never_shared`, including tabs belonging to someone
 else. Disconnecting clears the decisions and pending requests.
+
+### Retrying an access request
+
+**Open and Share** already allows reading and control on the approved origin, subject to the site's settings.
+**Allow Control** is an option on the separate `requestAccess` prompt for displayed pages.
+Two connections from the same app have separate grants. Keep using the connection that opened the tab.
+
+If a tab the connection opened later leaves the approved website, `origin_changed` indicates that the
+new destination needs its own permission. WSurf withholds the destination URL and page content. With the user's agreement, show the destination in the same window and call `requestAccess`
+if this connection still has its prompt. The user can choose a different access level there.
+
+| `requestAccess` outcome | What to do |
+| --- | --- |
+| `no_tabs_shared` | No eligible page was shown or all pages in the prompt changed or became unavailable. Show the intended page, let it load and retry on this connection. |
+| `cancelled` | The prompt ended without a decision. Retry when the user is ready. |
+| `denied` | The user declined. Stop asking. |
+| `already_requested` | The connection already completed a share or received a refusal. Check `listTabs`. The user can reconnect if they want to share different pages. |
+| `connection_unavailable` | The original connection or window became unavailable. Check the connection before continuing. |
+
+Only retry a failed prompt when `canRetry` is true. An unchanged page in a split can still be shared
+when another pane changes. A standing grant can still cover eligible pages after the prompt has been used.
 
 ### Fewer turns
 
@@ -623,8 +647,8 @@ your other windows; it never activates WSurf or takes focus). In that window,
 `requestAccess` shares tabs on developer sites at the app's level without a sheet, and
 `newTab` and `navigate` to developer sites need no prior grant, no sheet and no
 observed link. A tab that moves by itself between developer sites keeps the grant. Any
-other site still needs the usual sheet, at most one per connection, and a standing grant
-that takes an approved move to such a site comes along as Allow Control only. A site's
+other site still needs approval. An approved move from a developer site to another
+website carries only Allow Control. A site's
 own Assistant Access setting still caps the grant: Read Only blocks control, development
 and Developer, and No Access hides the tab.
 
@@ -974,8 +998,8 @@ both engines. WSurf's own tool names are unchanged.
 | `browser_handle_dialog` | `handleDialog` | Answers the dialog open in the current tab. |
 | `browser_file_upload` | none | Always refused: WSurf never reads files from this Mac for a connection. |
 
-- **Access first.** A connection still starts with no access. The agent calls `requestAccess` (WSurf's instructions say
-  so); until something is shared, the aliases that act on a tab say "No tab is shared with this connection."
+- **Access first.** A connection starts with no access. Use `newTab` for a new page or `requestAccess` for an existing
+  page. Until something is shared, the aliases that act on a tab say "No tab is shared with this connection."
 - **The current tab.** Playwright names carry no tab ID. They act on the tab `browser_tabs` last selected or opened, or else
   on the shared tab on screen, or else on the first shared tab. `index` counts the shared tabs in `listTabs` order, from 0.
 - **Refs.** A ref is the number in brackets that `browser_snapshot` shows, sent as text: `12`, or `e12` as Playwright writes it.
@@ -1008,8 +1032,7 @@ normal WSurf. Nothing here bypasses consent.
    `resetDevelopment`, closes stdin, and expects the relay to exit 0. Every step prints `PASS` or `FAIL`; the exit code is 1 if any failed.
 4. Repeat step 3 with the fixture page on Chromium: in the Stage app open **Settings → Websites**, choose `127.0.0.1`,
    set **Browser engine** to Chromium (this reloads the tab), and run the script again with `--engine chromium`; the phone
-   profile must then apply instead of being rejected. Each run is a new connection, which is what access needs: it is
-   requested once per connection.
+   profile must then apply instead of being rejected. Each run uses a fresh connection with its own access prompt.
 5. Run the same path with Claude Code itself. Register the Stage app for this project only, so nothing else changes:
 
    ```bash
@@ -1044,7 +1067,7 @@ It does not cover signed-build features (Keychain, passkeys, Apple Passwords), w
 - Access is restricted to the captured tab IDs and their website origins. Other
   tabs, private browsing, internal pages, and denied sites cannot be listed or
   addressed by guessing an ID. Redirecting to another website does not grant
-  access to its contents. Reconnect and request sharing again when needed.
+  access to its contents. See [Waiting for a tab approval](#waiting-for-a-tab-approval).
 - External sharing grants are separate from the assistant's site grants.
   **Assistant Access: No Access** blocks external access; **Read Only** blocks external
   control even when the connection has a control grant. External sharing does

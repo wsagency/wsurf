@@ -43,6 +43,7 @@ final class MCPNewTabApprovals {
 
     enum End: String {
         case closed, denied
+        case originChanged = "origin_changed"
     }
 
     let observerID = UUID()
@@ -301,18 +302,33 @@ extension MCPBrowserSession {
         return nil
     }
 
+    /// Report a later move without disclosing the new URL or suggesting that the owner refused.
+    func blockedTabState(_ tabID: UUID) -> MCPNewTabApprovals.End {
+        guard openedTabs.contains(tabID), approvals.initial[tabID] == nil,
+              let grant = grants[tabID], grant.source == .sheet,
+              let tab = browser.tabsByID[tabID], !tab.isPrivate, tab.microTabID == nil,
+              let url = webURL(of: tab), grant.origin != SitePermissions.origin(for: url),
+              browser.sitePermissions.assistantRecord(for: SitePermissions.origin(for: url)) != .deny else { return .denied }
+        return .originChanged
+    }
+
     func unavailableTab(_ tabID: UUID) -> CallTool.Result {
         if let pending = approvals.pending[tabID] {
             return reply(pending.fields)
         }
         let state = approvals.recent.first { $0.id == tabID }?.state
-            ?? (openedTabs.contains(tabID) || grants[tabID] != nil ? .denied : nil)
+            ?? (openedTabs.contains(tabID) || grants[tabID] != nil ? blockedTabState(tabID) : nil)
         let message: String
         let code: MCPFailureCode
         switch state {
         case .closed:
             message = "This tab was closed."
             code = .tabNotFound
+        case .originChanged:
+            message = accessPromptConsumed
+                ? "This tab left the approved website. Stop and ask the user how to continue."
+                : "This tab left the approved website. If the user agrees, have them show it in this window and call requestAccess on this connection."
+            code = .accessDenied
         case .denied:
             message = "This tab is not shared with this connection. Access was denied or withdrawn. Do not retry without the user's permission."
             code = .accessDenied

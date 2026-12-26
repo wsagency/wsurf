@@ -204,7 +204,8 @@ extension MCPBrowserSession {
     /// Why the next step must not run, or nil.
     private func stepInterruption(_ tab: BrowserTab, origin: String?) -> String? {
         guard isConnected, !Task.isCancelled else { return "The call was cancelled or the connection ended." }
-        guard grants[tab.id] != nil, !takenBack.contains(tab.id), sharedTab(tab.id) === tab else {
+        // Take Over cancels the run and removes the grant. Fresh explicit consent can authorize a new run.
+        guard permits(tab, capability: .control) else {
             return "The user took over this tab, or access to it ended."
         }
         if let scope = agentWindowScope, !scope.isAgentOwned() {

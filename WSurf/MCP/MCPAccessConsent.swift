@@ -97,8 +97,8 @@ enum MCPAccessConsent {
             message: message, buttons: buttons)
     }
 
-    static func share(client: String, pages: [Page], development: Bool = false, in window: NSWindow?) async -> Access? {
-        guard !AppDatabase.isRunningTests, window != nil else { return nil }
+    static func share(client: String, pages: [Page], development: Bool = false, in window: NSWindow?) async throws -> Access? {
+        guard !AppDatabase.isRunningTests, window != nil else { throw CancellationError() }
         let sheet = sheet(client: client, pages: pages, development: development)
         let alert = NSAlert()
         alert.messageText = sheet.title
@@ -110,7 +110,10 @@ enum MCPAccessConsent {
             }
         }
         let response = await present(alert, in: window)
-        return sheet.access(forButton: response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue)
+        let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        // A dismissed sheet (including .abort on RPC cancellation) has no user decision.
+        guard sheet.buttons.indices.contains(index) else { throw CancellationError() }
+        return sheet.access(forButton: index)
     }
 
     /// Navigation of an existing tab uses the same presenter but has no session-wide new-tab grant.

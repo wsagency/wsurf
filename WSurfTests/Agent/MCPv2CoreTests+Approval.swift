@@ -295,6 +295,10 @@ extension MCPv2CoreTests {
             let shared = try await call(session, "requestAccess")
             #expect(shared.structuredContent?.objectValue?["tabs"]?.arrayValue?.first?.objectValue?["tabID"] == .string(id.uuidString))
             #expect(shared.structuredContent?.objectValue?["unavailableTabs"] == nil)
+            let run = try await call(session, "runSteps", tab: tab, [
+                "steps": .array([.object(["tool": "waitForPage", "arguments": .object(["condition": "ready", "value": ""])])]),
+            ])
+            #expect(run.isError == false && run.structuredContent?.objectValue?["completedSteps"] == 1, "\(everything(run))")
         }
     }
 }

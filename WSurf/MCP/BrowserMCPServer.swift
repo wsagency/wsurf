@@ -281,7 +281,7 @@ final class BrowserMCPServer {
     ///   - browser: The window to bind to; the focused window when nil.
     ///   - id: The identity of the connection when this replaces a session of the same connection.
     func makeSessionForConnection(
-        consent: @escaping (String, [MCPAccessConsent.Page], Bool, NSWindow?) async -> MCPAccessConsent.Access? = MCPAccessConsent.share,
+        consent: @escaping (String, [MCPAccessConsent.Page], Bool, NSWindow?) async throws -> MCPAccessConsent.Access? = MCPAccessConsent.share,
         openConsent: @escaping (String, URL, NSWindow?) async -> Bool = MCPAccessConsent.open,
         sensitiveConsent: @escaping (String, URL, NSWindow?) async -> Bool = MCPAccessConsent.useSensitivePage,
         loginConsent: @escaping (String, URL, [MCPAccessConsent.LoginAccount], Bool, String?, NSWindow?) async -> MCPAccessConsent.LoginChoice = MCPAccessConsent.requestLogin,
@@ -310,13 +310,14 @@ final class BrowserMCPServer {
                       context.extensions.adapter(for: browser) === adapter,
                       adapter.nativeWindow === nativeWindow,
                       available(browser)
-                else { return nil }
-                let answer = await consent(client, pages, development, nativeWindow)
+                else { throw CancellationError() }
+                let answer = try await consent(client, pages, development, nativeWindow)
+                guard answer != nil else { return nil }
                 guard browser.context === context,
                       context.extensions.adapter(for: browser) === adapter,
                       adapter.nativeWindow === nativeWindow,
                       available(browser)
-                else { return nil }
+                else { throw CancellationError() }
                 return answer
             },
             openConsent: { [weak browser, weak context, weak adapter] client, url in

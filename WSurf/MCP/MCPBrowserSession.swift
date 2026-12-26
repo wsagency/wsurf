@@ -78,7 +78,7 @@ final class MCPBrowserSession: Identifiable {
     /// The keychain-backed source of standing grants, developer sites and the Developer profile.
     @ObservationIgnored let trust: MCPTrustStore
     @ObservationIgnored let available: () -> Bool
-    @ObservationIgnored let consent: (String, [MCPAccessConsent.Page], Bool) async -> MCPAccessConsent.Access?
+    @ObservationIgnored let consent: (String, [MCPAccessConsent.Page], Bool) async throws -> MCPAccessConsent.Access?
     @ObservationIgnored let openConsent: (String, URL) async -> Bool
     /// Asks before a page that shows a password or payment field is used under a default grant.
     @ObservationIgnored let sensitiveConsent: (String, URL) async -> Bool
@@ -102,7 +102,8 @@ final class MCPBrowserSession: Identifiable {
     /// The WebKit and Chromium tabs `openComparison` opened, so that the next comparison reuses or replaces them.
     @ObservationIgnored var comparison: ComparisonPair?
     @ObservationIgnored var hasReadContent = false
-    @ObservationIgnored var accessWasRequested = false
+    /// Only a usable share or an explicit refusal consumes this connection's access prompt.
+    @ObservationIgnored var accessPromptConsumed = false
     /// The tabs this connection opened itself with `newTab`. It closes those without asking.
     @ObservationIgnored var openedTabs: Set<UUID> = []
     @ObservationIgnored let approvals = MCPNewTabApprovals()
@@ -151,8 +152,8 @@ final class MCPBrowserSession: Identifiable {
         id: UUID = UUID(),
         trust: MCPTrustStore = .shared,
         available: @escaping () -> Bool,
-        consent: @escaping (String, [MCPAccessConsent.Page], Bool) async -> MCPAccessConsent.Access? = { client, pages, development in
-            await MCPAccessConsent.share(client: client, pages: pages, development: development, in: nil)
+        consent: @escaping (String, [MCPAccessConsent.Page], Bool) async throws -> MCPAccessConsent.Access? = { client, pages, development in
+            try await MCPAccessConsent.share(client: client, pages: pages, development: development, in: nil)
         },
         openConsent: @escaping (String, URL) async -> Bool = { client, url in
             await MCPAccessConsent.open(client: client, url: url, in: nil)
