@@ -205,6 +205,12 @@ extension MCPBrowserSession {
               let initial = approvals.initial.removeValue(forKey: tab.id) else { return }
         tab.removeDocumentCommitObserver(id: approvals.observerID)
         let requested = initial.url
+        // WSurf renders a failed load with a separate HTML navigation at the failed address.
+        // Keep the original grant and never request an additional origin for this local page.
+        if tab.isShowingError, tab.committedNavigation === tab.errorDocumentNavigation,
+           tab.lastRequestedNavigation?.id == initial.navigationID {
+            return
+        }
         guard initial.matches(tab) else {
             if tab.mcpAgentTabOrigin?.sessionID == id, grants[tab.id]?.origin == SitePermissions.origin(for: requested) {
                 handBack(tab)
